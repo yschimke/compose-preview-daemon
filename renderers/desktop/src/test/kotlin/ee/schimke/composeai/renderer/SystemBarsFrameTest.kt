@@ -129,6 +129,27 @@ class SystemBarsFrameTest {
         kind = "COMPOSE",
       ),
     )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "id:wearos_square",
+        kind = "COMPOSE",
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "id:wearos_rect",
+        kind = "COMPOSE",
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "spec:parent=wearos_square,isRound=false",
+        kind = "COMPOSE",
+      ),
+    )
     // Tiles fill the whole watch face — bars don't apply.
     assertFalse(shouldApplySystemBars(showSystemUi = true, device = "id:pixel_8", kind = "TILE"))
   }

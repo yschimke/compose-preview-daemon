@@ -179,3 +179,28 @@ private const val PILL_HEIGHT_DP = 4
  */
 private const val UI_MODE_NIGHT_MASK = 0x30
 private const val UI_MODE_NIGHT_YES = 0x20
+
+/**
+ * Detects Wear OS device identifiers and specs (round, square, or rectangular) — e.g.
+ * `id:wearos_square`, `id:wearos_rect`, `id:wearos_rectangular`, `id:wearos_small_round`,
+ * `id:wearos_large_round`, or `spec:parent=wearos_square,...`.
+ */
+internal fun isWearDevice(device: String?): Boolean {
+  if (device.isNullOrBlank()) return false
+  val lower = device.lowercase()
+  return lower.contains("wearos") ||
+    lower.contains("wear_os") ||
+    lower.startsWith("id:wear") ||
+    lower.contains("parent=wear")
+}
+
+/**
+ * Phone-shape gate for [SystemBarsFrame]: applies only when `showSystemUi` is requested on a
+ * non-tile, non-round, non-Wear preview (`compose-ai-tools#6668`).
+ */
+internal fun shouldApplySystemBars(
+  showSystemUi: Boolean,
+  device: String?,
+  kind: PreviewKind,
+): Boolean =
+  showSystemUi && kind != PreviewKind.TILE && !isRoundDevice(device) && !isWearDevice(device)

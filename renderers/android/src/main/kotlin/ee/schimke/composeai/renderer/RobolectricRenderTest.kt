@@ -1540,7 +1540,8 @@ abstract class RobolectricRenderTestBase(
     // resize beside it: discovery resolved the device into dp and the qualifier grew the window by
     // whole dp on top of that, so `capture - gutter` would keep the quantization remainder.
     val gutterTrimUnsupportedFrame =
-      isRoundDevice(params.device) || (params.showSystemUi && params.kind != PreviewKind.TILE)
+      isRoundDevice(params.device) ||
+        shouldApplySystemBars(params.showSystemUi, params.device, params.kind)
     val scrollGutterTrim =
       if (gutterTrimUnsupportedFrame) DialogWindowCapture.GutterTrim()
       else
@@ -1867,7 +1868,7 @@ abstract class RobolectricRenderTestBase(
           // `-Dcomposeai.wear.globalStatusBar=true`); tile previews never get
           // status bars.
           val applySystemBars =
-            params.showSystemUi && params.kind != PreviewKind.TILE && !isRoundDevice(params.device)
+            shouldApplySystemBars(params.showSystemUi, params.device, params.kind)
           rule.setContent {
             // Reduce-motion is provided separately from [providedValues]
             // because its value is state-backed: the LONG dispatch below
