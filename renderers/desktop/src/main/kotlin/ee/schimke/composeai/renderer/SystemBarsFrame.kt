@@ -198,11 +198,20 @@ private const val UI_MODE_NIGHT_YES = 0x20
 fun shouldApplySystemBars(showSystemUi: Boolean, device: String?, kind: String?): Boolean {
   if (!showSystemUi) return false
   if (kind.equals("TILE", ignoreCase = true)) return false
-  return !isRoundDeviceString(device)
+  return !isRoundOrWearDeviceString(device)
 }
 
-private fun isRoundDeviceString(device: String?): Boolean {
+private fun isRoundOrWearDeviceString(device: String?): Boolean {
   val lower = device?.lowercase() ?: return false
+  if (
+    lower.contains("wearos") ||
+      lower.contains("wear_os") ||
+      lower.startsWith("id:wear") ||
+      lower.contains("parent=wear") ||
+      lower.contains("wear")
+  ) {
+    return true
+  }
   if (lower.startsWith("spec:")) {
     val params =
       lower
@@ -217,8 +226,5 @@ private fun isRoundDeviceString(device: String?): Boolean {
       return params["isround"] == "true" || params["shape"] == "round"
     }
   }
-  return lower.contains("_round") ||
-    lower.contains("isround=true") ||
-    lower.contains("shape=round") ||
-    lower.contains("wear")
+  return lower.contains("_round") || lower.contains("isround=true") || lower.contains("shape=round")
 }

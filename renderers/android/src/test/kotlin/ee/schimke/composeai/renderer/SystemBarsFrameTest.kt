@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,6 +164,61 @@ class SystemBarsFrameTest {
     decor.draw(Canvas(bitmap))
     assertTrue(AndroidColor.red(bitmap.getPixel(width / 2, height / 2)) > 200)
     assertTrue(AndroidColor.green(bitmap.getPixel(width / 2, 4)) > 40)
+  }
+
+  @Test
+  fun `shouldApplySystemBars excludes Wear square, rectangular, and round devices`() {
+    assertTrue(
+      shouldApplySystemBars(showSystemUi = true, device = "id:pixel_8", kind = PreviewKind.COMPOSE),
+    )
+    assertTrue(
+      shouldApplySystemBars(showSystemUi = true, device = null, kind = PreviewKind.COMPOSE),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = false,
+        device = "id:pixel_8",
+        kind = PreviewKind.COMPOSE,
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(showSystemUi = true, device = "id:pixel_8", kind = PreviewKind.TILE),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "id:wearos_small_round",
+        kind = PreviewKind.COMPOSE,
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "id:wearos_square",
+        kind = PreviewKind.COMPOSE,
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "id:wearos_rect",
+        kind = PreviewKind.COMPOSE,
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "id:wearos_rectangular",
+        kind = PreviewKind.COMPOSE,
+      ),
+    )
+    assertFalse(
+      shouldApplySystemBars(
+        showSystemUi = true,
+        device = "spec:parent=wearos_square,isRound=false",
+        kind = PreviewKind.COMPOSE,
+      ),
+    )
   }
 
   // --- helpers ----------------------------------------------------------
