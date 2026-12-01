@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.30.1](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.0...v3.30.1) (2026-12-01)
+
+
+### Chores
+
+* **deps:** update amannn/action-semantic-pull-request action to v6.1.4 ([#547](https://github.com/yschimke/compose-preview-daemon/issues/547)) ([e509527](https://github.com/yschimke/compose-preview-daemon/commit/e5095271ccb54b511ab6645e3787f3f8c012ab43))
+* **deps:** update dependency yschimke/compose-preview-xr to v2.0.6 ([#548](https://github.com/yschimke/compose-preview-daemon/issues/548)) ([808e284](https://github.com/yschimke/compose-preview-daemon/commit/808e2841c86d7e8363c3ed2ca1eee5ae95e8101e))
+
 ## [3.30.0](https://github.com/yschimke/compose-preview-daemon/compare/v3.29.1...v3.30.0) (2026-12-01)
 
 
