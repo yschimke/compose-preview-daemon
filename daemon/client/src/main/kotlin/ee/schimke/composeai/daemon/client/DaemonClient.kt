@@ -848,6 +848,12 @@ public class DaemonClient(
       }
     }
     if (contentLength < 0) error("missing Content-Length header")
+    // The daemon may be running code this host did not write, so its length is not trusted: one
+    // header asking for 2 GB would otherwise be allocated here, and a host started with
+    // -XX:+ExitOnOutOfMemoryError would exit. Too long ends the session like any framing error.
+    if (contentLength > MAX_FRAME_BYTES) {
+      error("daemon frame of $contentLength bytes is over the $MAX_FRAME_BYTES-byte limit")
+    }
     val payload = ByteArray(contentLength)
     var off = 0
     while (off < contentLength) {
@@ -870,10 +876,25 @@ public class DaemonClient(
           else bytes.size
         return String(bytes, 0, end, Charsets.US_ASCII)
       }
+      // A header line never needs more than a few dozen bytes; one without an end would otherwise
+      // grow this buffer until the heap is gone.
+      if (buf.size() >= MAX_HEADER_LINE_BYTES) {
+        error("daemon header line over $MAX_HEADER_LINE_BYTES bytes")
+      }
       buf.write(b)
     }
   }
 }
+
+/**
+ * The largest frame body a daemon may send. Far above any reply or notification (renders and data
+ * products travel as files; inline payloads and stream frames are a few megabytes at most), and far
+ * below what would strain a host's heap.
+ */
+private const val MAX_FRAME_BYTES: Int = 256 * 1024 * 1024
+
+/** The longest header line a daemon may send. */
+private const val MAX_HEADER_LINE_BYTES: Int = 8 * 1024
 
 /**
  * Typed wire-error from `data/fetch`. The daemon error codes are reserved by DATA-PRODUCTS.md:
