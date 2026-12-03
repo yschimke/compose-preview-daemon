@@ -6,7 +6,6 @@ import androidx.compose.remote.creation.compose.state.RemoteColor
 import androidx.compose.remote.creation.compose.state.RemoteDp
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemoteString
-import androidx.compose.remote.creation.compose.state.RemoteValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -44,10 +43,12 @@ import ee.schimke.composeai.data.remotecompose.RemoteComposeKnobDeclaration
  * `RemoteDpComposeKt` into `RemoteStateComposables.kt` (class `RemoteStateKt`) and made the float
  * and dp defaults values instead of lambdas, so a connector compiled against alpha23 threw
  * `NoSuchMethodError` from every knob on the newer line. The `RemoteX.createNamedRemoteX(name,
- * primitive, domain)` companion factories they wrap are unchanged across both lines (on alpha24 in
- * the new `remote-creation-expression` artifact, same package), so each wrapper remembers one of
- * those, keyed like upstream on `(name, domain)`. The document they write is the one the upstream
- * composable writes for a constant default.
+ * primitive, domain)` companion factories they wrap keep their name and leading parameters on every
+ * line (on alpha24 in the new `remote-creation-expression` artifact, same package); only the
+ * domain's type moved, `RemoteState.Domain` to `RemoteValue.Domain` in alpha25, so [NamedFactory]
+ * resolves each one by name. Each wrapper remembers one, keyed on `name` (the domain is always
+ * `User`). The document they write is the one the upstream composable writes for a constant
+ * default.
  */
 @Composable
 fun rememberOverridableRemoteString(name: String, default: String): RemoteString {
@@ -56,7 +57,7 @@ fun rememberOverridableRemoteString(name: String, default: String): RemoteString
       RemoteComposeKnobDeclaration(name, RemoteNamedValue.StringValue(default)),
     )
   }
-  return remember(name, USER) { RemoteString.createNamedRemoteString(name, default, USER) }
+  return remember(name) { createNamedUser(NAMED_STRING, name, default) }
 }
 
 /** [rememberOverridableRemoteString] for a color knob; the default is recorded as `#AARRGGBB`. */
@@ -68,7 +69,7 @@ fun rememberOverridableRemoteColor(name: String, default: Color): RemoteColor {
     )
   }
   val argb = default.toArgb()
-  return remember(name, USER) { RemoteColor.createNamedRemoteColor(name, argb, USER) }
+  return remember(name) { createNamedUser(NAMED_COLOR, name, argb) }
 }
 
 /**
@@ -82,7 +83,7 @@ fun rememberOverridableRemoteFloat(name: String, default: Float): RemoteFloat {
       RemoteComposeKnobDeclaration(name, RemoteNamedValue.FloatValue(default)),
     )
   }
-  return remember(name, USER) { RemoteFloat.createNamedRemoteFloat(name, default, USER) }
+  return remember(name) { createNamedUser(NAMED_FLOAT, name, default) }
 }
 
 /**
@@ -96,15 +97,67 @@ fun rememberOverridableRemoteDp(name: String, default: Dp): RemoteDp {
       RemoteComposeKnobDeclaration(name, RemoteNamedValue.DpValue(default.value)),
     )
   }
-  return remember(name, USER) { RemoteDp.createNamedRemoteDp(name, default.value, USER) }
+  return remember(name) { createNamedUser(NAMED_DP, name, default.value) }
 }
 
 /**
- * The domain every overridable knob binds in, the one `rememberNamedRemote*` defaults to and the
- * `USER:` prefix `renderNow.overrides.remoteCompose` seeds.
+ * One `RemoteX.createNamedRemoteX(name, primitive, domain)` companion factory, bound in the `User`
+ * domain — the one `rememberNamedRemote*` defaults to and the `USER:` prefix
+ * `renderNow.overrides.remoteCompose` seeds.
+ *
+ * Resolved by name because the domain's type is not the same on every line this connector runs
+ * against: `RemoteState.Domain` through the androidx.dev snapshots of mid-November 2026, and
+ * `RemoteValue.Domain` from alpha25. The factory's own name, receiver and leading `(String,
+ * primitive)` are unchanged, so the third parameter's declared type says which `Domain` the
+ * consumer's line has, and its `User` object is read from there. A direct call binds one domain
+ * class and throws `NoClassDefFoundError` from every knob on the other line — which is what 3.30.2
+ * did on the snapshot lane.
  */
-private val USER: RemoteValue.Domain
-  get() = RemoteValue.Domain.User
+private class NamedFactory<T>(
+  private val owner: Class<T>,
+  private val factory: String,
+  private val primitive: Class<*>,
+) {
+  private val resolved: Pair<java.lang.reflect.Method, Any> by lazy {
+    val companion = owner.getField("Companion").get(null)
+    val method =
+      companion.javaClass.methods.firstOrNull { m ->
+        m.name == factory &&
+          m.parameterTypes.size == 3 &&
+          m.parameterTypes[0] == String::class.java &&
+          m.parameterTypes[1] == primitive &&
+          m.parameterTypes[2].name.endsWith("\$Domain")
+      }
+        ?: throw NoSuchMethodException(
+          "${owner.name}.Companion.$factory(String, ${primitive.name}, Domain)",
+        )
+    method to companion
+  }
+
+  private val user: Any by lazy {
+    val domainType = resolved.first.parameterTypes[2]
+    Class.forName("${domainType.name}\$User", true, domainType.classLoader)
+      .getField("INSTANCE")
+      .get(null)
+  }
+
+  fun create(name: String, value: Any): T {
+    val (method, companion) = resolved
+    return owner.cast(method.invoke(companion, name, value, user))
+  }
+}
+
+private fun <T> createNamedUser(factory: NamedFactory<T>, name: String, value: Any): T =
+  factory.create(name, value)
+
+private val NAMED_STRING =
+  NamedFactory(RemoteString::class.java, "createNamedRemoteString", String::class.java)
+private val NAMED_COLOR =
+  NamedFactory(RemoteColor::class.java, "createNamedRemoteColor", Int::class.javaPrimitiveType!!)
+private val NAMED_FLOAT =
+  NamedFactory(RemoteFloat::class.java, "createNamedRemoteFloat", Float::class.javaPrimitiveType!!)
+private val NAMED_DP =
+  NamedFactory(RemoteDp::class.java, "createNamedRemoteDp", Float::class.javaPrimitiveType!!)
 
 /**
  * `#AARRGGBB`, matching the form `RemoteNamedValue.ColorValue` carries and the connector parses.
