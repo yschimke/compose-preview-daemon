@@ -5,7 +5,6 @@ package ee.schimke.composeai.daemon.remotecompose.androidx.capture
 import android.content.Context
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensity
-import androidx.compose.remote.creation.compose.capture.RemoteDensityBehavior
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
 import androidx.compose.remote.creation.compose.layout.RemoteComposable
 import androidx.compose.remote.creation.profile.Profile
@@ -37,7 +36,10 @@ internal suspend fun captureAndroidxRemoteDocument(
   content: @Composable @RemoteComposable () -> Unit,
 ): ByteArray {
   // Capture in `Legacy` density behavior — the library's own default, and the only value that
-  // describes what `remote-creation-compose` actually writes.
+  // describes what `remote-creation-compose` actually writes. It is reached by leaving
+  // `densityBehavior` defaulted (see [remoteCreationDisplayInfo]) rather than by naming it, because
+  // alpha25 turned `RemoteDensityBehavior` into a value class and so changed the factory's JVM
+  // signature under every caller.
   //
   // `RemoteDensityBehavior.Legacy` is what both `RemoteCreationDisplayInfo` overloads default to,
   // and what `CoreDocument.DEFAULT_DENSITY_BEHAVIOR` is. Its kdoc — "Values are interpreted as
@@ -88,14 +90,7 @@ internal suspend fun captureAndroidxRemoteDocument(
   // it is still the pixel-typed payload `Legacy` describes, so the per-op predicates above still
   // land the same way. What does change is that the value is no longer knowable without running
   // the graph — see `RemoteDensitySelection` for who that matters to.
-  val displayInfo =
-    RemoteCreationDisplayInfo(
-      widthPixels,
-      heightPixels,
-      densityDpi,
-      fontScale,
-      densityBehavior = RemoteDensityBehavior.Legacy,
-    )
+  val displayInfo = remoteCreationDisplayInfo(widthPixels, heightPixels, densityDpi, fontScale)
   // Which `RemoteDensity` the capture converts dp and sp through, and therefore whether
   // the document that comes out can answer a `?fontScale=` request at all.
   //
@@ -177,6 +172,84 @@ private val REMOTE_DENSITY_FILE_CLASSES: List<String> =
     "androidx.compose.remote.creation.compose.capture.RemoteDensityKt",
     "androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfoKt",
   )
+
+/**
+ * `RemoteCreationDisplayInfo(width, height, densityDpi, fontScale)` with `isInspectionMode` and
+ * `densityBehavior` left at their defaults (`false`, `RemoteDensityBehavior.Legacy`), whichever way
+ * the consumer's `remote-creation-compose` compiles the factory. Through alpha24
+ * `RemoteDensityBehavior` is a class and the factory is `RemoteCreationDisplayInfo(IIIFZ
+ * RemoteDensityBehavior)`; from alpha25 it is a value class, so the parameter is an `int` and the
+ * factory is name-mangled (`RemoteCreationDisplayInfo-0WTOtow`). A direct call binds one of the two
+ * at compile time and fails [AndroidxRemoteCapture.requireLinked] on the other line, which is how a
+ * connector built against alpha24 refused every capture under alpha25. Resolved reflectively
+ * instead, as [remoteDensityFrom] is: the synthetic `$default` form takes the same leading `(int,
+ * int, int, float, boolean)` on both lines, and setting both default-mask bits means the value
+ * passed for `densityBehavior` is never read.
+ */
+internal fun remoteCreationDisplayInfo(
+  widthPixels: Int,
+  heightPixels: Int,
+  densityDpi: Int,
+  fontScale: Float,
+): RemoteCreationDisplayInfo {
+  val factory =
+    Class.forName(
+        DISPLAY_INFO_FILE_CLASS,
+        false,
+        RemoteCreationDisplayInfo::class.java.classLoader,
+      )
+      .methods
+      .firstOrNull { it.isDisplayInfoDefaultFactory() }
+      ?: throw NoSuchMethodException(
+        "$DISPLAY_INFO_FILE_CLASS has no RemoteCreationDisplayInfo(int, int, int, float, boolean, " +
+          "densityBehavior) default factory",
+      )
+  val densityBehaviorType = factory.parameterTypes[DENSITY_BEHAVIOR_INDEX]
+  val unusedDensityBehavior: Any? =
+    if (densityBehaviorType == Int::class.javaPrimitiveType) 0 else null
+  return factory.invoke(
+    null,
+    widthPixels,
+    heightPixels,
+    densityDpi,
+    fontScale,
+    false,
+    unusedDensityBehavior,
+    DEFAULTED_MASK,
+    null,
+  ) as RemoteCreationDisplayInfo
+}
+
+private fun java.lang.reflect.Method.isDisplayInfoDefaultFactory(): Boolean {
+  if (!java.lang.reflect.Modifier.isStatic(modifiers)) return false
+  if (
+    name != "RemoteCreationDisplayInfo\$default" &&
+      !(name.startsWith("RemoteCreationDisplayInfo-") && name.endsWith("\$default"))
+  ) {
+    return false
+  }
+  if (returnType != RemoteCreationDisplayInfo::class.java) return false
+  val types = parameterTypes
+  return types.size == 8 &&
+    types[0] == Int::class.javaPrimitiveType &&
+    types[1] == Int::class.javaPrimitiveType &&
+    types[2] == Int::class.javaPrimitiveType &&
+    types[3] == Float::class.javaPrimitiveType &&
+    types[4] == Boolean::class.javaPrimitiveType &&
+    types[6] == Int::class.javaPrimitiveType
+}
+
+/**
+ * The file class both lines compile the top-level `RemoteCreationDisplayInfo(...)` factory into.
+ */
+private const val DISPLAY_INFO_FILE_CLASS =
+  "androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfoKt"
+
+/** `densityBehavior`'s position in the factory's parameter list. */
+private const val DENSITY_BEHAVIOR_INDEX = 5
+
+/** Default-mask bits for parameters 4 (`isInspectionMode`) and 5 (`densityBehavior`). */
+private const val DEFAULTED_MASK = (1 shl 4) or (1 shl DENSITY_BEHAVIOR_INDEX)
 
 /** The linkage of [captureAndroidxRemoteDocument] against the consumer's creation library. */
 internal object AndroidxRemoteCapture {
