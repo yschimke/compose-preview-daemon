@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.30.2](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.1...v3.30.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **daemon-client:** bound the frames a daemon may send before reading them ([#554](https://github.com/yschimke/compose-preview-daemon/issues/554)) ([6e89f00](https://github.com/yschimke/compose-preview-daemon/commit/6e89f00da52d8b5b5b87198a7b5c0fdbb706d91c))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.3.0 ([#550](https://github.com/yschimke/compose-preview-daemon/issues/550)) ([fcadb25](https://github.com/yschimke/compose-preview-daemon/commit/fcadb2536384cfa87840fec0f10bfc99298b2480))
+* **remotecompose:** link the capture against Remote Compose alpha25 ([#555](https://github.com/yschimke/compose-preview-daemon/issues/555)) ([72fdf05](https://github.com/yschimke/compose-preview-daemon/commit/72fdf059fcff05d99a45d1cda9e226d2f7a10285))
+
+
+### Chores
+
+* **deps:** update agp to v9.5.3 ([#552](https://github.com/yschimke/compose-preview-daemon/issues/552)) ([8594541](https://github.com/yschimke/compose-preview-daemon/commit/85945419d231c2431bd47771fe63efd604e9fb60))
+
 ## [3.30.1](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.0...v3.30.1) (2026-12-01)
 
 
