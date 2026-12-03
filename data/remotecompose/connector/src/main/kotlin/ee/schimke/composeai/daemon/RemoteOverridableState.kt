@@ -5,8 +5,8 @@ package ee.schimke.composeai.daemon
 import androidx.compose.remote.creation.compose.state.RemoteColor
 import androidx.compose.remote.creation.compose.state.RemoteDp
 import androidx.compose.remote.creation.compose.state.RemoteFloat
-import androidx.compose.remote.creation.compose.state.RemoteState
 import androidx.compose.remote.creation.compose.state.RemoteString
+import androidx.compose.remote.creation.compose.state.RemoteValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -103,8 +103,8 @@ fun rememberOverridableRemoteDp(name: String, default: Dp): RemoteDp {
  * The domain every overridable knob binds in, the one `rememberNamedRemote*` defaults to and the
  * `USER:` prefix `renderNow.overrides.remoteCompose` seeds.
  */
-private val USER: RemoteState.Domain
-  get() = RemoteState.Domain.User
+private val USER: RemoteValue.Domain
+  get() = RemoteValue.Domain.User
 
 /**
  * `#AARRGGBB`, matching the form `RemoteNamedValue.ColorValue` carries and the connector parses.
