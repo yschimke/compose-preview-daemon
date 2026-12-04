@@ -61,9 +61,18 @@ dependencyResolutionManagement {
   // docs/build-scripts/SETTINGS.md#repositories-mode
   repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
   repositories {
-    google()
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     mavenCentral()
-    maven("https://repo.gradle.org/gradle/libs-releases")
+    exclusiveContent {
+      forRepository { maven("https://repo.gradle.org/gradle/libs-releases") }
+      filter { includeModule("org.gradle", "gradle-tooling-api") }
+    }
     // All three Remote Compose groups come from ONE build id, group-scoped and snapshots-only, so
     // the trio can't skew and nothing else can drift onto an unreviewed snapshot.
     // docs/build-scripts/SETTINGS.md#remote-compose-lane
