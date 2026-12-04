@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.30.3](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.2...v3.30.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.5.1 ([#557](https://github.com/yschimke/compose-preview-daemon/issues/557)) ([94e9407](https://github.com/yschimke/compose-preview-daemon/commit/94e94077915a912d4ef031e6bf5d09c467b8f876))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.5.2 ([#562](https://github.com/yschimke/compose-preview-daemon/issues/562)) ([fa524a5](https://github.com/yschimke/compose-preview-daemon/commit/fa524a59663bcdeca8dabb72b6870577aca7a1e5))
+
+
+### Build
+
+* enforce shared Gradle repository policy ([#560](https://github.com/yschimke/compose-preview-daemon/issues/560)) ([845053c](https://github.com/yschimke/compose-preview-daemon/commit/845053cd485d94c6ecde5d3c80532ca5131ebf71))
+
+
+### CI
+
+* use shared no-agent-attribution action from renovate-config ([#559](https://github.com/yschimke/compose-preview-daemon/issues/559)) ([37d1838](https://github.com/yschimke/compose-preview-daemon/commit/37d18388677cfca069cc718680077b6630b52da9))
+
+
+### Chores
+
+* **deps:** update gradle to v9.9.3 ([#561](https://github.com/yschimke/compose-preview-daemon/issues/561)) ([a6b3a2d](https://github.com/yschimke/compose-preview-daemon/commit/a6b3a2da2d766c0b7785019b541ac13b85e78519))
+
 ## [3.30.2](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.1...v3.30.2) (2026-12-03)
 
 
