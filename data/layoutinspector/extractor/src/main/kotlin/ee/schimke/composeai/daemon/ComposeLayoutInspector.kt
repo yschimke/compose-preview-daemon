@@ -1446,8 +1446,18 @@ internal object ComposeLayoutInspector {
     fun sourceFor(node: Any): LayoutSource? = byNode[node]
   }
 
-  private fun String.componentName(): String? =
-    Regex("""C\(([^)]+)\)""").find(this)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+  /**
+   * The composable a group's source information names, unless it is one of the primitives every
+   * layout is built from: with the runtime recording inline calls too, each node's innermost groups
+   * are `Layout` and the `ReusableComposeNode` (or `ComposeNode`) it calls, and naming the node
+   * after them would hide the composable that wrote it (`Box`, `Text`, a custom `Layout`'s caller).
+   */
+  internal fun String.componentName(): String? =
+    Regex("""C\(([^)]+)\)""").find(this)?.groupValues?.getOrNull(1)?.takeIf {
+      it.isNotBlank() && it !in NODE_PRIMITIVES
+    }
+
+  private val NODE_PRIMITIVES = setOf("Layout", "ReusableComposeNode", "ComposeNode")
 
   private fun String.sourceLocation(): String? {
     val file = Regex("""([A-Za-z0-9_./-]+\.kt)""").find(this)?.groupValues?.getOrNull(1)
