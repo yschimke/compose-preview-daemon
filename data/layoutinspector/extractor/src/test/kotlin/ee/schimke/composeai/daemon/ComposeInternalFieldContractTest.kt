@@ -188,7 +188,7 @@ class ComposeInternalFieldContractTest {
 
   @Test
   fun `a real Font offers exactly one zero-arg getStyle accessor`() {
-    // `ComposeSemanticsDataProducer.isItalic` reads `Font.style` reflectively, because it is a
+    // `LayoutTextFontLabels.isItalic` reads `Font.style` reflectively, because it is a
     // value-class getter whose JVM name carries a signature hash (`getStyle-_-LCdwA`) and the
     // daemon runs against the consumer's compose-ui, not ours. The reflection therefore cannot
     // match the name exactly — it matches `getStyle` plus a decoration.

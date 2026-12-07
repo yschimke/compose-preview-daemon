@@ -1,0 +1,14 @@
+public abstract interface class ee/schimke/composeai/data/extractor/DataExtractor {
+	public abstract fun extract (Ljava/util/Map;)Ljava/lang/String;
+	public abstract fun getKind ()Ljava/lang/String;
+	public abstract fun getSchemaVersion ()I
+}
+
+public final class ee/schimke/composeai/data/extractor/DataExtractorKeys {
+	public static final field DENSITY Ljava/lang/String;
+	public static final field FONT_SCALE Ljava/lang/String;
+	public static final field INSTANCE Lee/schimke/composeai/data/extractor/DataExtractorKeys;
+	public static final field SEMANTICS_ROOT Ljava/lang/String;
+	public static final field SLOT_TABLES Ljava/lang/String;
+}
+

@@ -26,13 +26,13 @@ class FontFamilyLabelTest {
 
   @Test
   fun defaultFamilySentinelIsNeverCapturedAsAFaceName() {
-    assertNull(ComposeSemanticsDataProducer.fontFamilyLabel(FontFamily.Default, null, null))
+    assertNull(LayoutTextFontLabels.fontFamilyLabel(FontFamily.Default, null, null))
     assertNull(layoutTextFontFamilyLabel(FontFamily.Default))
   }
 
   @Test
   fun inheritedFamilyStaysUnstated() {
-    assertNull(ComposeSemanticsDataProducer.fontFamilyLabel(null, null, null))
+    assertNull(LayoutTextFontLabels.fontFamilyLabel(null, null, null))
     assertNull(layoutTextFontFamilyLabel(null))
   }
 
@@ -40,15 +40,15 @@ class FontFamilyLabelTest {
   fun genericFamiliesKeepTheirCssNames() {
     assertEquals(
       "sans-serif",
-      ComposeSemanticsDataProducer.fontFamilyLabel(FontFamily.SansSerif, null, null),
+      LayoutTextFontLabels.fontFamilyLabel(FontFamily.SansSerif, null, null),
     )
     assertEquals(
       "serif",
-      ComposeSemanticsDataProducer.fontFamilyLabel(FontFamily.Serif, null, null),
+      LayoutTextFontLabels.fontFamilyLabel(FontFamily.Serif, null, null),
     )
     assertEquals(
       "monospace",
-      ComposeSemanticsDataProducer.fontFamilyLabel(FontFamily.Monospace, null, null),
+      LayoutTextFontLabels.fontFamilyLabel(FontFamily.Monospace, null, null),
     )
     assertEquals("sans-serif", layoutTextFontFamilyLabel(FontFamily.SansSerif))
     assertEquals("monospace", layoutTextFontFamilyLabel(FontFamily.Monospace))
@@ -83,7 +83,7 @@ class FontFamilyLabelTest {
     val file = tempFolder.newFile("7fbd4d8a-cache-entry.ttf").apply { writeBytes(byteArrayOf(0)) }
 
     val label =
-      ComposeSemanticsDataProducer.fontFamilyLabel(
+      LayoutTextFontLabels.fontFamilyLabel(
         FontFamily(FileBackedFont(file)),
         FontWeight.Normal,
         FontStyle.Normal,
@@ -97,7 +97,7 @@ class FontFamilyLabelTest {
     val missing = File(tempFolder.root, "swept-by-the-cache.ttf")
 
     assertNull(
-      ComposeSemanticsDataProducer.fontFamilyLabel(
+      LayoutTextFontLabels.fontFamilyLabel(
         FontFamily(FileBackedFont(missing)),
         FontWeight.Normal,
         FontStyle.Normal,

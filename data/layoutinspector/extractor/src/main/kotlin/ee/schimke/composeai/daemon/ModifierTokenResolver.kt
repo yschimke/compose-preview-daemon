@@ -41,7 +41,8 @@ import kotlin.math.roundToInt
  * - [sizeWidthPx] / [sizeHeightPx] — the node's measured size in px (for percent-corner → dp).
  * - [density] — the render density (dp = px / density), for percent-corner → dp.
  */
-internal object ModifierTokenResolver {
+@InternalLayoutInspectorApi
+object ModifierTokenResolver {
 
   /**
    * Resolves the design tokens declared by a node's modifiers + measure policy. Returns null when

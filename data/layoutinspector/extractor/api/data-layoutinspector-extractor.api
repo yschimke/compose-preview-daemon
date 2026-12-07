@@ -1,0 +1,37 @@
+public abstract interface annotation class ee/schimke/composeai/daemon/InternalLayoutInspectorApi : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/daemon/LayoutInspectorDataExtractor : ee/schimke/composeai/data/extractor/DataExtractor {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun extract (Ljava/util/Map;)Ljava/lang/String;
+	public fun getKind ()Ljava/lang/String;
+	public fun getSchemaVersion ()I
+}
+
+public final class ee/schimke/composeai/daemon/LayoutInspectorExtractor {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/daemon/LayoutInspectorExtractor;
+	public final fun buildPayload (Landroidx/compose/ui/semantics/SemanticsNode;Ljava/util/List;FF)Lee/schimke/composeai/data/layoutinspector/LayoutInspectorPayload;
+	public static synthetic fun buildPayload$default (Lee/schimke/composeai/daemon/LayoutInspectorExtractor;Landroidx/compose/ui/semantics/SemanticsNode;Ljava/util/List;FFILjava/lang/Object;)Lee/schimke/composeai/data/layoutinspector/LayoutInspectorPayload;
+}
+
+public final class ee/schimke/composeai/daemon/LayoutTextFontLabels {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/daemon/LayoutTextFontLabels;
+	public final fun fontFamilyLabel-9y9KoKQ (Landroidx/compose/ui/text/font/FontFamily;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontStyle;)Ljava/lang/String;
+	public final fun fontStyleName-mLjRB2g (Landroidx/compose/ui/text/font/FontStyle;)Ljava/lang/String;
+	public final fun fontVariationLabel-vFxBmnY (Landroidx/compose/ui/text/font/FontFamily;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontStyle;F)Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/daemon/ModifierTokenResolver {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/daemon/ModifierTokenResolver;
+	public final fun fillsContainer (Ljava/lang/Object;)Z
+	public final fun isPlaceholderElement (Ljava/lang/Object;)Z
+	public final fun paintsContainer (Ljava/lang/Object;)Z
+	public final fun resolve (Ljava/util/List;Ljava/lang/Object;IIF)Lee/schimke/composeai/data/layoutinspector/ComposeSemanticsTokens;
+	public final fun resolvePlaceholder (Ljava/util/List;IIF)Lee/schimke/composeai/data/layoutinspector/LayoutInspectorPlaceholder;
+	public final fun ringsContainer (Ljava/lang/Object;)Z
+}
+
