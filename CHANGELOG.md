@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.30.4](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.3...v3.30.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* **renderer:** support Remote Compose alpha25 types in RemoteCatalogValues ([#569](https://github.com/yschimke/compose-preview-daemon/issues/569)) ([f072894](https://github.com/yschimke/compose-preview-daemon/commit/f07289425a41bd700cf697d2237c3dbf831b71ae))
+
 ## [3.30.3](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.2...v3.30.3) (2026-12-08)
 
 
