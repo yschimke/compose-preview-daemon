@@ -1,6 +1,7 @@
 package androidx.wear.compose.remote.material3
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 
 /**
  * Stand-ins for the Wear Remote Material 3 types `RemoteCatalogValues` reads by reflection.
@@ -24,6 +25,8 @@ class RemoteColorScheme(
    * shape that makes the field lookup's ordering observable.
    */
   private val twoLong: Boolean = false,
+  /** Answer every role with the alpha25 private `idProvider` + `RemoteColor(Int)` shape. */
+  private val alpha25: Boolean = false,
 ) {
   // Declared with each longer sibling BEFORE the role it collides with, so a lookup that went back
   // to matching on `startsWith` finds the sibling first and fails these tests rather than passing
@@ -89,6 +92,7 @@ class RemoteColorScheme(
   private fun role(index: Int): Any =
     when {
       twoLong -> TwoLongNamedRemoteColor(expected(index), DECOY_BITS)
+      alpha25 -> Alpha25NamedRemoteColor(expected(index))
       named -> NamedRemoteColor(expected(index))
       else -> RemoteColor(expected(index))
     }
@@ -109,7 +113,7 @@ class RemoteColorScheme(
  * The shape `remoteColorOrNull` reads first: a `RemoteColor` that has a resolved constant answers
  * `getConstantValueOrNull()` with it.
  */
-class RemoteColor(private val value: Color) {
+class RemoteColor(private val value: Any) {
   fun getConstantValueOrNull(): Any = value
 }
 
@@ -172,3 +176,15 @@ class TwoLongNamedRemoteColor(value: Color, decoy: Long) {
 
   internal fun getIdProvider(): Any = provider
 }
+
+/**
+ * Alpha25 `RemoteColorImpl` shape: private `idProvider` field capturing a constant `RemoteColor`.
+ */
+class Alpha25NamedRemoteColor(value: Color) {
+  @Suppress("unused")
+  private val idProvider: Any = Alpha25ColorFallback(RemoteColor(value.toArgb()))
+
+  fun getConstantValueOrNull(): Any? = null
+}
+
+class Alpha25ColorFallback(@Suppress("unused") private val defaultValue: RemoteColor)
