@@ -6,11 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.RecomposeScope
-import androidx.compose.runtime.tooling.CompositionObserver
 import androidx.compose.runtime.tooling.CompositionObserverHandle
-import androidx.compose.runtime.tooling.CompositionRegistrationObserver
-import androidx.compose.runtime.tooling.ObservableComposition
-import androidx.compose.runtime.tooling.observe
 import androidx.compose.ui.ImageComposeScene
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.daemon.protocol.DataFetchResult
@@ -21,6 +17,7 @@ import ee.schimke.composeai.data.recomposition.InvalidationReason
 import ee.schimke.composeai.data.recomposition.RecompositionNode
 import ee.schimke.composeai.data.recomposition.RecompositionPayload
 import ee.schimke.composeai.data.recomposition.RecompositionProduct
+import ee.schimke.composeai.data.recomposition.extractor.RecompositionObserver
 import ee.schimke.composeai.data.render.extensions.DataExtensionCapability
 import ee.schimke.composeai.data.render.extensions.DataExtensionConstraints
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
@@ -413,8 +410,8 @@ open class RecompositionDataProductRegistry : DataProductRegistry {
   /**
    * The actual observer install. Walks `ImageComposeScene.scene` (BaseComposeScene) → `recomposer`
    * (ComposeSceneRecomposer) → `recomposer` (androidx.compose.runtime.Recomposer) via reflection on
-   * the private fields, then registers a [CompositionRegistrationObserver] which calls
-   * [ObservableComposition.setObserver] for each existing + future composition.
+   * the private fields, then observes each of its compositions, existing and future, through
+   * [RecompositionObserver], which the `compose/recomposition` extractor shares.
    *
    * The walk is reflective because Compose UI doesn't expose the held [Recomposer] publicly — see
    * the discussion in [RecompositionDataProductRegistry] KDoc. The
@@ -429,83 +426,19 @@ open class RecompositionDataProductRegistry : DataProductRegistry {
     onScopeInvalidatedByState: (RecomposeScope) -> Unit,
     onScopeDisposed: (RecomposeScope) -> Unit,
   ): CompositionObserverHandle {
-    val recomposer = reflectRecomposer(scene)
-    val perCompositionHandles = mutableListOf<CompositionObserverHandle>()
-    val perCompositionObserver =
-      object : CompositionObserver {
-        override fun onBeginComposition(composition: ObservableComposition) {
-          // No-op — we count post-recomposition via onScopeExit. onBeginComposition fires once
-          // per composition cycle (not per scope) so it doesn't carry the per-scope info.
-        }
+    val recomposed = onScopeRecomposed
+    val invalidated = onScopeInvalidatedByState
+    val disposed = onScopeDisposed
+    return RecompositionObserver.install(
+      reflectRecomposer(scene),
+      object : RecompositionObserver.Listener {
+        override fun onScopeRecomposed(scope: RecomposeScope) = recomposed(scope)
 
-        override fun onScopeEnter(scope: RecomposeScope) {
-          // No-op — we attribute counts at exit so the count reflects "this scope's body
-          // actually ran to completion" rather than "we entered it." Matters for nested
-          // scopes that throw mid-body; entry would over-count, exit only fires on success.
-        }
+        override fun onScopeInvalidatedByState(scope: RecomposeScope) = invalidated(scope)
 
-        override fun onReadInScope(scope: RecomposeScope, value: Any) {
-          // Snapshot-state read tracker — useful for "why did this recompose" tooling but not
-          // needed for the count. Skipping keeps observer overhead minimal.
-        }
-
-        override fun onScopeExit(scope: RecomposeScope) {
-          onScopeRecomposed(scope)
-        }
-
-        override fun onEndComposition(composition: ObservableComposition) {
-          // No-op for v1. A future "settle frame" hook could batch counts here, but the
-          // attachmentsFor seam already runs once per renderFinished so there's nothing to add.
-        }
-
-        override fun onScopeInvalidated(scope: RecomposeScope, value: Any?) {
-          // v2 (#1605): Compose calls this when a Snapshot write invalidates [scope]. A non-null
-          // [value] is the snapshot object that triggered it — i.e. this scope read state that was
-          // then written, the STATE_READ signal. A null value means an unconditional invalidate
-          // (e.g. a direct RecomposeScope.invalidate()), which carries no state attribution, so we
-          // ignore it. Scopes that recompose without ever landing here re-ran because their caller
-          // did — that's the PARAMETER_CHANGE signal, derived by absence in snapshotAndReset.
-          if (value != null) onScopeInvalidatedByState(scope)
-        }
-
-        override fun onScopeDisposed(scope: RecomposeScope) {
-          // The scope is going away — drop its counter so it doesn't leak across long-running
-          // sessions. The next id allocation for a scope at the same address will land in a
-          // fresh slot.
-          onScopeDisposed(scope)
-        }
-      }
-    val registrationObserver =
-      object : CompositionRegistrationObserver {
-        override fun onCompositionRegistered(composition: ObservableComposition) {
-          val handle = composition.setObserver(perCompositionObserver)
-          synchronized(perCompositionHandles) { perCompositionHandles.add(handle) }
-        }
-
-        override fun onCompositionUnregistered(composition: ObservableComposition) {
-          // The composition's per-comp observer handle is still in [perCompositionHandles];
-          // disposing it now is a no-op because the composition is already gone, and we'll
-          // dispose the whole list at unsubscribe time. Skipping the bookkeeping cleanup here
-          // keeps the locking simple.
-        }
-      }
-    val recomposerHandle = recomposer.observe(registrationObserver)
-    return object : CompositionObserverHandle {
-      override fun dispose() {
-        // Compound dispose — first unregister the per-recomposer registration observer (so no
-        // new compositions get hooked), then dispose every per-composition handle. Both calls
-        // are best-effort; the daemon is going down anyway when this fires from a teardown path.
-        try {
-          recomposerHandle.dispose()
-        } catch (_: Throwable) {}
-        val handlesCopy = synchronized(perCompositionHandles) { perCompositionHandles.toList() }
-        for (h in handlesCopy) {
-          try {
-            h.dispose()
-          } catch (_: Throwable) {}
-        }
-      }
-    }
+        override fun onScopeDisposed(scope: RecomposeScope) = disposed(scope)
+      },
+    )
   }
 
   private fun reflectRecomposer(scene: ImageComposeScene): androidx.compose.runtime.Recomposer {
@@ -530,7 +463,7 @@ open class RecompositionDataProductRegistry : DataProductRegistry {
         RecompositionNode(
           nodeId = Integer.toHexString(k),
           count = v,
-          reason = reasonFor(count = v, invalidations = invalidations[k] ?: 0),
+          reason = InvalidationReason.of(count = v, invalidations = invalidations[k] ?: 0),
         )
       }
       .sortedBy { it.nodeId }
@@ -548,7 +481,7 @@ open class RecompositionDataProductRegistry : DataProductRegistry {
         RecompositionNode(
           nodeId = Integer.toHexString(k),
           count = v,
-          reason = reasonFor(count = v, invalidations = inv),
+          reason = InvalidationReason.of(count = v, invalidations = inv),
         ),
       )
     }
@@ -559,18 +492,6 @@ open class RecompositionDataProductRegistry : DataProductRegistry {
     invalidations.clear()
     return out.sortedBy { it.nodeId }
   }
-
-  /**
-   * Attribute a scope's recomposition from how its exit count relates to how many times the runtime
-   * invalidated it with a snapshot value this window. See [InvalidationReason].
-   */
-  private fun reasonFor(count: Int, invalidations: Int): InvalidationReason =
-    when {
-      count <= 0 -> InvalidationReason.UNKNOWN
-      invalidations <= 0 -> InvalidationReason.PARAMETER_CHANGE
-      invalidations >= count -> InvalidationReason.STATE_READ
-      else -> InvalidationReason.BOTH
-    }
 
   private fun SubscriptionState.disposeObserver() {
     val handle = observerHandle ?: return

@@ -2,13 +2,25 @@ public abstract interface class ee/schimke/composeai/data/extractor/DataExtracto
 	public abstract fun extract (Ljava/util/Map;)Ljava/lang/String;
 	public abstract fun getKind ()Ljava/lang/String;
 	public abstract fun getSchemaVersion ()I
+	public fun record (Ljava/util/Map;)Lee/schimke/composeai/data/extractor/DataRecording;
+}
+
+public final class ee/schimke/composeai/data/extractor/DataExtractor$DefaultImpls {
+	public static fun record (Lee/schimke/composeai/data/extractor/DataExtractor;Ljava/util/Map;)Lee/schimke/composeai/data/extractor/DataRecording;
 }
 
 public final class ee/schimke/composeai/data/extractor/DataExtractorKeys {
 	public static final field DENSITY Ljava/lang/String;
 	public static final field FONT_SCALE Ljava/lang/String;
 	public static final field INSTANCE Lee/schimke/composeai/data/extractor/DataExtractorKeys;
+	public static final field RECOMPOSERS Ljava/lang/String;
+	public static final field RESET Ljava/lang/String;
 	public static final field SEMANTICS_ROOT Ljava/lang/String;
 	public static final field SLOT_TABLES Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/data/extractor/DataRecording : java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public abstract fun extract (Ljava/util/Map;)Ljava/lang/String;
 }
 

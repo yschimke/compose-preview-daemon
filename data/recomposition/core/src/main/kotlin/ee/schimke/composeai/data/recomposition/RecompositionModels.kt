@@ -25,6 +25,12 @@ object RecompositionProduct {
 
   /** Subscribe-time mode: one-shot snapshot of initial-composition counts. */
   const val MODE_SNAPSHOT: String = "snapshot"
+
+  /**
+   * Payload mode of a host's recording (the `data-extractor-api`'s `DataRecording`): the counts
+   * since the host started recording, or since its last read that reset them.
+   */
+  const val MODE_RECORDING: String = "recording"
 }
 
 /**
@@ -48,7 +54,21 @@ enum class InvalidationReason {
   PARAMETER_CHANGE,
   STATE_READ,
   BOTH,
-  UNKNOWN,
+  UNKNOWN;
+
+  companion object {
+    /**
+     * The reason for a scope that exited composition [count] times while the runtime invalidated it
+     * with a snapshot value [invalidations] times.
+     */
+    fun of(count: Int, invalidations: Int): InvalidationReason =
+      when {
+        count <= 0 -> UNKNOWN
+        invalidations <= 0 -> PARAMETER_CHANGE
+        invalidations >= count -> STATE_READ
+        else -> BOTH
+      }
+  }
 }
 
 /**

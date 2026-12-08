@@ -23,6 +23,29 @@ interface DataExtractor {
    * holds nothing this product reads (no Compose root, a runtime it cannot read).
    */
   fun extract(context: Map<String, Any?>): String?
+
+  /**
+   * Starts reading a product that accrues while the UI runs (how often each composable recomposed)
+   * rather than one read at an instant: the host keeps the [DataRecording] and asks it for the
+   * payload later, then closes it. Null when this product is read at an instant (the default) or
+   * [context] holds nothing it can watch; [extract] answers for such a product.
+   */
+  fun record(context: Map<String, Any?>): DataRecording? = null
+}
+
+/**
+ * A [DataExtractor.record]ing under way. Closing it stops the watching; a host closes every
+ * recording it started.
+ */
+interface DataRecording : AutoCloseable {
+  /**
+   * The payload accrued since the recording started, as JSON, from [context] (keyed by
+   * [DataExtractorKeys], read at this instant: where the composables are now). With
+   * [DataExtractorKeys.RESET] true, the recording starts again from zero after this read.
+   */
+  fun extract(context: Map<String, Any?>): String?
+
+  override fun close()
 }
 
 /** The [DataExtractor.extract] context's keys, and the type each value has. */
@@ -38,4 +61,13 @@ object DataExtractorKeys {
 
   /** `Float`: the font scale. */
   const val FONT_SCALE: String = "fontScale"
+
+  /**
+   * `List<androidx.compose.runtime.Recomposer>`: the recomposers driving that owner, for a product
+   * that [records][DataExtractor.record] the compositions as they run.
+   */
+  const val RECOMPOSERS: String = "recomposers"
+
+  /** `Boolean`: a [DataRecording.extract] that starts the recording again from zero. */
+  const val RESET: String = "reset"
 }
