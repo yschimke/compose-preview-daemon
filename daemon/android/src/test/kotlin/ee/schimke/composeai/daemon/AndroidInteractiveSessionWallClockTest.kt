@@ -146,15 +146,13 @@ class AndroidInteractiveSessionWallClockTest {
     val captured = AtomicReference<InteractiveCommand.Render?>(null)
     val workerError = AtomicReference<Throwable?>(null)
     val worker =
-      Thread(
-          {
-            try {
-              session.render(requestId = requestId, advanceTimeMs = advanceTimeMs)
-            } catch (t: Throwable) {
-              workerError.set(t)
-            }
-          },
-        )
+      Thread({
+          try {
+            session.render(requestId = requestId, advanceTimeMs = advanceTimeMs)
+          } catch (t: Throwable) {
+            workerError.set(t)
+          }
+        })
         .apply {
           isDaemon = true
           name = "AndroidInteractiveSessionWallClockTest-render-$requestId"

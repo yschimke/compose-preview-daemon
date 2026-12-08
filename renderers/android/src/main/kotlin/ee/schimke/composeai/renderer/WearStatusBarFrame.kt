@@ -206,12 +206,10 @@ private fun WearCurvedStatusBarOverlay(
       val rad = Math.toRadians(iconCenterDeg.toDouble())
       val iconX = cx + (trackRadius * cos(rad)).toFloat()
       val iconY = cy + (trackRadius * sin(rad)).toFloat()
-      withTransform(
-        {
-          translate(left = iconX - iconSizePx / 2f, top = iconY - iconSizePx / 2f)
-          rotate(degrees = iconCenterDeg + 90f, pivot = Offset(iconSizePx / 2f, iconSizePx / 2f))
-        },
-      ) {
+      withTransform({
+        translate(left = iconX - iconSizePx / 2f, top = iconY - iconSizePx / 2f)
+        rotate(degrees = iconCenterDeg + 90f, pivot = Offset(iconSizePx / 2f, iconSizePx / 2f))
+      }) {
         drawIndicatorGlyph(indicator, iconSizePx)
       }
     }

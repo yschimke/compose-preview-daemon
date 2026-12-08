@@ -29,6 +29,8 @@ dependencies {
   // the render actually drew.
   implementation(project(":data-fonts-core"))
   api(libs.composeai.data.layoutinspector.core)
+  // The walk itself; this module adds the daemon's registries, file writing and figma-svg export.
+  api(project(":data-layoutinspector-extractor"))
   api(project(":data-render-compose"))
   api(project(":daemon:core"))
   // The `compose/spatial-semantics` producer emits the `SpatialSemanticsTree` wire DTO.
@@ -55,3 +57,5 @@ composeAiMavenPublishing {
   )
   inceptionYear.set("2026")
 }
+
+kotlin { compilerOptions { optIn.add("ee.schimke.composeai.daemon.InternalLayoutInspectorApi") } }
