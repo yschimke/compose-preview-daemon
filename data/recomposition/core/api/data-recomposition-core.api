@@ -1,11 +1,16 @@
 public final class ee/schimke/composeai/data/recomposition/InvalidationReason : java/lang/Enum {
 	public static final field BOTH Lee/schimke/composeai/data/recomposition/InvalidationReason;
+	public static final field Companion Lee/schimke/composeai/data/recomposition/InvalidationReason$Companion;
 	public static final field PARAMETER_CHANGE Lee/schimke/composeai/data/recomposition/InvalidationReason;
 	public static final field STATE_READ Lee/schimke/composeai/data/recomposition/InvalidationReason;
 	public static final field UNKNOWN Lee/schimke/composeai/data/recomposition/InvalidationReason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/data/recomposition/InvalidationReason;
 	public static fun values ()[Lee/schimke/composeai/data/recomposition/InvalidationReason;
+}
+
+public final class ee/schimke/composeai/data/recomposition/InvalidationReason$Companion {
+	public final fun of (II)Lee/schimke/composeai/data/recomposition/InvalidationReason;
 }
 
 public final class ee/schimke/composeai/data/recomposition/RecompositionBounds {
@@ -121,6 +126,7 @@ public final class ee/schimke/composeai/data/recomposition/RecompositionProduct 
 	public static final field INSTANCE Lee/schimke/composeai/data/recomposition/RecompositionProduct;
 	public static final field KIND Ljava/lang/String;
 	public static final field MODE_DELTA Ljava/lang/String;
+	public static final field MODE_RECORDING Ljava/lang/String;
 	public static final field MODE_SNAPSHOT Ljava/lang/String;
 	public static final field SCHEMA_VERSION I
 }

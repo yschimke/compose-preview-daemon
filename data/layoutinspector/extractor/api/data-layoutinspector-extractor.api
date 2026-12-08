@@ -7,6 +7,7 @@ public final class ee/schimke/composeai/daemon/LayoutInspectorDataExtractor : ee
 	public fun extract (Ljava/util/Map;)Ljava/lang/String;
 	public fun getKind ()Ljava/lang/String;
 	public fun getSchemaVersion ()I
+	public fun record (Ljava/util/Map;)Lee/schimke/composeai/data/extractor/DataRecording;
 }
 
 public final class ee/schimke/composeai/daemon/LayoutInspectorExtractor {

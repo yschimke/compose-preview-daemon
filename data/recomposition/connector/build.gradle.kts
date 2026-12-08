@@ -14,6 +14,7 @@ dependencies {
   api(project(":daemon-connector-api"))
   api(project(":data-render-compose"))
   api(project(":data-recomposition-core"))
+  implementation(project(":data-recomposition-extractor"))
   implementation(libs.jetbrains.compose.runtime)
   implementation(libs.jetbrains.compose.ui)
   testImplementation(libs.junit)

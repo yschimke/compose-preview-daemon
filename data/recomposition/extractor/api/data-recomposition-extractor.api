@@ -1,0 +1,38 @@
+public final class ee/schimke/composeai/data/recomposition/extractor/RecompositionDataExtractor : ee/schimke/composeai/data/extractor/DataExtractor {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun extract (Ljava/util/Map;)Ljava/lang/String;
+	public fun getKind ()Ljava/lang/String;
+	public fun getSchemaVersion ()I
+	public fun record (Ljava/util/Map;)Lee/schimke/composeai/data/extractor/DataRecording;
+}
+
+public final class ee/schimke/composeai/data/recomposition/extractor/RecompositionObserver {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/data/recomposition/extractor/RecompositionObserver;
+	public final fun install (Landroidx/compose/runtime/Recomposer;Lee/schimke/composeai/data/recomposition/extractor/RecompositionObserver$Listener;)Landroidx/compose/runtime/tooling/CompositionObserverHandle;
+}
+
+public abstract interface class ee/schimke/composeai/data/recomposition/extractor/RecompositionObserver$Listener {
+	public fun onCompositionRegistered (Landroidx/compose/runtime/tooling/ObservableComposition;)V
+	public abstract fun onScopeDisposed (Landroidx/compose/runtime/RecomposeScope;)V
+	public abstract fun onScopeInvalidatedByState (Landroidx/compose/runtime/RecomposeScope;)V
+	public abstract fun onScopeRecomposed (Landroidx/compose/runtime/RecomposeScope;)V
+}
+
+public final class ee/schimke/composeai/data/recomposition/extractor/RecompositionObserver$Listener$DefaultImpls {
+	public static fun onCompositionRegistered (Lee/schimke/composeai/data/recomposition/extractor/RecompositionObserver$Listener;Landroidx/compose/runtime/tooling/ObservableComposition;)V
+}
+
+public final class ee/schimke/composeai/data/recomposition/extractor/RecompositionRecorder : java/lang/AutoCloseable {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/data/recomposition/extractor/RecompositionRecorder$Companion;
+	public fun close ()V
+	public final fun nodes (Ljava/util/List;Z)Ljava/util/List;
+	public static synthetic fun nodes$default (Lee/schimke/composeai/data/recomposition/extractor/RecompositionRecorder;Ljava/util/List;ZILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/data/recomposition/extractor/RecompositionRecorder$Companion {
+	public final fun start (Ljava/util/List;)Lee/schimke/composeai/data/recomposition/extractor/RecompositionRecorder;
+}
+

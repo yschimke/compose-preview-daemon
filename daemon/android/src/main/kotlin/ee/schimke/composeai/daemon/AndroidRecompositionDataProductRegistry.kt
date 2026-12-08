@@ -337,23 +337,10 @@ open class AndroidRecompositionDataProductRegistry : DataProductRegistry {
       RecompositionNode(
         nodeId = ids[i],
         count = count,
-        reason = reasonFor(count = count, invalidations = invalidations[i].toInt()),
+        reason = InvalidationReason.of(count = count, invalidations = invalidations[i].toInt()),
       )
     }
   }
-
-  /**
-   * Attribute a scope's recomposition from its recomposition count vs how many times the runtime
-   * invalidated it with a snapshot value this window — same derivation as the desktop producer. v2
-   * (#1605). See [InvalidationReason].
-   */
-  private fun reasonFor(count: Int, invalidations: Int): InvalidationReason =
-    when {
-      count <= 0 -> InvalidationReason.UNKNOWN
-      invalidations <= 0 -> InvalidationReason.PARAMETER_CHANGE
-      invalidations >= count -> InvalidationReason.STATE_READ
-      else -> InvalidationReason.BOTH
-    }
 
   private fun parseParams(params: JsonElement?): SubscribeParamsView? {
     if (params == null) return null
