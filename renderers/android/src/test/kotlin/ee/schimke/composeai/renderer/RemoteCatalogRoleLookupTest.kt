@@ -119,4 +119,15 @@ class RemoteCatalogRoleLookupTest {
     assertEquals(decoy, roles["onSurface"])
     repeat(5) { assertEquals(roles, catalogColorRoles(RemoteColorScheme(twoLong = true)).toMap()) }
   }
+
+  @Test
+  fun `resolves alpha25 private idProvider capturing a RemoteColor fallback`() {
+    val roles = catalogColorRoles(RemoteColorScheme(alpha25 = true)).toMap()
+
+    assertEquals(29, roles.size)
+    assertEquals(RemoteColorScheme.expected(3), roles["primary"])
+    assertEquals(RemoteColorScheme.expected(18), roles["surfaceContainer"])
+    assertEquals(RemoteColorScheme.expected(20), roles["onSurface"])
+    assertEquals(RemoteColorScheme.expected(16), roles["surfaceContainerLow"])
+  }
 }

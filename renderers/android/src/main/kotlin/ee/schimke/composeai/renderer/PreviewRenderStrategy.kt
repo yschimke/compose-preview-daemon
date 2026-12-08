@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Produces the composition body for a single [RenderPreviewEntry]. Selection happens through
@@ -940,15 +941,15 @@ internal object RemoteCatalogValues {
     TextStyle(
       color = remoteColorOrNull(propertyOrNull(remote, "color")) ?: Color.Unspecified,
       fontSize = remoteTextUnitOrNull(propertyOrNull(remote, "fontSize")) ?: TextUnit.Unspecified,
-      fontWeight = propertyOrNull(remote, "fontWeight") as? FontWeight,
-      fontStyle = propertyOrNull(remote, "fontStyle") as? FontStyle,
+      fontWeight = remoteFontWeightOrNull(propertyOrNull(remote, "fontWeight")),
+      fontStyle = remoteFontStyleOrNull(propertyOrNull(remote, "fontStyle")),
       fontFamily = remoteFontFamilyOrNull(propertyOrNull(remote, "fontFamily")),
       letterSpacing =
         remoteTextUnitOrNull(propertyOrNull(remote, "letterSpacing")) ?: TextUnit.Unspecified,
       background = remoteColorOrNull(propertyOrNull(remote, "background")) ?: Color.Unspecified,
       lineHeight =
         remoteTextUnitOrNull(propertyOrNull(remote, "lineHeight")) ?: TextUnit.Unspecified,
-      textDecoration = propertyOrNull(remote, "textDecoration") as? TextDecoration,
+      textDecoration = remoteTextDecorationOrNull(propertyOrNull(remote, "textDecoration")),
     )
   }
     .getOrNull()
@@ -968,7 +969,13 @@ internal object RemoteCatalogValues {
       remote.javaClass.name.endsWith(".RemotePercentCornerSize") ->
         CornerSize(property(remote, "percent") as Int)
       remote.javaClass.name.endsWith(".RemoteDpCornerSize") -> {
-        val dp = constantOrNull(property(remote, "size")) as? Dp
+        val raw = constantOrNull(property(remote, "size"))
+        val dp =
+          when (raw) {
+            is Dp -> raw
+            is Float -> raw.dp
+            else -> null
+          }
         CornerSize(requireNotNull(dp) { "Remote dp corner is not constant" })
       }
       else -> error("Unsupported Remote corner size ${remote.javaClass.name}")
@@ -976,36 +983,100 @@ internal object RemoteCatalogValues {
 
   private fun remoteColorOrNull(remote: Any?): Color? {
     if (remote == null) return null
-    (constantOrNull(remote) as? Color)?.let {
-      return it
+    when (val constant = constantOrNull(remote)) {
+      is Color -> return constant
+      is Int -> return Color(constant)
     }
     // RemoteColorScheme deliberately exposes every role as a named value so a replay can override
     // it. The public constant is therefore null even though createNamedRemoteColor captured a
-    // concrete fallback. Its id-provider lambda retains that packed Color long; read the fallback
-    // without invoking the provider (which would require constructing a RemoteDocument writer).
+    // concrete fallback. Its id-provider lambda retains that fallback (a packed Color long in
+    // alpha18-alpha24, or a RemoteColor / ARGB int in alpha25+); read the fallback without
+    // invoking the provider (which would require constructing a RemoteDocument writer).
     return runCatching {
-      val provider = property(remote, "idProvider")
+      val provider =
+        propertyOrNull(remote, "idProvider")
+          ?: declaredFieldOrNull(remote, "idProvider")
+          ?: return null
       // `Class.getDeclaredFields()` returns its elements in no specified order — the same
       // unspecified order that made every prefix-colliding role read a sibling's colour (see
-      // `isGetterFor`). One `long` capture is what `remote-creation-compose:1.0.0-alpha18`'s
-      // lambda holds, so today the set has one element and any pick is the same pick; a future
-      // capture of two would otherwise reintroduce a colour that changes between runs of identical
-      // bytecode. Sorting makes the answer a property of the class rather than of the run, which is
-      // what the method lookup above already does for the same reason.
-      val bitsField =
-        requireNotNull(
-          provider.javaClass.declaredFields
-            .filter { it.type == Long::class.javaPrimitiveType }
-            .minByOrNull { it.name },
-        )
-      bitsField.isAccessible = true
-      Color(bitsField.getLong(provider).toULong())
+      // `isGetterFor`). Sorting makes the answer a property of the class rather than of the run,
+      // which is what the method lookup above already does for the same reason.
+      val fields = provider.javaClass.declaredFields.sortedBy { it.name }
+      fields
+        .firstOrNull { it.type == Long::class.javaPrimitiveType }
+        ?.let { bitsField ->
+          bitsField.isAccessible = true
+          return Color(bitsField.getLong(provider).toULong())
+        }
+      fields
+        .firstOrNull { it.type.name.endsWith(".RemoteColor") }
+        ?.let { colorField ->
+          colorField.isAccessible = true
+          return remoteColorOrNull(colorField.get(provider))
+        }
+      fields
+        .firstOrNull { it.type == Int::class.javaPrimitiveType }
+        ?.let { argbField ->
+          argbField.isAccessible = true
+          return Color(argbField.getInt(provider))
+        }
+      null
     }
       .getOrNull()
   }
 
   private fun remoteTextUnitOrNull(remote: Any?): TextUnit? =
-    remote?.let(::constantOrNull) as? TextUnit
+    when (val constant = remote?.let(::constantOrNull)) {
+      is TextUnit -> constant
+      is Float -> if (constant.isNaN()) TextUnit.Unspecified else constant.sp
+      else -> null
+    }
+
+  private fun remoteFontWeightOrNull(remote: Any?): FontWeight? {
+    if (remote == null) return null
+    if (remote is FontWeight) return remote
+    val weight =
+      (propertyOrNull(remote, "weight")?.let(::constantOrNull) as? Number)?.toFloat() ?: return null
+    return FontWeight(weight.roundToInt().coerceIn(1, 1000))
+  }
+
+  private fun remoteFontStyleOrNull(remote: Any?): FontStyle? {
+    if (remote == null) return null
+    if (remote is FontStyle) return remote
+    val name = remote.toString().lowercase()
+    return when {
+      "italic" in name -> FontStyle.Italic
+      "normal" in name -> FontStyle.Normal
+      else -> null
+    }
+  }
+
+  private fun remoteTextDecorationOrNull(remote: Any?): TextDecoration? {
+    if (remote == null) return null
+    if (remote is TextDecoration) return remote
+    val name = remote.toString().lowercase()
+    val parts = mutableListOf<TextDecoration>()
+    if ("underline" in name) parts += TextDecoration.Underline
+    if ("linethrough" in name) parts += TextDecoration.LineThrough
+    return when {
+      parts.isNotEmpty() -> TextDecoration.combine(parts)
+      "none" in name -> TextDecoration.None
+      else -> null
+    }
+  }
+
+  private fun declaredFieldOrNull(receiver: Any, name: String): Any? {
+    var cls: Class<*>? = receiver.javaClass
+    while (cls != null) {
+      val field = cls.declaredFields.firstOrNull { it.name == name }
+      if (field != null) {
+        field.isAccessible = true
+        return field.get(receiver)
+      }
+      cls = cls.superclass
+    }
+    return null
+  }
 
   private fun remoteFontFamilyOrNull(remote: Any?): FontFamily? {
     val name = remote?.let { propertyOrNull(it, "name") as? String }?.lowercase() ?: return null
@@ -1021,6 +1092,7 @@ internal object RemoteCatalogValues {
   private fun constantOrNull(remote: Any): Any? =
     remote.javaClass.methods
       .firstOrNull { it.name == "getConstantValueOrNull" && it.parameterCount == 0 }
+      ?.apply { isAccessible = true }
       ?.invoke(remote)
 
   private fun property(receiver: Any, name: String): Any =
@@ -1034,6 +1106,7 @@ internal object RemoteCatalogValues {
       // offers two accepted spellings must not resolve by whichever the JVM listed first. Sorting
       // makes the pick a property of the class rather than of the run.
       .minByOrNull { it.name }
+      ?.apply { isAccessible = true }
       ?.invoke(receiver)
   }
 
