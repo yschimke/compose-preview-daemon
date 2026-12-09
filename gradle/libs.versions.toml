@@ -90,7 +90,7 @@ compose-multiplatform-material3-forward = "1.13.0-rc01"
 graphics-shapes = "1.1.0"
 # Compottie — the KMP Lottie runtime that powers `:lottie-preview-runtime`. Tracks the same Compose
 # minor as `compose-multiplatform`: 2.3.x is built against JetBrains Compose 1.12 / Skiko 0.150+.
-compottie = "2.3.3"
+compottie = "2.4.0"
 activity-compose = "1.13.0"
 # `androidx.glance:glance-appwidget` — used only by `:samples:android`'s Glance widget
 # preview (`GlanceWidgetPreview` in `AppWidgetPreviews.kt`). Renders a `GlanceAppWidget` to
