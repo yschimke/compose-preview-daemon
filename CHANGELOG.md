@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.30.5](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.4...v3.30.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** update compose-multiplatform to v1.13.0 ([#571](https://github.com/yschimke/compose-preview-daemon/issues/571)) ([39fd4fa](https://github.com/yschimke/compose-preview-daemon/commit/39fd4fa83a8125afa67696ebc4a54a22fbb6de75))
+* **deps:** update dependency io.github.alexzhirkevich:compottie to v2.4.0 ([#578](https://github.com/yschimke/compose-preview-daemon/issues/578)) ([4028961](https://github.com/yschimke/compose-preview-daemon/commit/40289616dfadcadfeec8f95f8066e8c48c902a3d))
+* **deps:** update dependency io.github.classgraph:classgraph to v5.0.3 ([#582](https://github.com/yschimke/compose-preview-daemon/issues/582)) ([737ac1b](https://github.com/yschimke/compose-preview-daemon/commit/737ac1b7f584b81baa20b3c71b64638d211198cc))
+* **deps:** update dependency org.checkerframework:checker-qual to v4.5.0 ([#573](https://github.com/yschimke/compose-preview-daemon/issues/573)) ([788bbf1](https://github.com/yschimke/compose-preview-daemon/commit/788bbf14c6f23ba24d4baa781b19829f6928a0a7))
+* **deps:** update roborazzi to v1.81.0 ([#580](https://github.com/yschimke/compose-preview-daemon/issues/580)) ([9e5518b](https://github.com/yschimke/compose-preview-daemon/commit/9e5518b4d1cf045d4b1d92e75e114a9632e0a664))
+
+
+### Chores
+
+* **deps:** update actions/setup-node action to v7.2.0 ([#575](https://github.com/yschimke/compose-preview-daemon/issues/575)) ([3e4dfb0](https://github.com/yschimke/compose-preview-daemon/commit/3e4dfb0e63447752fed14dd61dd738921cef991a))
+* **deps:** update dependency dev.zacsweers.metro to v1.6.1 ([#576](https://github.com/yschimke/compose-preview-daemon/issues/576)) ([e463bf1](https://github.com/yschimke/compose-preview-daemon/commit/e463bf18f5ac7cc52004cb0188671b2c91107d9c))
+* **deps:** update dependency yschimke/compose-preview-xr to v2.0.7 ([#572](https://github.com/yschimke/compose-preview-daemon/issues/572)) ([441a40f](https://github.com/yschimke/compose-preview-daemon/commit/441a40f1d9266c78d5104b188148b3de99f2777c))
+* **renovate:** skip compose-bom 2026.12, kotlin 2.5.0, and cmp 1.13.0 ([#581](https://github.com/yschimke/compose-preview-daemon/issues/581)) ([f7f926e](https://github.com/yschimke/compose-preview-daemon/commit/f7f926e615bb2098f3dd49bf5f19202cdd316c1e))
+
 ## [3.30.4](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.3...v3.30.4) (2026-12-08)
 
 
