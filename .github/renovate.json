@@ -38,14 +38,49 @@
       "allowedVersions": "/^[0-5]\\.[0-9]+\\.[0-9]+$/"
     },
     {
-      "description": "compose-bom 2026.11 pulls Compose 1.13 artifacts whose AAR metadata declares minCompileSdk = 37.1, failing checkDebugUnitTestAarMetadata in :data-gestures-connector and :data-remotecompose-connector on compileSdk 37 (compose-preview-daemon#534). Restores the shared preset skip overridden by the gradle-wide -compat rule above; placed before compose-bom-compat so 2025.11.x stays pinned. Remove when modules move to compileSdk 37.1+.",
+      "description": "compose-bom 2026.11\u20132026.12 pull Compose 1.13 artifacts whose AAR metadata declares minCompileSdk = 37.1, failing checkDebugUnitTestAarMetadata in :data-gestures-connector and :data-remotecompose-connector on compileSdk 37 (compose-preview-daemon#534, compose-preview-daemon#577). Restores the shared preset skip overridden by the gradle-wide -compat rule above; placed before compose-bom-compat so 2025.11.x stays pinned. Remove when modules move to compileSdk 37.1+.",
       "matchManagers": [
         "gradle"
       ],
       "matchPackageNames": [
         "androidx.compose:compose-bom"
       ],
-      "allowedVersions": "!/^(2026\\.11(\\..*)?|.*-SNAPSHOT|.*-compat)$/"
+      "allowedVersions": "!/^(2026\\.(11|12)(\\..*)?|.*-SNAPSHOT|.*-compat)$/"
+    },
+    {
+      "description": "Hold Kotlin below 2.5.0. Kotlin 2.5.0 removes support for language version 2.0 ('Language version 2.0 is no longer supported; use version 2.2 or greater instead' while kotlinCoreLibraries is 2.0.21) and breaks daemon/warm-compiler-impl compiler API calls. Skipped from https://github.com/yschimke/compose-preview-daemon/pull/579. Remove when kotlinCoreLibraries moves to 2.2+ and warm-compiler-impl is ported to Kotlin 2.5.",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin($|[.:])/",
+        "org.jetbrains.kotlin.plugin.compose"
+      ],
+      "allowedVersions": "/^2\\.[0-4]\\.[0-9]+$/"
+    },
+    {
+      "description": "Hold Compose Multiplatform on 1.12.2. 1.13.0 collides with compose-multiplatform-forward (1.13.0-rc01) in renderers/desktop/build.gradle.kts and daemon/desktop/build.gradle.kts (forward must be strictly newer than production), and conflicts with carriedRemoteComposeTestRuntime pinning compose-multiplatform-rcplayer (1.12.2). Skipped from https://github.com/yschimke/compose-preview-daemon/pull/571. Remove when forward compatibility moves to 1.14.x and rc-players moves to 1.13.",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "org.jetbrains.compose",
+        "org.jetbrains.compose:**",
+        "org.jetbrains.compose.**"
+      ],
+      "matchCurrentValue": "/^1\\.12\\.2$/",
+      "allowedVersions": "/^1\\.12\\.2$/"
+    },
+    {
+      "description": "Hold compose-multiplatform-material3 at 1.12.0-alpha03 alongside compose-multiplatform 1.12.2. Skipped from https://github.com/yschimke/compose-preview-daemon/pull/571. Remove when forward compatibility moves to 1.14.x.",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "org.jetbrains.compose.material3:material3"
+      ],
+      "matchCurrentValue": "/^1\\.12\\.0-alpha03$/",
+      "allowedVersions": "/^1\\.12\\.0-alpha03$/"
     },
     {
       "description": "Compose 1.13 core artifacts declare minCompileSdk = 37.1 in AAR metadata (compose-preview-daemon#534). Restores the shared preset skip overridden by the gradle-wide -compat rule above. Remove when modules move to compileSdk 37.1+.",
