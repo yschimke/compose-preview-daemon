@@ -86,7 +86,7 @@ compose-multiplatform-material3 = "1.12.0-alpha03"
 # The material3 line the *catalogs* render on, used only by
 # `:daemon:desktop:forwardComposeInteractionExportTest`. Must stay strictly ahead of
 # `compose-multiplatform-material3` above.
-compose-multiplatform-material3-forward = "1.13.0-rc01"
+compose-multiplatform-material3-forward = "1.13.0"
 graphics-shapes = "1.1.0"
 # Compottie — the KMP Lottie runtime that powers `:lottie-preview-runtime`. Tracks the same Compose
 # minor as `compose-multiplatform`: 2.3.x is built against JetBrains Compose 1.12 / Skiko 0.150+.
