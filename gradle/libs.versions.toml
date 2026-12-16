@@ -277,7 +277,7 @@ coil2 = "2.7.0"
 # `FigmaSvgRasterizedTextFieldRenderTest` dies with `AbstractMethodError` inside the Compose test
 # rule. 3.5.0 stops at foundation 1.11.2 and is green. Bump this when the repo's Compose floor
 # moves to 1.12, not before; the pin lives in `.github/renovate.json`.
-coil3 = "3.6.3"
+coil3 = "3.7.0"
 
 # The wire contracts, now published from yschimke/compose-preview-contracts rather than built
 # here. This repository consumes them; it no longer owns these coordinates. A change to a contract
