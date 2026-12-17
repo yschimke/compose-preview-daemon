@@ -6,10 +6,11 @@ import android.content.Context
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensity
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
+import androidx.compose.remote.creation.compose.capture.toRemoteProfile
 import androidx.compose.remote.creation.compose.layout.RemoteComposable
+import androidx.compose.remote.creation.compose.layout.RemoteLayoutDirection
 import androidx.compose.remote.creation.profile.Profile
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.daemon.RemoteCaptureDensity
 import ee.schimke.composeai.daemon.remotecompose.RemoteComposeLinkageException
 import ee.schimke.composeai.data.remotecompose.RemoteComposeLinkage
@@ -115,8 +116,8 @@ internal suspend fun captureAndroidxRemoteDocument(
       context,
       displayInfo,
       remoteDensity,
-      LayoutDirection.Ltr,
-      profile = profile,
+      RemoteLayoutDirection.Ltr,
+      profile = profile.toRemoteProfile(),
       content = content,
     )
     .bytes
