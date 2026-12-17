@@ -3,9 +3,10 @@
 package ee.schimke.composeai.daemon
 
 import androidx.activity.ComponentActivity
+import androidx.compose.remote.creation.compose.capture.AndroidX
+import androidx.compose.remote.creation.compose.capture.RemoteProfile
 import androidx.compose.remote.creation.compose.layout.RemoteBox
 import androidx.compose.remote.creation.compose.layout.RemoteComposable
-import androidx.compose.remote.creation.profile.RcPlatformProfiles
 import androidx.compose.remote.tooling.preview.RemoteContentPreview
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -111,7 +112,7 @@ class RemoteContentPreviewShadowTest {
    */
   @Composable
   private fun CustomCenteringWrapper(content: @Composable @RemoteComposable () -> Unit) {
-    RemoteContentPreview(profile = RcPlatformProfiles.ANDROIDX) { content() }
+    RemoteContentPreview(profile = RemoteProfile.AndroidX) { content() }
   }
 
   private fun upstreamRemoteContentPreview(): Method =
