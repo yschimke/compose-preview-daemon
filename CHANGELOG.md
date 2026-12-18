@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.30.6](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.5...v3.30.6) (2026-12-18)
+
+
+### Bug Fixes
+
+* **desktop:** close every Skia image a render produces ([#590](https://github.com/yschimke/compose-preview-daemon/issues/590)) ([70c3e46](https://github.com/yschimke/compose-preview-daemon/commit/70c3e468adcc6c2c323585eebc950b173fac8ca4))
+
 ## [3.30.5](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.4...v3.30.5) (2026-12-17)
 
 
