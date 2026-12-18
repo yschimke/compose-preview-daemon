@@ -90,13 +90,32 @@ class SandboxLifecycleTest {
   @Test
   fun `the idle collector collects once renders stop, and each render pushes it back`() {
     val before = gcCount()
-    IdleCollector.renderCompleted(delayMs = 400)
+    IdleCollector.renderCompleted(delayMs = 400, everyRenders = 0)
     Thread.sleep(150)
-    IdleCollector.renderCompleted(delayMs = 400)
+    IdleCollector.renderCompleted(delayMs = 400, everyRenders = 0)
     Thread.sleep(150)
     assertEquals("collected while renders were still arriving", before, gcCount())
     Thread.sleep(600)
     assertTrue("no collection after renders stopped", gcCount() > before)
+  }
+
+  @Test
+  fun `a daemon that never goes idle still collects every N renders`() {
+    val before = gcCount()
+    // Idle collection off: only the render count can trigger one.
+    repeat(5) { IdleCollector.renderCompleted(delayMs = 0, everyRenders = 1) }
+    val deadline = System.nanoTime() + 5_000_000_000L
+    while (gcCount() == before && System.nanoTime() < deadline) Thread.sleep(20)
+    assertTrue("back-to-back renders never collected", gcCount() > before)
+  }
+
+  @Test
+  fun `the render-count collection lands on every Nth render and 0 disables it`() {
+    assertEquals(
+      listOf(100L, 200L),
+      (1L..250L).filter { IdleCollector.shouldCollectNow(it, everyRenders = 100) },
+    )
+    assertTrue((1L..250L).none { IdleCollector.shouldCollectNow(it, everyRenders = 0) })
   }
 
   private fun gcCount(): Long =

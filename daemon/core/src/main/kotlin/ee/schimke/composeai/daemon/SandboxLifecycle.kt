@@ -170,6 +170,12 @@ internal fun heapAfterLastGcMb(): Long {
  * once no render has completed for [DaemonProperties.idleGcMs], collect, so a quiet daemon gives
  * back what the last renders left behind. Every completed render pushes the collection back, so it
  * never lands between a save and its pixels while renders keep coming.
+ *
+ * A daemon that is never quiet — a batch driving renders back-to-back — would then never collect at
+ * all, and native memory owned by small JVM objects (an unclosed Skia `Image` is a frame-sized
+ * bitmap behind a few dozen bytes of heap) would grow without bound: a desktop semantics batch
+ * reached 5–7 GB per daemon and took its CI runner down. So every [DaemonProperties.gcEveryRenders]
+ * completed renders also collect, on this executor rather than the render thread.
  */
 internal object IdleCollector {
   private val executor =
@@ -177,11 +183,22 @@ internal object IdleCollector {
       Thread(runnable, "compose-ai-idle-gc").apply { isDaemon = true }
     }
   @Volatile private var pending: java.util.concurrent.ScheduledFuture<*>? = null
+  private val completed = java.util.concurrent.atomic.AtomicLong()
 
-  fun renderCompleted(delayMs: Long = DaemonProperties.idleGcMs.read()) {
+  fun renderCompleted(
+    delayMs: Long = DaemonProperties.idleGcMs.read(),
+    everyRenders: Int = DaemonProperties.gcEveryRenders.read(),
+  ) {
+    if (shouldCollectNow(completed.incrementAndGet(), everyRenders)) {
+      executor.execute { System.gc() }
+    }
     pending?.cancel(false)
     if (delayMs <= 0) return
     pending =
       executor.schedule({ System.gc() }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
   }
+
+  /** Whether the [count]th completed render is one that collects under [everyRenders]. */
+  internal fun shouldCollectNow(count: Long, everyRenders: Int): Boolean =
+    everyRenders > 0 && count % everyRenders == 0L
 }

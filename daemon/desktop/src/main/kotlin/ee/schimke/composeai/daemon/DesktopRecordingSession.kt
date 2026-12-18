@@ -326,7 +326,7 @@ class DesktopRecordingSession(
           // diff is deferred (post-loop), to keep evidence ordering; the pixels are frozen here.
           // The
           // placeholder is FAILED so a (bug) skipped finalization fails closed.
-          val snapshot = frameBytes(renderRecordingFrame(tNanos), frameIndex)
+          val snapshot = renderRecordingFrame(tNanos).use { frameBytes(it, frameIndex) }
           pendingPixels.add(PendingPixelAssert(evidence.size, snapshot, e))
           evidence.add(failedEvidence(e, "assert.pixels: not evaluated"))
         } else {
@@ -336,8 +336,7 @@ class DesktopRecordingSession(
         nextEventIdx++
       }
 
-      val image = renderRecordingFrame(tNanos)
-      writeFramePng(image, frameIndex, virtualTimeMs = tMs)
+      renderRecordingFrame(tNanos).use { writeFramePng(it, frameIndex, virtualTimeMs = tMs) }
     }
     // Post-loop, and in this order: frame everything to the size the whole recording settled on,
     // THEN diff. The snapshots are framed by the same pass as the on-disk frames, so a golden
@@ -1057,8 +1056,9 @@ class DesktopRecordingSession(
             captureLiveEvent(scriptEvent, tickRoot)
           }
 
-          val image = renderRecordingFrame(tNanos)
-          writeFramePng(image, liveFrameCount, virtualTimeMs = tMs)
+          renderRecordingFrame(tNanos).use {
+            writeFramePng(it, liveFrameCount, virtualTimeMs = tMs)
+          }
           liveFrameCount++
         }
 

@@ -2078,6 +2078,7 @@ public final class ee/schimke/composeai/daemon/config/DaemonProperties {
 	public final fun getDefaultLocale ()Lee/schimke/composeai/daemon/config/StringProperty;
 	public final fun getDiscoveryWatchdogMs ()Lee/schimke/composeai/daemon/config/LongProperty;
 	public final fun getGROUPS ()Ljava/util/List;
+	public final fun getGcEveryRenders ()Lee/schimke/composeai/daemon/config/IntProperty;
 	public final fun getGitRefHistory ()Lee/schimke/composeai/daemon/config/CsvListProperty;
 	public final fun getGitRefHistoryDebounceMs ()Lee/schimke/composeai/daemon/config/LongProperty;
 	public final fun getGitRefHistoryPublishPolicy ()Lee/schimke/composeai/daemon/config/StringProperty;
@@ -2150,6 +2151,7 @@ public final class ee/schimke/composeai/daemon/config/DaemonProperties$Names {
 	public static final field DATA_FETCH_RERENDER_BUDGET_MS Ljava/lang/String;
 	public static final field DEFAULT_LOCALE Ljava/lang/String;
 	public static final field DISCOVERY_WATCHDOG_MS Ljava/lang/String;
+	public static final field GC_EVERY_RENDERS Ljava/lang/String;
 	public static final field GIT_REF_HISTORY Ljava/lang/String;
 	public static final field GIT_REF_HISTORY_DEBOUNCE_MS Ljava/lang/String;
 	public static final field GIT_REF_HISTORY_PUBLISH_POLICY Ljava/lang/String;

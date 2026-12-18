@@ -179,9 +179,9 @@ object FigmaSvgFidelity {
           )
         }
       }
-      scene.render()
-      val image = scene.render()
-      val bytes = image.encodePngData()?.bytes ?: return null
+      scene.render().close()
+      val bytes =
+        scene.render().use { image -> image.encodePngData()?.use { it.bytes } } ?: return null
       ImageIO.read(ByteArrayInputStream(bytes))
     } finally {
       scene.close()
