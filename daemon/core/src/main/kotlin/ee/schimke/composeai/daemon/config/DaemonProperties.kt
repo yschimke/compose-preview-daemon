@@ -213,6 +213,7 @@ public object DaemonProperties {
     public const val KEEP_ALIVE_IDLE_MS: String = "composeai.daemon.keepAliveIdleMs"
     public const val METRICS_EVERY_RENDERS: String = "composeai.daemon.metrics.everyRenders"
     public const val IDLE_GC_MS: String = "composeai.daemon.idleGcMs"
+    public const val GC_EVERY_RENDERS: String = "composeai.daemon.gcEveryRenders"
     public const val MAX_CONCURRENT_RENDERS: String = "composeai.daemon.maxConcurrentRenders"
     public const val RENDER_TIMEOUT_MS: String = "composeai.daemon.renderTimeoutMs"
     public const val CLASSPATH_DIRTY_GRACE_MS: String = "composeai.daemon.classpathDirtyGraceMs"
@@ -331,6 +332,19 @@ public object DaemonProperties {
         "0 disables it.",
       G_LIFECYCLE,
       min = 0L,
+    )
+
+  public val gcEveryRenders: IntProperty =
+    IntProperty(
+      Names.GC_EVERY_RENDERS,
+      100,
+      "Also run one garbage collection, off the render thread, after every this many completed " +
+        "renders. A daemon rendering back-to-back never goes idle, and native memory (Skia " +
+        "bitmaps, Robolectric's native libraries) is released only once a collection reaches the " +
+        "small JVM objects that own it, so without this bound a batch can outgrow its host. " +
+        "0 disables it.",
+      G_LIFECYCLE,
+      min = 0,
     )
 
   public val idleTimeoutMs: LongProperty =
@@ -890,6 +904,7 @@ public object DaemonProperties {
       metricsEveryRenders,
       maxConcurrentRenders,
       idleGcMs,
+      gcEveryRenders,
       idleTimeoutMs,
       socketPath,
       keepAliveIdleMs,

@@ -956,7 +956,9 @@ class RenderEngine(
         // Render two frames so any LaunchedEffect / animations have a tick to settle. Same
         // reasoning
         // as `:renderer-desktop`'s renderPreview.
-        trace.section("compose:frame") { renderFrame(state, useWallClockFrameTime) }
+        // The settle frame's image is never read: close it now, or its pixels stay in native
+        // memory until a garbage collection happens to reach the wrapper.
+        trace.section("compose:frame") { renderFrame(state, useWallClockFrameTime).close() }
         trace.section("compose:captureFrame") { renderFrame(state, useWallClockFrameTime) }
       } finally {
         localeScope.close()
@@ -967,15 +969,38 @@ class RenderEngine(
     // downstream — the written PNG, renderFinished's pngPath, the figma-svg's frame crop — then
     // sees
     // the natural-size capture instead of the sandbox with the content in the corner.
-    val image = cropToMeasured(rawImage, state)
+    //
+    // Every Skia object below holds its pixels in native memory, released by `close()` or, failing
+    // that, only once a garbage collection reaches its small JVM wrapper. A daemon rendering
+    // back-to-back has almost no heap pressure, so without the closes each capture strands two or
+    // three frame-sized bitmaps and the process grows by gigabytes in seconds (see
+    // docs/daemon/SAMPLED-METRICS.md on why nothing collects per render any more).
+    val image =
+      try {
+        cropToMeasured(rawImage, state)
+      } catch (t: Throwable) {
+        rawImage.close()
+        throw t
+      }
     val previewContext = state.previewContext()
 
-    val pngData =
-      trace.section("render:encodePng") {
-        image.encodePngData()
-          ?: error(
-            "Failed to encode image to PNG for ${state.spec.className}.${state.spec.functionName}",
-          )
+    val pngData: ByteArray =
+      try {
+        trace.section("render:encodePng") {
+          val encoded =
+            image.encodePngData()
+              ?: error(
+                "Failed to encode image to PNG for ${state.spec.className}.${state.spec.functionName}",
+              )
+          try {
+            encoded.bytes
+          } finally {
+            encoded.close()
+          }
+        }
+      } finally {
+        if (image !== rawImage) image.close()
+        rawImage.close()
       }
     // `overrides.talkBack` composites the TalkBack focus overlay onto the captured frame. Applied
     // here — the single encode every non-recording desktop capture funnels through — so the
@@ -987,8 +1012,7 @@ class RenderEngine(
     // own per-frame path (they walk the focus stops over time) and never call renderOnce, so the
     // overlay is never applied twice.
     val overlaidBytes =
-      if (state.spec.overrides?.talkBack == true) talkBackOverlaid(state, pngData.bytes)
-      else pngData.bytes
+      if (state.spec.overrides?.talkBack == true) talkBackOverlaid(state, pngData) else pngData
     // Round clip goes LAST, over the overlay. The overlay draws in the frame's full rectangle —
     // its caption spans nearly the whole bottom edge — so clipping first and compositing after
     // would repaint opaque pixels outside the ellipse and a round Wear frame would lose its mask.
@@ -1739,8 +1763,8 @@ class RenderEngine(
           // Two frames so a first-composition LazyList lays out before we measure, mirroring the
           // two
           // settle frames the one-shot path renders.
-          renderFrame(state, false)
-          renderFrame(state, false)
+          renderFrame(state, false).close()
+          renderFrame(state, false).close()
           measureVerticalScroll(state.scene)
         } finally {
           tearDown(state)
@@ -1954,8 +1978,9 @@ class RenderEngine(
     // starts moving once a scrollable is actually found. That position is zero for every preview
     // except one a `@SettledPreview` walk has already advanced (issue #4238) — probing *that* one
     // at zero would hand every animation the settle just ran a large negative frame delta.
-    if (state.virtualFrameNanos > 0L) state.scene.render(nanoTime = state.virtualFrameNanos)
-    else state.scene.render()
+    (if (state.virtualFrameNanos > 0L) state.scene.render(nanoTime = state.virtualFrameNanos)
+      else state.scene.render())
+      .close()
 
     // Re-resolved on each read rather than held: the drive recomposes the scene, and a
     // `SemanticsNode` is a snapshot of one composition pass.
@@ -2011,7 +2036,7 @@ class RenderEngine(
       // `ScrollBy` animates; tick the scene until it lands, or the next iteration would measure a
       // scroll still in flight and the drive would creep instead of converge.
       repeat(END_STEP_SETTLE_FRAMES) {
-        state.scene.render(nanoTime = state.nextVirtualFrameNanos())
+        state.scene.render(nanoTime = state.nextVirtualFrameNanos()).close()
       }
 
       val advanced = (axisRange()?.value() ?: before) - before
@@ -2021,7 +2046,7 @@ class RenderEngine(
 
     // Let anything the scroll landing triggers finish before the capture frames.
     repeat(END_POST_SCROLL_SETTLE_FRAMES) {
-      state.scene.render(nanoTime = state.nextVirtualFrameNanos())
+      state.scene.render(nanoTime = state.nextVirtualFrameNanos()).close()
     }
     // Reported in the scroller's own axis-range units, not pixels — see the note on `maxScrollPx`
     // above.
@@ -2112,8 +2137,9 @@ class RenderEngine(
     // Semantics only exist once the scene has laid out, and `setUp` deliberately doesn't render.
     // At the cursor's current position and without moving it — same guarantee (and the same reason)
     // as the scroll drive's probe render.
-    if (state.virtualFrameNanos > 0L) state.scene.render(nanoTime = state.virtualFrameNanos)
-    else state.scene.render()
+    (if (state.virtualFrameNanos > 0L) state.scene.render(nanoTime = state.virtualFrameNanos)
+      else state.scene.render())
+      .close()
 
     if (hoverIndex != null) {
       val target = interactiveNodes(state).getOrNull(hoverIndex)
@@ -2286,7 +2312,7 @@ class RenderEngine(
   @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
   private fun settleInteraction(state: SceneState) {
     repeat(INTERACTION_SETTLE_FRAMES) {
-      state.scene.render(nanoTime = state.nextVirtualFrameNanos())
+      state.scene.render(nanoTime = state.nextVirtualFrameNanos()).close()
     }
   }
 
