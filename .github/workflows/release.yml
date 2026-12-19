@@ -54,6 +54,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-read-only: 'true'
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - name: Derive the version from the tag
         run: echo "PLUGIN_VERSION=${TAG_NAME#v}" >> "$GITHUB_ENV"
       # Which modules this release actually has to upload. A module is published when it changed
@@ -160,6 +163,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-read-only: 'true'
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - name: Derive the version from the tag
         run: echo "PLUGIN_VERSION=${TAG_NAME#v}" >> "$GITHUB_ENV"
       - name: Package

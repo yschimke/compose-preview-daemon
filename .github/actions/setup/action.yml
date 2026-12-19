@@ -24,10 +24,24 @@ inputs:
       crowded the repository's cache quota while `main`'s entries were evicted.
       A PR restores `main`'s entry instead, the same as setup-gradle's own default.
     default: ''
+  coo-maven-url:
+    description: vars.COO_MAVEN_URL, base URL of the authenticated coo.ee Maven cache.
+    default: ''
+  coo-maven-user:
+    description: vars.COO_MAVEN_USER, Reposilite read token name.
+    default: ''
+  coo-maven-token:
+    description: secrets.COO_MAVEN_TOKEN, Reposilite read token secret.
+    default: ''
 
 runs:
   using: 'composite'
   steps:
+    - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+      with:
+        coo-maven-url: ${{ inputs.coo-maven-url }}
+        coo-maven-user: ${{ inputs.coo-maven-user }}
+        coo-maven-token: ${{ inputs.coo-maven-token }}
     - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
