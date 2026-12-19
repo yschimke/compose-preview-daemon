@@ -93,6 +93,16 @@
       "allowedVersions": "!/^(1\\.13(\\..*)?|.*-SNAPSHOT|.*-compat)$/"
     },
     {
+      "description": "Hold coil3 below 3.7.0. coil-compose-android 3.7.0 declares minCompileSdk = 37.1 in AAR metadata, failing :renderer-android:checkDebugUnitTestAarMetadata on compileSdk 37. Skipped from https://github.com/yschimke/compose-preview-daemon/pull/586. Remove when modules move to compileSdk 37.1+.",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^io\\.coil-kt\\.coil3($|[.:])/"
+      ],
+      "allowedVersions": "!/^(3\\.7(\\..*)?|.*-SNAPSHOT|.*-compat)$/"
+    },
+    {
       "description": "compose-bom-compat: pin to the 2025.11.x line (compose-ui 1.9.5) \u2014 renderer-android's published bytecode targets the oldest supported Compose. Renovate must not drift this floor higher; bumping the supported-Compose-minimum is a manual decision.",
       "matchManagers": [
         "gradle"
