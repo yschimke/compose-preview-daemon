@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.30.8](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.7...v3.30.8) (2026-12-19)
+
+
+### Bug Fixes
+
+* **publish:** treat rc-players catalog bumps as ABI inputs for dependent modules ([#598](https://github.com/yschimke/compose-preview-daemon/issues/598)) ([9027b98](https://github.com/yschimke/compose-preview-daemon/commit/9027b9848452db95e39bca747b723c60f02b8f5c))
+
 ## [3.30.7](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.6...v3.30.7) (2026-12-19)
 
 
