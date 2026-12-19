@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.30.7](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.6...v3.30.7) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-preview-contracts-bom to v3.51.0 ([#588](https://github.com/yschimke/compose-preview-daemon/issues/588)) ([cbdaea5](https://github.com/yschimke/compose-preview-daemon/commit/cbdaea54feabaace821a369ec7e3ca1fe781fca8))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-contracts-bom to v3.52.0 ([#596](https://github.com/yschimke/compose-preview-daemon/issues/596)) ([15e3fb7](https://github.com/yschimke/compose-preview-daemon/commit/15e3fb76f60f41a8c22b1e369e23c3d8102c716d))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.16.0 ([#597](https://github.com/yschimke/compose-preview-daemon/issues/597)) ([2f94cde](https://github.com/yschimke/compose-preview-daemon/commit/2f94cde3cea9f2ea6a636a3ce3d822aebceff6e8))
+
+
+### Chores
+
+* **deps:** update gradle/actions action to v6.5.0 ([#593](https://github.com/yschimke/compose-preview-daemon/issues/593)) ([7f9253c](https://github.com/yschimke/compose-preview-daemon/commit/7f9253c0f49b87e94b25642f864e1cb3ca2b0183))
+* **deps:** update rc-players to 4.15.0 ([#592](https://github.com/yschimke/compose-preview-daemon/issues/592)) ([e36b70e](https://github.com/yschimke/compose-preview-daemon/commit/e36b70e72e9e737ff29402b8760a100d032e7cef))
+* **renovate:** skip coil3 3.7.x ([#595](https://github.com/yschimke/compose-preview-daemon/issues/595)) ([3dc8699](https://github.com/yschimke/compose-preview-daemon/commit/3dc8699181a9e6fa1ba7e22dacaebcbf59af06b6))
+
 ## [3.30.6](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.5...v3.30.6) (2026-12-18)
 
 
