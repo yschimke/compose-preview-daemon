@@ -73,6 +73,7 @@ cat > beta/build.gradle.kts <<'EOF'
 plugins { id("composeai.maven-publishing") }
 dependencies {
   implementation(project(":alpha"))
+  implementation(libs.sibling.runtime)
   implementation(libs.rc.player.runtime)
   implementation(
     libs.androidx
@@ -97,7 +98,7 @@ plugins {
 }
 dependencies { implementation(libs.bundles.net) }
 // Baked into the artifact, as compose-ai-tools' Gradle plugin bakes in the daemon version.
-val embeddedPlayerVersion = libs.versions.rcplayers.get()
+val embeddedPlayerVersion = libs.versions.siblingTools.get()
 EOF
 mkdir -p lib/gamma/src/jvmMain/kotlin
 echo 'class Gamma' > lib/gamma/src/jvmMain/kotlin/Gamma.kt
@@ -144,12 +145,14 @@ androidx-core = "1.13.0"
 wire = "5.0.0"
 unused = "1.0"
 composeai-contracts = "3.0.0"
+siblingTools = "1.0.0"
 rcplayers = "1.0.0"
 mixed = "1.0.0"
 
 [libraries]
 composeai-daemon-protocol = { module = "ee.schimke.composeai:daemon-protocol", version.ref = "composeai-contracts" }
 composeai-contracts-bom = { module = "ee.schimke.composeai:compose-preview-contracts-bom", version.ref = "composeai-contracts" }
+sibling-runtime = { module = "ee.schimke.composeai:sibling-runtime", version.ref = "siblingTools" }
 rc-player-runtime = { module = "ee.schimke.composeai:rc-player-runtime", version.ref = "rcplayers" }
 mixed-sibling = { module = "ee.schimke.composeai:screen-document", version.ref = "mixed" }
 mixed-other = { module = "com.example:other", version.ref = "mixed" }
@@ -304,8 +307,13 @@ change_catalog_sibling_only() { sed -i 's/composeai-contracts = "3.0.0"/composea
 check catalog_sibling_only "compose-preview-daemon-bom"
 
 # A sibling the BOM does not use moves no module and not the BOM either.
-change_catalog_sibling_not_in_bom() { sed -i 's/rc-player-runtime", version.ref = "rcplayers"/rc-player-runtime", version = "1.0.1"/' gradle/libs.versions.toml; }
+change_catalog_sibling_not_in_bom() { sed -i 's/sibling-runtime", version.ref = "siblingTools"/sibling-runtime", version = "1.0.1"/' gradle/libs.versions.toml; }
 check catalog_sibling_not_in_bom ""
+
+# An rc-players bump can change Kotlin/@Composable default-parameter ABI without source edits, so
+# it must still republish modules that compile against it (beta), not leave them on a stale jar.
+change_catalog_rcplayers_abi_input() { sed -i 's/rcplayers = "1.0.0"/rcplayers = "1.1.0"/' gradle/libs.versions.toml; }
+check catalog_rcplayers_abi_input "beta"
 
 # An edit to the BOM's own build script publishes the BOM alone.
 change_bom_script() { echo '// touched' >> bom/build.gradle.kts; }
@@ -335,7 +343,7 @@ check catalog_sibling_retargeted "alpha beta"
 
 # A sibling version a build script reads as a value can be baked into an artifact: still an input
 # for the module that reads it (gamma), while beta's library on the same version stays a floor.
-change_catalog_sibling_version_read() { sed -i 's/rcplayers = "1.0.0"/rcplayers = "1.1.0"/' gradle/libs.versions.toml; }
+change_catalog_sibling_version_read() { sed -i 's/siblingTools = "1.0.0"/siblingTools = "1.1.0"/' gradle/libs.versions.toml; }
 check catalog_sibling_version_read "gamma"
 
 # A module whose only change is in test source sets publishes nothing: no artifact carries them.
