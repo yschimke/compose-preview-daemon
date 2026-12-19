@@ -229,6 +229,12 @@ VERIFICATION_ONLY = {
 }
 # The group every sibling repository publishes under. See "SIBLING COORDINATES" in the header.
 SIBLING_GROUP = "ee.schimke.composeai"
+# Sibling coordinates whose Kotlin/Compose ABI can change compiled call sites without source edits
+# (e.g. rc-players adding defaulted parameters to @Composable RcPlayer or RcPlayerState): bumping
+# these must still republish modules whose build scripts reference them.
+SIBLING_ABI_INPUTS = re.compile(
+    r"^ee\.schimke\.composeai:(rc-players-bom|rc-player-|rc-widget-|rc-creation-|third-party-rc-|third-party-remote-creation-)"
+)
 
 SHARED = re.compile(r"^(build-logic/|gradle/|gradlew|settings\.gradle\.kts$|build\.gradle\.kts$)")
 NOT_SHARED = re.compile(r"^build-logic/src/(test|testFixtures|functionalTest|integrationTest)/")
@@ -325,6 +331,8 @@ def sibling_entries(old, new):
 
     def is_sibling(section, entry):
         c = coordinate(section, entry)
+        if SIBLING_ABI_INPUTS.match(c):
+            return False
         return c.startswith(SIBLING_GROUP + ":") or (section == "plugins" and c.startswith(SIBLING_GROUP + "."))
 
     out = set()
