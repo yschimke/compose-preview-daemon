@@ -1,3 +1,5 @@
+import com.gradleup.tapmoc.configureKotlinCompatibility
+
 // `:data-preview-overrides-runtime` — the consumer-facing opt-in API for plain-Compose named
 // overrides.
 // A preview author adds this as `implementation(...)` and wraps editable values in
@@ -93,6 +95,9 @@ kotlin {
     }
   }
 }
+
+// Apps compile against this, so build it for an older Kotlin than the one this repository uses.
+configureKotlinCompatibility(libs.versions.kotlinComposeRuntimes.get())
 
 composeAiMavenPublishing {
   coordinates(

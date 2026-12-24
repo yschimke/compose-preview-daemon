@@ -1,3 +1,5 @@
+import com.gradleup.tapmoc.configureKotlinCompatibility
+
 // `:lottie-preview-runtime` — composable-helper authoring path for Lottie animation previews.
 // Sister to `:notification-preview-runtime` / `:splash-preview-runtime`, but JVM/Desktop-flavoured:
 // it leans on Compottie (the KMP Lottie runtime), which gives a first-class Compose `Painter` on
@@ -34,6 +36,9 @@ dependencies {
 
   testImplementation(libs.junit)
 }
+
+// Apps compile against this, so build it for an older Kotlin than the one this repository uses.
+configureKotlinCompatibility(libs.versions.kotlinComposeRuntimes.get())
 
 composeAiMavenPublishing {
   coordinates(
