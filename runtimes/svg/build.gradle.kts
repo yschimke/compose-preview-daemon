@@ -1,3 +1,5 @@
+import com.gradleup.tapmoc.configureKotlinCompatibility
+
 // `:svg-preview-runtime` — composable-helper authoring path for SVG image previews. Sister to
 // `:lottie-preview-runtime`, and JVM/Desktop-flavoured for the same reason: it leans on Compose
 // Desktop's Skia-backed `androidx.compose.ui.res.loadSvgPainter`, which turns raw SVG bytes into a
@@ -31,6 +33,9 @@ dependencies {
 
   testImplementation(libs.junit)
 }
+
+// Apps compile against this, so build it for an older Kotlin than the one this repository uses.
+configureKotlinCompatibility(libs.versions.kotlinComposeRuntimes.get())
 
 composeAiMavenPublishing {
   coordinates(

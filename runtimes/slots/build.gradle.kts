@@ -1,3 +1,5 @@
+import com.gradleup.tapmoc.configureKotlinCompatibility
+
 // `:slot-preview-runtime` — composable-helper authoring path for **structured-screen slots**.
 //
 // `PreviewSlot("leadingIcon") { … }` marks a named region of a preview so a structured-screen
@@ -70,6 +72,9 @@ kotlin {
       }
   }
 }
+
+// Apps compile against this, so build it for an older Kotlin than the one this repository uses.
+configureKotlinCompatibility(libs.versions.kotlinComposeRuntimes.get())
 
 composeAiMavenPublishing {
   coordinates(

@@ -1,3 +1,5 @@
+import com.gradleup.tapmoc.configureKotlinCompatibility
+
 plugins {
   id("composeai.base-conventions")
   id("composeai.maven-publishing")
@@ -9,6 +11,9 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.truth)
 }
+
+// Apps compile against this, so build it for an older Kotlin than the one this repository uses.
+configureKotlinCompatibility(libs.versions.kotlinComposeRuntimes.get())
 
 composeAiMavenPublishing {
   coordinates(
