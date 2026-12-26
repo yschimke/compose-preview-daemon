@@ -230,11 +230,14 @@ val SandboxSparePoolTest by testSuite {
         launched[1].second.handshake(pid = 102, port = 40002)
         awaitWarm(pool, 2)
         assertThat(pool.reserve(d, 2)).containsExactly(40001, 40002)
-        // One comes back released; the daemon exits without ever having dialled the other.
-        launched[1].second.handshake(pid = 102, port = 40012)
+        val daemonGone = pool.reclaimer(listOf(40001, 40002))
+        // One comes back released and is lent to a second daemon, on the very port it had before;
+        // the first daemon exits without ever having dialled the other.
+        launched[1].second.handshake(pid = 102, port = 40002)
         awaitWarm(pool, 1)
+        assertThat(pool.reserve(d, 1)).containsExactly(40002)
 
-        pool.reclaim(listOf(40001, 40002))
+        daemonGone()
 
         val deadline = System.currentTimeMillis() + 5_000
         while (!launched[0].second.destroyed && System.currentTimeMillis() < deadline) Thread.sleep(
@@ -242,7 +245,6 @@ val SandboxSparePoolTest by testSuite {
         )
         assertThat(launched[0].second.destroyed).isTrue()
         assertThat(launched[1].second.destroyed).isFalse()
-        assertThat(pool.reserve(d, 2)).containsExactly(40012)
         pool.close()
       }
 

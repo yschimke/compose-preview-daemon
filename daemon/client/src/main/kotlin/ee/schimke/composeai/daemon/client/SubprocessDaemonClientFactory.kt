@@ -45,9 +45,9 @@ public class SubprocessDaemonClientFactory(
     val launch = withReservedSpares(descriptor)
     val spawn =
       try {
-        spawnProcess(workspaceId, launch.descriptor) { sparePool?.reclaim(launch.sparePorts) }
+        spawnProcess(workspaceId, launch.descriptor) { launch.reclaimSpares() }
       } catch (t: Throwable) {
-        sparePool?.reclaim(launch.sparePorts)
+        launch.reclaimSpares()
         throw t
       }
     return spawn.also {
@@ -60,8 +60,8 @@ public class SubprocessDaemonClientFactory(
   internal class Launch(
     val descriptor: DaemonLaunchDescriptor,
     val spareEligible: Boolean,
-    /** The spares reserved for this launch, to reclaim when its process is gone. */
-    val sparePorts: List<Int> = emptyList(),
+    /** Ends the spares reserved for this launch that it stranded; for when its process is gone. */
+    val reclaimSpares: () -> Unit = {},
   )
 
   /**
@@ -88,7 +88,7 @@ public class SubprocessDaemonClientFactory(
         }
         .build(),
       spareEligible = true,
-      sparePorts = ports,
+      reclaimSpares = pool.reclaimer(ports),
     )
   }
 

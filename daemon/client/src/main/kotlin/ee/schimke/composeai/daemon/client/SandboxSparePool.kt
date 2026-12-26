@@ -113,7 +113,7 @@ public class SandboxSparePool(
   internal var evictionMinIdleNanos: Long =
     TimeUnit.MINUTES.toNanos(DEFAULT_EVICTION_MIN_IDLE_MINUTES)
 
-  /** How long [reclaim] leaves a spare to announce its own return. A seam for tests. */
+  /** How long a [reclaimer] leaves a spare to announce its own return. A seam for tests. */
   internal var reclaimGraceMillis: Long = DEFAULT_RECLAIM_GRACE_MILLIS
 
   private val lock = ReentrantLock()
@@ -153,27 +153,33 @@ public class SandboxSparePool(
   }
 
   /**
-   * The daemon that was lent the spares on [ports] has exited, or never started: end the ones that
-   * neither came back nor died with it. A daemon that exits before it connects leaves its spares
-   * listening for an adopter that will not come, each a whole Robolectric JVM. Waits
-   * [reclaimGraceMillis] first, because a clean release announces itself just before the exit.
+   * What to call once the daemon just lent the spares on [ports] has exited, or failed to start: it
+   * ends the ones that neither came back nor died with it. A daemon that exits before it connects
+   * leaves its spares listening for an adopter that will not come, each a whole Robolectric JVM.
+   * Waits [reclaimGraceMillis] first, because a clean release announces itself just before the
+   * exit.
+   *
+   * The loans are captured here, at the hand-off: a returned spare listens on a new port, so by the
+   * time the daemon exits its old port may belong to a loan made to another daemon.
    */
-  internal fun reclaim(ports: List<Int>) {
-    if (ports.isEmpty()) return
-    val later = CompletableFuture.delayedExecutor(reclaimGraceMillis, TimeUnit.MILLISECONDS)
-    CompletableFuture.runAsync(
-      {
-        val stranded = lock.withLock {
-          pruneDead()
-          lent.values.filter { it.port in ports }.map { it.spare }.also { lent.keys.removeAll(it) }
-        }
-        stranded.forEach { spare ->
-          log("spare for ${spare.signature} (pid=${spare.pid}) outlived its daemon; killing it")
-          spare.process?.destroyForcibly()
-        }
-      },
-      later,
-    )
+  internal fun reclaimer(ports: List<Int>): () -> Unit {
+    val loans = lock.withLock { lent.values.filter { it.port in ports } }
+    if (loans.isEmpty()) return {}
+    return {
+      val later = CompletableFuture.delayedExecutor(reclaimGraceMillis, TimeUnit.MILLISECONDS)
+      CompletableFuture.runAsync({ reclaim(loans) }, later)
+    }
+  }
+
+  private fun reclaim(loans: List<Lent>) {
+    val stranded = lock.withLock {
+      pruneDead()
+      loans.filter { lent[it.spare] === it }.map { it.spare }.also { lent.keys.removeAll(it) }
+    }
+    stranded.forEach { spare ->
+      log("spare for ${spare.signature} (pid=${spare.pid}) outlived its daemon; killing it")
+      spare.process?.destroyForcibly()
+    }
   }
 
   /**
