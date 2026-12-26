@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * [googleFontFamilyName] extracts the family name of a downloadable Google-Fonts face so the
@@ -12,21 +12,13 @@ import org.junit.Test
  * extraction is structural — a stand-in with the same `toFontRequest()` + `getName()` shape stands
  * in for it here.
  */
-class GoogleFontFamilyNameTest {
-  /** Mirrors `GoogleFontImpl`'s surface: a `getName()` family name + a `toFontRequest()` marker. */
-  @Suppress("unused")
-  class FakeGoogleFont(val name: String) {
-    fun toFontRequest(): Any = Any()
-  }
-
-  @Test
-  fun extractsNameFromAGoogleFontShapedFace() {
+val GoogleFontFamilyNameTest by testSuite {
+  test("extracts name from a google font shaped face") {
     assertEquals("Orbitron", googleFontFamilyName(FakeGoogleFont("Orbitron")))
     assertEquals("Space Grotesk", googleFontFamilyName(FakeGoogleFont("Space Grotesk")))
   }
 
-  @Test
-  fun nullForAFaceWithoutTheGoogleFontRequestShape() {
+  test("null for a face without the google font request shape") {
     // A `getName()` alone (no `toFontRequest()`) must not be mistaken for a Google font — that
     // would
     // mis-label unrelated Font subtypes.
@@ -36,14 +28,12 @@ class GoogleFontFamilyNameTest {
     assertNull(googleFontFamilyName(NamedButNotGoogle()))
   }
 
-  @Test
-  fun nullWhenTheNameIsBlank() {
+  test("null when the name is blank") {
     assertNull(googleFontFamilyName(FakeGoogleFont("")))
     assertNull(googleFontFamilyName(FakeGoogleFont("   ")))
   }
 
-  @Test
-  fun namesAFaceWhoseMethodsCannotBeEnumerated() {
+  test("names a face whose methods cannot be enumerated") {
     // The regression that shipped a whole branded sticker sheet as Roboto. `Class.getMethods()`
     // resolves every method's parameter and return types, so a face whose signatures reference a
     // class the current loader can't see makes the *method* route unusable — and gating the whole
@@ -60,8 +50,7 @@ class GoogleFontFamilyNameTest {
     assertEquals("Orbitron", googleFontFamilyName(HostileMethods()))
   }
 
-  @Test
-  fun namesAFaceThatOnlyDeclaresItsFamilyInToString() {
+  test("names a face that only declares its family in to string") {
     // No `name` field, no `getName()` — only the label. Still nameable, so still not Roboto.
     class OnlyToString {
       override fun toString(): String = "Font(GoogleFont(\"JetBrains Mono\"), weight=400)"
@@ -69,8 +58,7 @@ class GoogleFontFamilyNameTest {
     assertEquals("JetBrains Mono", googleFontFamilyName(OnlyToString()))
   }
 
-  @Test
-  fun stillNullForAnUnrelatedFaceWithANameField() {
+  test("still null for an unrelated face with a name field") {
     // Widening the detection must not start labelling arbitrary Font subtypes as Google fonts.
     class BundledFace {
       @Suppress("unused") val name: String = "Some Bundled Face"
@@ -80,8 +68,7 @@ class GoogleFontFamilyNameTest {
     assertNull(googleFontFamilyName(BundledFace()))
   }
 
-  @Test
-  fun extractsTheDisplayNameFromADesktopGoogleFontIdentity() {
+  test("extracts the display name from a desktop google font identity") {
     // A vendored desktop face's identity is the GoogleFont label; the figma-svg must name the
     // family
     // ("Orbitron"), not the raw blob, so `?mode=web` can @import it.
@@ -99,10 +86,15 @@ class GoogleFontFamilyNameTest {
     )
   }
 
-  @Test
-  fun nullForANonGoogleFontIdentity() {
+  test("null for a non google font identity") {
     // A plain desktop file path / resource identity must pass through untouched (null ⇒ keep it).
     assertNull(googleFontNameFromIdentity("/usr/share/fonts/truetype/Roboto-Regular.ttf"))
     assertNull(googleFontNameFromIdentity("res/font/2131296257"))
   }
+}
+
+/** Mirrors `GoogleFontImpl`'s surface: a `getName()` family name + a `toFontRequest()` marker. */
+@Suppress("unused")
+private class FakeGoogleFont(val name: String) {
+  fun toFontRequest(): Any = Any()
 }

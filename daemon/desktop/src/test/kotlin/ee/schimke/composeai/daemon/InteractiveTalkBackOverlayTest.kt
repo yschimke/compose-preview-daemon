@@ -12,12 +12,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import java.io.File
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertTrue
 
 /**
  * `overrides.talkBack = true` must paint the TalkBack focus overlay on the frames of a **held
@@ -36,82 +35,86 @@ import org.junit.rules.TemporaryFolder
  * drew. The negative case (same preview, no override) proves the green comes from the overlay and
  * not from the composable.
  */
-class InteractiveTalkBackOverlayTest {
+val InteractiveTalkBackOverlayTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  @Test
-  fun talkBack_override_paints_the_focus_overlay_on_interactive_frames() {
-    assertTrue(
-      "a talkBack=true interactive session must contain focus-green pixels — if 0, the overlay " +
-        "never reached the live lane's render path (RenderEngine.renderOnce)",
-      focusGreenPct(talkBack = true) > 0.0005,
-    )
-  }
-
-  @Test
-  fun without_the_override_the_same_preview_has_no_focus_green() {
-    assertTrue(
-      "the fixture must not paint focus green on its own, or the positive case proves nothing",
-      focusGreenPct(talkBack = null) == 0.0,
-    )
-  }
-
-  /** Fraction of focus-green pixels in one interactive frame rendered under [talkBack]. */
-  private fun focusGreenPct(talkBack: Boolean?): Double {
-    val engine = RenderEngine(outputDir = tempFolder.newFolder("talkback-${talkBack}-renders"))
-    val host =
-      DesktopHost(
-        engine = engine,
-        previewSpecResolver = { previewId ->
-          if (previewId == PREVIEW_ID) {
-            RenderSpec(
-              className = "ee.schimke.composeai.daemon.InteractiveTalkBackOverlayTestKt",
-              functionName = "LabelledSquares",
-              widthPx = CANVAS_PX,
-              heightPx = CANVAS_PX,
-              density = 1.0f,
-              outputBaseName = "interactive-talkback-$talkBack",
+      /** Fraction of focus-green pixels in one interactive frame rendered under [talkBack]. */
+      fun focusGreenPct(talkBack: Boolean?): Double {
+        val engine =
+          RenderEngine(
+            outputDir = tempFolder.resolve("talkback-${talkBack}-renders").apply { mkdirs() },
+          )
+        val host =
+          DesktopHost(
+            engine = engine,
+            previewSpecResolver = { previewId ->
+              if (previewId == PREVIEW_ID) {
+                RenderSpec(
+                  className = "ee.schimke.composeai.daemon.InteractiveTalkBackOverlayTestKt",
+                  functionName = "LabelledSquares",
+                  widthPx = CANVAS_PX,
+                  heightPx = CANVAS_PX,
+                  density = 1.0f,
+                  outputBaseName = "interactive-talkback-$talkBack",
+                )
+              } else null
+            },
+          )
+        host.start()
+        try {
+          val session =
+            host.acquireInteractiveSession(
+              previewId = PREVIEW_ID,
+              classLoader = object {}.javaClass.classLoader ?: ClassLoader.getSystemClassLoader(),
+              overrides = PreviewOverrides(talkBack = talkBack),
             )
-          } else null
-        },
-      )
-    host.start()
-    try {
-      val session =
-        host.acquireInteractiveSession(
-          previewId = PREVIEW_ID,
-          classLoader =
-            InteractiveTalkBackOverlayTest::class.java.classLoader
-              ?: ClassLoader.getSystemClassLoader(),
-          overrides = PreviewOverrides(talkBack = talkBack),
-        )
-      return try {
-        // The first render only bootstraps the held composition; sample the second, the same way
-        // the live lane's first *pushed* frame is produced.
-        session.render(requestId = RenderHost.nextRequestId())
-        val frame = session.render(requestId = RenderHost.nextRequestId())
-        TouchOverlayTestSupport.pixelMatchPctApprox(
-          TouchOverlayTestSupport.readPng(File(frame.artifact.pathOrNull()!!)),
-          expectedRgb = FOCUS_GREEN_RGB,
-          perChannelTolerance = 24,
-        )
-      } finally {
-        session.close()
+          return try {
+            // The first render only bootstraps the held composition; sample the second, the same
+            // way
+            // the live lane's first *pushed* frame is produced.
+            session.render(requestId = RenderHost.nextRequestId())
+            val frame = session.render(requestId = RenderHost.nextRequestId())
+            TouchOverlayTestSupport.pixelMatchPctApprox(
+              TouchOverlayTestSupport.readPng(File(frame.artifact.pathOrNull()!!)),
+              expectedRgb = FOCUS_GREEN_RGB,
+              perChannelTolerance = 24,
+            )
+          } finally {
+            session.close()
+          }
+        } finally {
+          host.shutdown()
+        }
       }
-    } finally {
-      host.shutdown()
     }
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("talk back override paints the focus overlay on interactive frames") {
+        assertTrue(
+          focusGreenPct(talkBack = true) > 0.0005,
+          "a talkBack=true interactive session must contain focus-green pixels — if 0, the overlay " +
+            "never reached the live lane's render path (RenderEngine.renderOnce)",
+        )
+      }
 
-  companion object {
-    private const val PREVIEW_ID = "interactive-talkback"
-    private const val CANVAS_PX = 240
-
-    /** `DesktopTalkBackFocusOverlay.FOCUS_GREEN` — the focus rectangle's stroke colour. */
-    private const val FOCUS_GREEN_RGB = 0x00C853
-  }
+      test("without the override the same preview has no focus green") {
+        assertTrue(
+          focusGreenPct(talkBack = null) == 0.0,
+          "the fixture must not paint focus green on its own, or the positive case proves nothing",
+        )
+      }
+    }
 }
+
+private const val PREVIEW_ID = "interactive-talkback"
+
+private const val CANVAS_PX = 240
+
+/** `DesktopTalkBackFocusOverlay.FOCUS_GREEN` — the focus rectangle's stroke colour. */
+private const val FOCUS_GREEN_RGB = 0x00C853
 
 /**
  * Two content-described squares on a plain background: enough merged semantics for

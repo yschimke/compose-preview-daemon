@@ -1,6 +1,6 @@
 package ee.schimke.composeai.designpages
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
 /**
@@ -10,41 +10,8 @@ import kotlin.test.assertEquals
  * reported `35 of 38` with three dashed-red marks on it, none of which any amount of code could
  * ever clear.
  */
-class DesignPagesCoverageTest {
-
-  private fun node(
-    id: String,
-    name: String,
-    depth: Int,
-    link: PageNodeLink,
-    container: Boolean = false,
-    type: String? = null,
-    inventory: Boolean = true,
-  ) =
-    PageNode(
-      nodeId = id,
-      name = name,
-      depth = depth,
-      ref = "figma:file/$id",
-      link = link,
-      container = container,
-      type = type,
-      inventory = inventory,
-    )
-
-  private fun page(vararg nodes: PageNode, inventory: Boolean = true) =
-    DesignPage(
-      id = "shape",
-      name = "Shape",
-      nodeId = "0:1",
-      frame = PageFrame(1200.0, 800.0),
-      image = PageImage(uri = "shape.svg", format = PageImage.SVG),
-      nodes = nodes.toList(),
-      inventory = inventory,
-    )
-
-  @Test
-  fun `a variant set and a private component are structure, not missing work`() {
+val DesignPagesCoverageTest by testSuite {
+  test("a variant set and a private component are structure, not missing work") {
     val subject =
       page(
         node("1:8", "Shape Set", 2, PageNodeLink.UNLINKED, container = true),
@@ -58,8 +25,7 @@ class DesignPagesCoverageTest {
     assertEquals(2, subject.coverageTotal)
   }
 
-  @Test
-  fun `a component with no code behind it is the gap the filter exists to show`() {
+  test("a component with no code behind it is the gap the filter exists to show") {
     val subject =
       page(
         node("1:8", "Shape Set", 2, PageNodeLink.UNLINKED, container = true),
@@ -71,8 +37,7 @@ class DesignPagesCoverageTest {
     assertEquals(2, subject.coverageTotal)
   }
 
-  @Test
-  fun `a component set type is a grouping not a giant component hotspot`() {
+  test("a component set type is a grouping not a giant component hotspot") {
     val subject =
       page(
         node("1:8", "Input chip", 2, PageNodeLink.UNLINKED, type = "COMPONENT_SET"),
@@ -94,8 +59,7 @@ class DesignPagesCoverageTest {
    * genuinely missing component, so the old rule swallowed a real gap as "structure", which is the
    * one direction this must never fail in.
    */
-  @Test
-  fun `a shallow component followed by a deeper unrelated one is still a gap`() {
+  test("a shallow component followed by a deeper unrelated one is still a gap") {
     val subject =
       page(
         node("1:30", "Banner", 2, PageNodeLink.UNLINKED),
@@ -111,8 +75,7 @@ class DesignPagesCoverageTest {
    * clickable on the other twenty-seven. The type is the durable fact: a header is an `INSTANCE`
    * wherever it is drawn, whatever the designer called the layer.
    */
-  @Test
-  fun `a page header is furniture even when the designer left the dot off`() {
+  test("a page header is furniture even when the designer left the dot off") {
     val subject =
       page(
         node("1:8", "Basic dialog", 2, PageNodeLink.UNLINKED, type = "COMPONENT_SET"),
@@ -132,8 +95,7 @@ class DesignPagesCoverageTest {
    * is on the sheet too. The kit's Sheets page draws four `Side Sheet` instances beside the variant
    * set that defines them, so counting both reported one missing component twice.
    */
-  @Test
-  fun `an instance beside the set that defines it is not a second missing component`() {
+  test("an instance beside the set that defines it is not a second missing component") {
     val subject =
       page(
         node("1:1", "Side Sheet", 2, PageNodeLink.UNLINKED, type = "INSTANCE"),
@@ -151,8 +113,7 @@ class DesignPagesCoverageTest {
    * thing we draw — the Snackbar sheet does it for six of its ten snackbars — and an authored
    * mapping outranks the node's type.
    */
-  @Test
-  fun `an instance the manifest maps is still a component we implement`() {
+  test("an instance the manifest maps is still a component we implement") {
     val subject =
       page(
         node("1:1", "Snackbar", 3, PageNodeLink.MANIFEST, type = "INSTANCE"),
@@ -173,8 +134,7 @@ class DesignPagesCoverageTest {
    * Read off the node, like every other exclusion here, because the flat list has no ancestors: a
    * bare `Selected=Yes, Disabled=No` variant does not say which set it came out of.
    */
-  @Test
-  fun `the kit's own base parts are not components we owe`() {
+  test("the kit's own base parts are not components we owe") {
     val subject =
       page(
         node(
@@ -216,8 +176,7 @@ class DesignPagesCoverageTest {
    * The page is still imported and still browsable; what changes is that it makes no claim. The
    * numerator goes with the denominator, so no consumer can print `12 of 0`.
    */
-  @Test
-  fun `a sheet that is not a component inventory states no fraction`() {
+  test("a sheet that is not a component inventory states no fraction") {
     val subject =
       page(
         node("1:1", "Icon=Alarm", 2, PageNodeLink.MANIFEST, type = "COMPONENT"),
@@ -233,8 +192,7 @@ class DesignPagesCoverageTest {
   }
 
   /** A manifest published before either field existed counts exactly what it counted before. */
-  @Test
-  fun `both flags default to counted`() {
+  test("both flags default to counted") {
     val subject = page(node("1:1", "Shape=Circle", 3, PageNodeLink.MANIFEST, type = "COMPONENT"))
 
     assertEquals(1, subject.coverageTotal)
@@ -242,3 +200,34 @@ class DesignPagesCoverageTest {
     assertEquals(true, subject.nodes.single().inventory)
   }
 }
+
+private fun node(
+  id: String,
+  name: String,
+  depth: Int,
+  link: PageNodeLink,
+  container: Boolean = false,
+  type: String? = null,
+  inventory: Boolean = true,
+) =
+  PageNode(
+    nodeId = id,
+    name = name,
+    depth = depth,
+    ref = "figma:file/$id",
+    link = link,
+    container = container,
+    type = type,
+    inventory = inventory,
+  )
+
+private fun page(vararg nodes: PageNode, inventory: Boolean = true) =
+  DesignPage(
+    id = "shape",
+    name = "Shape",
+    nodeId = "0:1",
+    frame = PageFrame(1200.0, 800.0),
+    image = PageImage(uri = "shape.svg", format = PageImage.SVG),
+    nodes = nodes.toList(),
+    inventory = inventory,
+  )

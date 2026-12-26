@@ -35,6 +35,7 @@ plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -162,7 +163,6 @@ dependencies {
   testImplementation(libs.rcplayer.embedded.android)
   testImplementation(libs.rcplayer.compose)
 
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 
   // Composition-level tests for the around-composable's seeding phase

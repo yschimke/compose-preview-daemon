@@ -1,26 +1,22 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
-class InteractiveKeyCodesTest {
-
-  @Test
-  fun parse_accepts_decimal_wire_spelling_with_whitespace() {
+val InteractiveKeyCodesTest by testSuite {
+  test("parse accepts decimal wire spelling with whitespace") {
     assertEquals(InteractiveKeyCodes.A, InteractiveKeyCodes.parse(" 29 "))
     assertEquals(InteractiveKeyCodes.F12, InteractiveKeyCodes.parse("142"))
   }
 
-  @Test
-  fun parse_returns_null_for_missing_blank_or_non_numeric_wire_values() {
+  test("parse returns null for missing blank or non numeric wire values") {
     assertNull(InteractiveKeyCodes.parse(null))
     assertNull(InteractiveKeyCodes.parse(" "))
     assertNull(InteractiveKeyCodes.parse("KEYCODE_A"))
   }
 
-  @Test
-  fun constants_pin_android_keycode_ranges_used_by_clients() {
+  test("constants pin android keycode ranges used by clients") {
     assertEquals(29, InteractiveKeyCodes.A)
     assertEquals(54, InteractiveKeyCodes.Z)
     assertEquals(7, InteractiveKeyCodes.DIGIT_0)

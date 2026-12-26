@@ -5,14 +5,13 @@ plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
   api(libs.composeai.data.render.core)
   api(libs.jetbrains.compose.runtime)
   api(libs.jetbrains.compose.ui)
-
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

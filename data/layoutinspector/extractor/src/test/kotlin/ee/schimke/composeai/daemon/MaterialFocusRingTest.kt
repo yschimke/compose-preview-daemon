@@ -4,11 +4,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.LayoutInspectorBounds
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The reflective read of Material's **keyboard focus indicator** — the ring a Tab draws around the
@@ -25,38 +25,8 @@ import org.junit.Test
  * The doubles below mirror the real shapes exactly — same class simple names, same private field
  * names, same accessor spellings — because those names *are* the contract.
  */
-class MaterialFocusRingTest {
-
-  /** Material's own defaults: `InsetRing(0.dp, 2.dp, 1.dp, 3.dp)`, secondary over the container. */
-  private fun insetRing(shape: Any? = RoundedCornerShape(8.dp)) =
-    InsetRing(
-      shape = shape,
-      outerStrokeInset = 0f,
-      outerStrokeWidth = 2f,
-      outerStrokeColor = ColorProducerLike(Color(0xFF625B71).value.toLong()),
-      innerStrokeInset = 1f,
-      innerStrokeWidth = 3f,
-      innerStrokeColor = ColorProducerLike(Color(0xFFFFFFFF).value.toLong()),
-    )
-
-  private fun ring(
-    node: Any,
-    config: Any?,
-    density: Float = 2f,
-  ): ComposeLayoutInspector.LayoutTreeAccess.FocusRing? =
-    ComposeLayoutInspector.LayoutTreeAccess.focusRing(
-      node = node,
-      config = config,
-      bounds = LayoutInspectorBounds(0, 0, 100, 50),
-      localWidth = 100,
-      localHeight = 50,
-      transform = null,
-      modifierIndex = 3,
-      density = density,
-    )
-
-  @Test
-  fun `the inset ring reads as two bands, inner first`() {
+val MaterialFocusRingTest by testSuite {
+  test("the inset ring reads as two bands, inner first") {
     val ring = ring(RippleNodeLike(interpolation = 1f), ConfigLike(focus = insetRing()))
 
     requireNotNull(ring)
@@ -79,8 +49,7 @@ class MaterialFocusRingTest {
     assertEquals(Color(0xFF625B71).toArgb(), outer.argb)
   }
 
-  @Test
-  fun `each band carries the ring's own shape, resolved at its own box`() {
+  test("each band carries the ring's own shape, resolved at its own box") {
     val ring = ring(RippleNodeLike(interpolation = 1f), ConfigLike(focus = insetRing()))
 
     requireNotNull(ring)
@@ -92,8 +61,7 @@ class MaterialFocusRingTest {
     }
   }
 
-  @Test
-  fun `a mid-animation ring is exported at the width it was drawn at`() {
+  test("a mid-animation ring is exported at the width it was drawn at") {
     val ring = ring(RippleNodeLike(interpolation = 0.5f), ConfigLike(focus = insetRing()))
 
     requireNotNull(ring)
@@ -103,8 +71,7 @@ class MaterialFocusRingTest {
     assertEquals(LayoutInspectorBounds(1, 1, 99, 49), ring.strokes[0].bounds)
   }
 
-  @Test
-  fun `the AndroidX spelling of the focus accessor reads the same ring`() {
+  test("the AndroidX spelling of the focus accessor reads the same ring") {
     val ring =
       ring(
         RippleNodeLike(interpolation = 1f),
@@ -115,24 +82,22 @@ class MaterialFocusRingTest {
     assertEquals(2, ring.strokes.size)
   }
 
-  @Test
-  fun `an unfocused node, the opacity style and the pre-fork node all export no ring`() {
+  test("an unfocused node, the opacity style and the pre-fork node all export no ring") {
     assertNull(
-      "a settled-at-zero focus animation is an unfocused component",
       ring(RippleNodeLike(interpolation = 0f), ConfigLike(focus = insetRing())),
+      "a settled-at-zero focus animation is an unfocused component",
     )
     assertNull(
-      "the opacity focus style is the state layer, which is captured separately",
       ring(RippleNodeLike(interpolation = 1f), ConfigLike(focus = Opacity(0.1f))),
+      "the opacity focus style is the state layer, which is captured separately",
     )
     assertNull(
-      "`material.ripple`'s original node resolves no configuration at all",
       ring(RippleNodeLike(interpolation = 1f), config = null),
+      "`material.ripple`'s original node resolves no configuration at all",
     )
   }
 
-  @Test
-  fun `the configuration is read from a cached instance or from either producing lambda`() {
+  test("the configuration is read from a cached instance or from either producing lambda") {
     val config = ConfigLike(focus = insetRing())
     assertEquals(
       config,
@@ -155,8 +120,7 @@ class MaterialFocusRingTest {
     assertNull(ComposeLayoutInspector.LayoutTreeAccess.rippleNodeConfiguration(Any()))
   }
 
-  @Test
-  fun `every home Material's ripple node ships under is matched`() {
+  test("every home Material's ripple node ships under is matched") {
     assertEquals(
       setOf(
         // material-ripple, the original.
@@ -169,60 +133,86 @@ class MaterialFocusRingTest {
       ComposeLayoutInspector.LayoutTreeAccess.RIPPLE_NODE_CLASSES,
     )
     assertTrue(
-      "the walk matches on the node's own class name, so every fork has to be named",
       ComposeLayoutInspector.LayoutTreeAccess.RIPPLE_NODE_CLASSES.all {
         it.endsWith(".RippleNode")
       },
+      "the walk matches on the node's own class name, so every fork has to be named",
     )
   }
+}
 
-  // --- doubles, named exactly as the real types are ------------------------------------------
+// --- doubles, named exactly as the real types are ------------------------------------------
+@Suppress("unused")
+private class ColorProducerLike(private val packed: Long) {
+  fun `invoke-0d7_KjU`(): Long = packed
+}
 
-  @Suppress("unused")
-  private class ColorProducerLike(private val packed: Long) {
-    fun `invoke-0d7_KjU`(): Long = packed
-  }
+@Suppress("unused")
+private class AnimatableLike(private val value: Float) {
+  fun getValue(): Float = value
+}
 
-  @Suppress("unused")
-  private class AnimatableLike(private val value: Float) {
-    fun getValue(): Float = value
-  }
+@Suppress("unused")
+private class InsetRing(
+  private val shape: Any?,
+  private val outerStrokeInset: Float,
+  private val outerStrokeWidth: Float,
+  private val outerStrokeColor: Any,
+  private val innerStrokeInset: Float,
+  private val innerStrokeWidth: Float,
+  private val innerStrokeColor: Any,
+)
 
-  @Suppress("unused")
-  private class InsetRing(
-    private val shape: Any?,
-    private val outerStrokeInset: Float,
-    private val outerStrokeWidth: Float,
-    private val outerStrokeColor: Any,
-    private val innerStrokeInset: Float,
-    private val innerStrokeWidth: Float,
-    private val innerStrokeColor: Any,
+@Suppress("unused") private class Opacity(private val alpha: Float)
+
+/** `RippleNodeConfig` as Compose Multiplatform's material3 spells it. */
+@Suppress("unused")
+private class ConfigLike(private val focus: Any) {
+  fun getFocus(): Any = focus
+}
+
+/** `RippleNodeConfiguration` as AndroidX material3 spells it. */
+@Suppress("unused")
+private class ConfigurationLike(private val focusConfiguration: Any) {
+  fun getFocusConfiguration(): Any = focusConfiguration
+}
+
+@Suppress("unused")
+private class RippleNodeLike(interpolation: Float) {
+  private val animatedFocusRingInterpolation = AnimatableLike(interpolation)
+}
+
+@Suppress("unused", "PropertyName")
+private class CachedConfigNode(private val _rippleNodeConfiguration: Any)
+
+@Suppress("unused") private class AndroidXConfigNode(private val rippleNodeConfiguration: () -> Any)
+
+@Suppress("unused") private class MultiplatformConfigNode(private val rippleNodeConfig: () -> Any)
+
+/** Material's own defaults: `InsetRing(0.dp, 2.dp, 1.dp, 3.dp)`, secondary over the container. */
+private fun insetRing(shape: Any? = RoundedCornerShape(8.dp)) =
+  InsetRing(
+    shape = shape,
+    outerStrokeInset = 0f,
+    outerStrokeWidth = 2f,
+    outerStrokeColor = ColorProducerLike(Color(0xFF625B71).value.toLong()),
+    innerStrokeInset = 1f,
+    innerStrokeWidth = 3f,
+    innerStrokeColor = ColorProducerLike(Color(0xFFFFFFFF).value.toLong()),
   )
 
-  @Suppress("unused") private class Opacity(private val alpha: Float)
-
-  /** `RippleNodeConfig` as Compose Multiplatform's material3 spells it. */
-  @Suppress("unused")
-  private class ConfigLike(private val focus: Any) {
-    fun getFocus(): Any = focus
-  }
-
-  /** `RippleNodeConfiguration` as AndroidX material3 spells it. */
-  @Suppress("unused")
-  private class ConfigurationLike(private val focusConfiguration: Any) {
-    fun getFocusConfiguration(): Any = focusConfiguration
-  }
-
-  @Suppress("unused")
-  private class RippleNodeLike(interpolation: Float) {
-    private val animatedFocusRingInterpolation = AnimatableLike(interpolation)
-  }
-
-  @Suppress("unused", "PropertyName")
-  private class CachedConfigNode(private val _rippleNodeConfiguration: Any)
-
-  @Suppress("unused")
-  private class AndroidXConfigNode(private val rippleNodeConfiguration: () -> Any)
-
-  @Suppress("unused") private class MultiplatformConfigNode(private val rippleNodeConfig: () -> Any)
-}
+private fun ring(
+  node: Any,
+  config: Any?,
+  density: Float = 2f,
+): ComposeLayoutInspector.LayoutTreeAccess.FocusRing? =
+  ComposeLayoutInspector.LayoutTreeAccess.focusRing(
+    node = node,
+    config = config,
+    bounds = LayoutInspectorBounds(0, 0, 100, 50),
+    localWidth = 100,
+    localHeight = 50,
+    transform = null,
+    modifierIndex = 3,
+    density = density,
+  )

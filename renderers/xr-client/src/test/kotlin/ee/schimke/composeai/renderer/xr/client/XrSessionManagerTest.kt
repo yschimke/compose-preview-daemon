@@ -1,7 +1,7 @@
 package ee.schimke.composeai.renderer.xr.client
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -20,248 +20,241 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class XrSessionManagerTest {
-
-  private data class RenderCall(val sessionId: String, val width: Int?, val height: Int?)
-
-  private class FakeServer : XrRenderServerHandle {
-    val seq = AtomicLong(0)
-    var closed = false
-    var failNextRender = false
-    @Volatile var alive = true
-    val stopped = mutableListOf<String>()
-    val renders = mutableListOf<RenderCall>()
-    override val capabilities: JsonObject = buildJsonObject {}
-
-    override fun isAlive(): Boolean = alive
-
-    private fun frame() = StreamFrame(seq.incrementAndGet(), 64, 48, "png", "data")
-
-    override fun render(
-      sessionId: String,
-      scene: JsonElement,
-      sceneDir: String?,
-      environment: String?,
-      width: Int?,
-      height: Int?,
-    ): StreamFrame {
-      renders.add(RenderCall(sessionId, width, height))
-      if (failNextRender) throw XrServerException("render boom")
-      return frame()
-    }
-
-    override fun updatePanels(sessionId: String, panels: JsonArray) = frame()
-
-    override fun stop(sessionId: String) {
-      stopped.add(sessionId)
-    }
-
-    override fun close() {
-      closed = true
+val XrSessionManagerTest by testSuite {
+  testFixture {
+    object {
+      val scene: JsonElement = buildJsonObject {}
     }
   }
+    .asContextForEach {
+      test("open renders first frame update panels advances close stops") {
+        val server = FakeServer()
+        val manager = XrSessionManager(CountingFactory(server))
 
-  /** Factory backed by a supplier; counts how many times it was started. */
-  private class CountingFactory(private val supplier: () -> XrRenderServerHandle?) :
-    XrRenderServerFactory {
-    constructor(server: XrRenderServerHandle?) : this({ server })
+        val first = manager.open("s1", scene, sceneDir = ".")
+        assertEquals(1L, first?.seq)
+        assertTrue(manager.isOpen("s1"))
+        assertEquals(1, manager.activeCount)
 
-    var starts = 0
+        val second = manager.updatePanels("s1", buildJsonArray {})
+        assertEquals(2L, second.seq)
 
-    override fun start(): XrRenderServerHandle? {
-      starts++
-      return supplier()
-    }
-  }
+        manager.close("s1")
+        assertFalse(manager.isOpen("s1"))
+        assertEquals(0, manager.activeCount)
+        // close(id) stops the session on the shared server; it does NOT tear the process down.
+        assertEquals(listOf("s1"), server.stopped)
+        assertFalse(server.closed)
+      }
 
-  private val scene: JsonElement = buildJsonObject {}
+      test("sessions share one server process") {
+        val server = FakeServer()
+        val factory = CountingFactory(server)
+        val manager = XrSessionManager(factory)
 
-  @Test
-  fun openRendersFirstFrame_updatePanelsAdvances_closeStops() {
-    val server = FakeServer()
-    val manager = XrSessionManager(CountingFactory(server))
+        manager.open("a", scene)
+        manager.open("b", scene)
 
-    val first = manager.open("s1", scene, sceneDir = ".")
-    assertEquals(1L, first?.seq)
-    assertTrue(manager.isOpen("s1"))
-    assertEquals(1, manager.activeCount)
+        assertEquals(2, manager.activeCount)
+        assertEquals(1, factory.starts) // one shared native process for both sessions
+        assertEquals(setOf("a", "b"), server.renders.map { it.sessionId }.toSet())
+      }
 
-    val second = manager.updatePanels("s1", buildJsonArray {})
-    assertEquals(2L, second.seq)
+      test("open returns null when server unavailable") {
+        val manager = XrSessionManager(CountingFactory(null))
+        assertNull(manager.open("s1", scene))
+        assertFalse(manager.isOpen("s1"))
+        assertEquals(0, manager.activeCount)
+      }
 
-    manager.close("s1")
-    assertFalse(manager.isOpen("s1"))
-    assertEquals(0, manager.activeCount)
-    // close(id) stops the session on the shared server; it does NOT tear the process down.
-    assertEquals(listOf("s1"), server.stopped)
-    assertFalse(server.closed)
-  }
+      test("update panels on unknown session throws") {
+        val manager = XrSessionManager(CountingFactory(FakeServer()))
+        assertFailsWith<XrServerException> { manager.updatePanels("missing", buildJsonArray {}) }
+      }
 
-  @Test
-  fun sessionsShareOneServerProcess() {
-    val server = FakeServer()
-    val factory = CountingFactory(server)
-    val manager = XrSessionManager(factory)
+      test("passes requested dimensions to render") {
+        val server = FakeServer()
+        val manager = XrSessionManager(CountingFactory(server))
+        manager.open("s1", scene, width = 640, height = 400)
+        val call = server.renders.single()
+        assertEquals(640, call.width)
+        assertEquals(400, call.height)
+      }
 
-    manager.open("a", scene)
-    manager.open("b", scene)
+      test("failed open stops the partial session") {
+        val server = FakeServer().apply { failNextRender = true }
+        val manager = XrSessionManager(CountingFactory(server))
 
-    assertEquals(2, manager.activeCount)
-    assertEquals(1, factory.starts) // one shared native process for both sessions
-    assertEquals(setOf("a", "b"), server.renders.map { it.sessionId }.toSet())
-  }
+        assertFailsWith<XrServerException> { manager.open("s1", scene) }
 
-  @Test
-  fun openReturnsNullWhenServerUnavailable() {
-    val manager = XrSessionManager(CountingFactory(null))
-    assertNull(manager.open("s1", scene))
-    assertFalse(manager.isOpen("s1"))
-    assertEquals(0, manager.activeCount)
-  }
+        assertFalse(manager.isOpen("s1"))
+        assertEquals(0, manager.activeCount)
+        // The native server may have allocated the session before the render failed; it's stopped.
+        assertEquals(listOf("s1"), server.stopped)
+      }
 
-  @Test
-  fun updatePanelsOnUnknownSessionThrows() {
-    val manager = XrSessionManager(CountingFactory(FakeServer()))
-    assertFailsWith<XrServerException> { manager.updatePanels("missing", buildJsonArray {}) }
-  }
+      test("retains scene as structure until closed") {
+        val server = FakeServer()
+        val manager = XrSessionManager(CountingFactory(server))
+        val scene = buildJsonObject { put("units", "dp") }
 
-  @Test
-  fun passesRequestedDimensionsToRender() {
-    val server = FakeServer()
-    val manager = XrSessionManager(CountingFactory(server))
-    manager.open("s1", scene, width = 640, height = 400)
-    val call = server.renders.single()
-    assertEquals(640, call.width)
-    assertEquals(400, call.height)
-  }
+        manager.open("s1", scene)
+        assertEquals(scene, manager.structure("s1"))
 
-  @Test
-  fun failedOpenStopsThePartialSession() {
-    val server = FakeServer().apply { failNextRender = true }
-    val manager = XrSessionManager(CountingFactory(server))
+        manager.close("s1")
+        assertNull(manager.structure("s1"))
+      }
 
-    assertFailsWith<XrServerException> { manager.open("s1", scene) }
-
-    assertFalse(manager.isOpen("s1"))
-    assertEquals(0, manager.activeCount)
-    // The native server may have allocated the session before the render failed; it's stopped.
-    assertEquals(listOf("s1"), server.stopped)
-  }
-
-  @Test
-  fun retainsSceneAsStructureUntilClosed() {
-    val server = FakeServer()
-    val manager = XrSessionManager(CountingFactory(server))
-    val scene = buildJsonObject { put("units", "dp") }
-
-    manager.open("s1", scene)
-    assertEquals(scene, manager.structure("s1"))
-
-    manager.close("s1")
-    assertNull(manager.structure("s1"))
-  }
-
-  @Test
-  fun updatePanelsMergesDeltasIntoStructure() {
-    val manager = XrSessionManager(CountingFactory(FakeServer()))
-    val scene = buildJsonObject {
-      put("units", "dp")
-      put(
-        "panels",
-        buildJsonArray {
-          add(
-            buildJsonObject {
-              put("id", "top")
-              put("x", 0)
+      test("update panels merges deltas into structure") {
+        val manager = XrSessionManager(CountingFactory(FakeServer()))
+        val scene = buildJsonObject {
+          put("units", "dp")
+          put(
+            "panels",
+            buildJsonArray {
+              add(
+                buildJsonObject {
+                  put("id", "top")
+                  put("x", 0)
+                },
+              )
             },
           )
-        },
-      )
+        }
+        manager.open("s1", scene)
+
+        manager.updatePanels(
+          "s1",
+          buildJsonArray {
+            // Partial delta on an existing panel — overlays.
+            add(
+              buildJsonObject {
+                put("id", "top")
+                put("x", 120)
+              },
+            )
+            // Complete new panel — appended.
+            add(
+              buildJsonObject {
+                put("id", "extra")
+                putJsonObject("poseInRoot") {}
+                putJsonObject("sizeDp") {}
+                put("texture", "extra.png")
+              },
+            )
+            // Partial new panel — dropped (the native renderer would skip it).
+            add(
+              buildJsonObject {
+                put("id", "junk")
+                put("x", 9)
+              },
+            )
+          },
+        )
+
+        val panels = manager.structure("s1")!!.jsonObject["panels"]!!.jsonArray
+        val byId = panels.associateBy { it.jsonObject["id"]?.jsonPrimitive?.content }
+        assertEquals(120, byId["top"]!!.jsonObject["x"]?.jsonPrimitive?.int) // existing moved
+        assertTrue(byId.containsKey("extra"), "complete new panel is appended")
+        assertFalse(byId.containsKey("junk"), "partial new panel is dropped")
+      }
+
+      test("respawns after the shared server dies") {
+        val dead = FakeServer()
+        val fresh = FakeServer()
+        val queue = ArrayDeque(listOf<XrRenderServerHandle>(dead, fresh))
+        val factory = CountingFactory { queue.removeFirst() }
+        val manager = XrSessionManager(factory)
+
+        manager.open("a", scene)
+        assertEquals(1, factory.starts)
+        assertTrue(manager.isOpen("a"))
+
+        dead.alive = false // the shared child crashed
+
+        // The next open detects the dead process, drops it, and re-spawns a fresh one.
+        manager.open("b", scene)
+        assertEquals(2, factory.starts)
+        assertTrue(dead.closed, "the dead server is closed")
+        assertFalse(manager.isOpen("a"), "sessions on the dead process are forgotten")
+        assertTrue(manager.isOpen("b"))
+        assertNull(manager.structure("a"))
+      }
+
+      test("update panels on dead server drops session and throws") {
+        val server = FakeServer()
+        val manager = XrSessionManager(CountingFactory(server))
+        manager.open("s1", scene)
+
+        server.alive = false // child died between frames on a live stream
+
+        assertFailsWith<XrServerException> { manager.updatePanels("s1", buildJsonArray {}) }
+        assertFalse(manager.isOpen("s1"), "the dead session is forgotten")
+        assertTrue(server.closed, "the dead server is closed")
+      }
+
+      test("close closes the shared server") {
+        val server = FakeServer()
+        val manager = XrSessionManager(CountingFactory(server))
+        manager.open("a", scene)
+        manager.open("b", scene)
+        assertEquals(2, manager.activeCount)
+
+        manager.close()
+        assertEquals(0, manager.activeCount)
+        assertTrue(server.closed)
+      }
     }
-    manager.open("s1", scene)
+}
 
-    manager.updatePanels(
-      "s1",
-      buildJsonArray {
-        // Partial delta on an existing panel — overlays.
-        add(
-          buildJsonObject {
-            put("id", "top")
-            put("x", 120)
-          },
-        )
-        // Complete new panel — appended.
-        add(
-          buildJsonObject {
-            put("id", "extra")
-            putJsonObject("poseInRoot") {}
-            putJsonObject("sizeDp") {}
-            put("texture", "extra.png")
-          },
-        )
-        // Partial new panel — dropped (the native renderer would skip it).
-        add(
-          buildJsonObject {
-            put("id", "junk")
-            put("x", 9)
-          },
-        )
-      },
-    )
+private data class RenderCall(val sessionId: String, val width: Int?, val height: Int?)
 
-    val panels = manager.structure("s1")!!.jsonObject["panels"]!!.jsonArray
-    val byId = panels.associateBy { it.jsonObject["id"]?.jsonPrimitive?.content }
-    assertEquals(120, byId["top"]!!.jsonObject["x"]?.jsonPrimitive?.int) // existing moved
-    assertTrue(byId.containsKey("extra"), "complete new panel is appended")
-    assertFalse(byId.containsKey("junk"), "partial new panel is dropped")
+private class FakeServer : XrRenderServerHandle {
+  val seq = AtomicLong(0)
+  var closed = false
+  var failNextRender = false
+  @Volatile var alive = true
+  val stopped = mutableListOf<String>()
+  val renders = mutableListOf<RenderCall>()
+  override val capabilities: JsonObject = buildJsonObject {}
+
+  override fun isAlive(): Boolean = alive
+
+  private fun frame() = StreamFrame(seq.incrementAndGet(), 64, 48, "png", "data")
+
+  override fun render(
+    sessionId: String,
+    scene: JsonElement,
+    sceneDir: String?,
+    environment: String?,
+    width: Int?,
+    height: Int?,
+  ): StreamFrame {
+    renders.add(RenderCall(sessionId, width, height))
+    if (failNextRender) throw XrServerException("render boom")
+    return frame()
   }
 
-  @Test
-  fun respawnsAfterTheSharedServerDies() {
-    val dead = FakeServer()
-    val fresh = FakeServer()
-    val queue = ArrayDeque(listOf<XrRenderServerHandle>(dead, fresh))
-    val factory = CountingFactory { queue.removeFirst() }
-    val manager = XrSessionManager(factory)
+  override fun updatePanels(sessionId: String, panels: JsonArray) = frame()
 
-    manager.open("a", scene)
-    assertEquals(1, factory.starts)
-    assertTrue(manager.isOpen("a"))
-
-    dead.alive = false // the shared child crashed
-
-    // The next open detects the dead process, drops it, and re-spawns a fresh one.
-    manager.open("b", scene)
-    assertEquals(2, factory.starts)
-    assertTrue(dead.closed, "the dead server is closed")
-    assertFalse(manager.isOpen("a"), "sessions on the dead process are forgotten")
-    assertTrue(manager.isOpen("b"))
-    assertNull(manager.structure("a"))
+  override fun stop(sessionId: String) {
+    stopped.add(sessionId)
   }
 
-  @Test
-  fun updatePanelsOnDeadServerDropsSessionAndThrows() {
-    val server = FakeServer()
-    val manager = XrSessionManager(CountingFactory(server))
-    manager.open("s1", scene)
-
-    server.alive = false // child died between frames on a live stream
-
-    assertFailsWith<XrServerException> { manager.updatePanels("s1", buildJsonArray {}) }
-    assertFalse(manager.isOpen("s1"), "the dead session is forgotten")
-    assertTrue(server.closed, "the dead server is closed")
+  override fun close() {
+    closed = true
   }
+}
 
-  @Test
-  fun closeClosesTheSharedServer() {
-    val server = FakeServer()
-    val manager = XrSessionManager(CountingFactory(server))
-    manager.open("a", scene)
-    manager.open("b", scene)
-    assertEquals(2, manager.activeCount)
+/** Factory backed by a supplier; counts how many times it was started. */
+private class CountingFactory(private val supplier: () -> XrRenderServerHandle?) :
+  XrRenderServerFactory {
+  constructor(server: XrRenderServerHandle?) : this({ server })
 
-    manager.close()
-    assertEquals(0, manager.activeCount)
-    assertTrue(server.closed)
+  var starts = 0
+
+  override fun start(): XrRenderServerHandle? {
+    starts++
+    return supplier()
   }
 }

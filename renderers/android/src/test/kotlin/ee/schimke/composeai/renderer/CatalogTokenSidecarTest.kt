@@ -10,10 +10,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 // Probe values for the whole-object + shape sidecar test — declared at file scope so they reflect
 // off this test file's synthetic `…CatalogTokenSidecarTestKt` class.
@@ -27,13 +27,8 @@ val ProbeShapes: Shapes = Shapes(small = RoundedCornerShape(4.dp))
  * — and assert the emitted `data/catalog-tokens/<id>.catalog.json` carries their resolved values
  * (hex for the colour, size/weight metrics for the type style).
  */
-class CatalogTokenSidecarTest {
-
-  private val colorOwner = "ee.schimke.composeai.renderer.ColorValueReflectionProbeTestKt"
-  private val textOwner = "ee.schimke.composeai.renderer.TextStyleValueReflectionProbeTestKt"
-
-  @Test
-  fun `writes resolved colour and type-style tokens to the sidecar`() {
+val CatalogTokenSidecarTest by testSuite {
+  test("writes resolved colour and type-style tokens to the sidecar") {
     val renders = Files.createTempDirectory("catalog-sidecar").resolve("renders").toFile()
     val previous = System.getProperty("composeai.render.outputDir")
     System.setProperty("composeai.render.outputDir", renders.path)
@@ -49,7 +44,7 @@ class CatalogTokenSidecarTest {
       CatalogTokenSidecar.write("mixed__all", tokens)
 
       val sidecar = CatalogTokenSidecar.pathFor(renders, "mixed__all")
-      assertTrue("sidecar not written at ${sidecar.path}", sidecar.exists())
+      assertTrue(sidecar.exists(), "sidecar not written at ${sidecar.path}")
       val json = sidecar.readText()
 
       assertTrue(json.contains("\"schema\":\"${CatalogTokenSidecar.SCHEMA}\""))
@@ -69,8 +64,7 @@ class CatalogTokenSidecarTest {
     }
   }
 
-  @Test
-  fun `expands whole-object scales and shape geometry into resolved sidecar entries`() {
+  test("expands whole-object scales and shape geometry into resolved sidecar entries") {
     val owner = "ee.schimke.composeai.renderer.CatalogTokenSidecarTestKt"
     val renders = Files.createTempDirectory("catalog-whole").resolve("renders").toFile()
     val previous = System.getProperty("composeai.render.outputDir")
@@ -85,12 +79,12 @@ class CatalogTokenSidecarTest {
       CatalogTokenSidecar.write("whole__all", tokens)
 
       val sidecar = CatalogTokenSidecar.pathFor(renders, "whole__all")
-      assertTrue("sidecar not written at ${sidecar.path}", sidecar.exists())
+      assertTrue(sidecar.exists(), "sidecar not written at ${sidecar.path}")
       val json = sidecar.readText()
 
       // The whole ColorScheme expands to per-role COLOR entries with real hex values (not a
       // marker).
-      assertFalse("whole-object marker leaked", json.contains("\"whole\":true"))
+      assertFalse(json.contains("\"whole\":true"), "whole-object marker leaked")
       assertTrue(json.contains("\"label\":\"Brand · primary\""))
       assertTrue(json.contains("\"hex\":\"#FF112233\""))
       // The single Shape resolves corner geometry (12dp → 12px at the 48px reference square).
@@ -106,8 +100,7 @@ class CatalogTokenSidecarTest {
     }
   }
 
-  @Test
-  fun `writes resolved theme tokens keyed by theme name`() {
+  test("writes resolved theme tokens keyed by theme name") {
     val renders = Files.createTempDirectory("theme-sidecar").resolve("renders").toFile()
     val previous = System.getProperty("composeai.render.outputDir")
     System.setProperty("composeai.render.outputDir", renders.path)
@@ -124,7 +117,7 @@ class CatalogTokenSidecarTest {
       CatalogTokenSidecar.writeResolved("themecatalog__Brand_Light", "Brand Light", tokens)
 
       val sidecar = CatalogTokenSidecar.pathFor(renders, "themecatalog__Brand_Light")
-      assertTrue("sidecar not written at ${sidecar.path}", sidecar.exists())
+      assertTrue(sidecar.exists(), "sidecar not written at ${sidecar.path}")
       val json = sidecar.readText()
 
       assertTrue(json.contains("\"schema\":\"${CatalogTokenSidecar.SCHEMA}\""))
@@ -147,8 +140,7 @@ class CatalogTokenSidecarTest {
     }
   }
 
-  @Test
-  fun `theme sidecar no-ops for empty tokens`() {
+  test("theme sidecar no-ops for empty tokens") {
     val renders = Files.createTempDirectory("theme-sidecar-empty").resolve("renders").toFile()
     val previous = System.getProperty("composeai.render.outputDir")
     System.setProperty("composeai.render.outputDir", renders.path)
@@ -161,8 +153,7 @@ class CatalogTokenSidecarTest {
     }
   }
 
-  @Test
-  fun `no-ops for empty tokens`() {
+  test("no-ops for empty tokens") {
     val renders = Files.createTempDirectory("catalog-sidecar-empty").resolve("renders").toFile()
     val previous = System.getProperty("composeai.render.outputDir")
     System.setProperty("composeai.render.outputDir", renders.path)
@@ -175,3 +166,7 @@ class CatalogTokenSidecarTest {
     }
   }
 }
+
+private val colorOwner = "ee.schimke.composeai.renderer.ColorValueReflectionProbeTestKt"
+
+private val textOwner = "ee.schimke.composeai.renderer.TextStyleValueReflectionProbeTestKt"

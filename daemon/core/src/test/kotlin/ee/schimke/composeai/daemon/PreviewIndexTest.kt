@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * B2.2 phase 1 — pins the daemon's `previews.json` parse contract. The plugin owns the
@@ -14,10 +14,8 @@ import org.junit.Test
  * [PreviewIndex] tolerates the documented happy path AND every documented degraded mode (missing
  * file, malformed JSON, plugin-side schema additions) without throwing.
  */
-class PreviewIndexTest {
-
-  @Test
-  fun `rowResolved resolves a row-addressed id to its base entry and keeps the row`() {
+val PreviewIndexTest by testSuite {
+  test("rowResolved resolves a row-addressed id to its base entry and keeps the row") {
     // Issue #3749 — the index carries base ids only (discovery can't enumerate a provider), so
     // every metadata lookup for a row id used to come back null: a row render landed in history
     // with no display name / group / source file, and `recording/generateTest` emitted a test with
@@ -72,8 +70,7 @@ class PreviewIndexTest {
     assertEquals("Screen", index.byId("Screen_Light")?.methodName)
   }
 
-  @Test
-  fun `loadFromFile reads the parameter knobs discovery wrote`() {
+  test("loadFromFile reads the parameter knobs discovery wrote") {
     // The plugin has emitted `knobs` since the parameter-knob format landed, but nothing on the
     // daemon side read it — so a preview declaring editable value parameters resolved to a spec
     // with none and every seed for one was silently ignored. This pins the parse.
@@ -120,8 +117,7 @@ class PreviewIndexTest {
     assertEquals(emptyList<PreviewKnobDto>(), index.byId("Plain_1")?.knobs)
   }
 
-  @Test
-  fun `loadFromFile happy path indexes previews by id`() {
+  test("loadFromFile happy path indexes previews by id") {
     val tmp = Files.createTempFile("previews", ".json")
     Files.writeString(
       tmp,
@@ -169,8 +165,7 @@ class PreviewIndexTest {
     }
   }
 
-  @Test
-  fun `loadFromFile returns empty index when file is missing`() {
+  test("loadFromFile returns empty index when file is missing") {
     // Build a path that's guaranteed not to exist.
     val tmp = Files.createTempFile("previews-missing", ".json")
     Files.deleteIfExists(tmp)
@@ -180,8 +175,7 @@ class PreviewIndexTest {
     assertTrue(index.ids().isEmpty())
   }
 
-  @Test
-  fun `loadFromFile returns empty index on malformed JSON`() {
+  test("loadFromFile returns empty index on malformed JSON") {
     val tmp = Files.createTempFile("previews-bad", ".json")
     Files.writeString(tmp, "this is not JSON {{{")
     try {
@@ -193,8 +187,7 @@ class PreviewIndexTest {
     }
   }
 
-  @Test
-  fun `loadFromFile parses nested params block (issue 420)`() {
+  test("loadFromFile parses nested params block (issue 420)") {
     // Verifies the `params` block widened in #420 round-trips into [PreviewParamsDto]. Mirrors the
     // shape `DiscoverPreviewsTask` actually emits for a `@Preview(widthDp=200, heightDp=600,
     // density=3.0f, fontScale=1.3f, uiMode=0x20, locale="ja-JP")`.
@@ -253,8 +246,7 @@ class PreviewIndexTest {
     }
   }
 
-  @Test
-  fun `loadFromFile leaves params null when the block is absent`() {
+  test("loadFromFile leaves params null when the block is absent") {
     val tmp = Files.createTempFile("previews-no-params", ".json")
     Files.writeString(
       tmp,
@@ -275,20 +267,18 @@ class PreviewIndexTest {
     }
   }
 
-  @Test
-  fun `uiModeIsNight handles null and 0 as not-night`() {
-    org.junit.Assert.assertFalse(uiModeIsNight(null))
-    org.junit.Assert.assertFalse(uiModeIsNight(0))
+  test("uiModeIsNight handles null and 0 as not-night") {
+    assertFalse(uiModeIsNight(null))
+    assertFalse(uiModeIsNight(0))
     // UI_MODE_NIGHT_NO = 0x10 — the explicit "not-night" bit; should still be not night.
-    org.junit.Assert.assertFalse(uiModeIsNight(0x10))
+    assertFalse(uiModeIsNight(0x10))
     // UI_MODE_NIGHT_YES = 0x20.
     assertTrue(uiModeIsNight(0x20))
     // The night bit can ride alongside other type bits (e.g. UI_MODE_TYPE_NORMAL = 0x01).
     assertTrue(uiModeIsNight(0x21))
   }
 
-  @Test
-  fun `loadFromFile ignores unknown plugin-side fields`() {
+  test("loadFromFile ignores unknown plugin-side fields") {
     // Mirrors the plugin's actual shape: nested `params` block, `captures` array,
     // `dataExtensionReports` pointer, and the legacy `accessibilityReport` alias an older plugin
     // might emit — all fields the daemon does NOT model. The legacy alias is here as a
@@ -339,8 +329,7 @@ class PreviewIndexTest {
     }
   }
 
-  @Test
-  fun `empty has size 0 and null path`() {
+  test("empty has size 0 and null path") {
     val empty = PreviewIndex.empty()
     assertEquals(0, empty.size)
     assertNull(empty.path)
@@ -348,8 +337,7 @@ class PreviewIndexTest {
     assertNull(empty.byId("anything"))
   }
 
-  @Test
-  fun `scrollCaptureFor resolves dataProducts scroll metadata per (previewId mode) pair`() {
+  test("scrollCaptureFor resolves dataProducts scroll metadata per (previewId mode) pair") {
     val tmp = Files.createTempFile("previews-scroll", ".json")
     Files.writeString(
       tmp,
@@ -395,8 +383,8 @@ class PreviewIndexTest {
       val index = PreviewIndex.loadFromFile(tmp)
       val longScroll = index.scrollCaptureFor("ScrollPreview_1", "scroll-long")
       assertNotNull(
-        "scroll-long should resolve when render/scroll/long is in dataProducts",
         longScroll,
+        "scroll-long should resolve when render/scroll/long is in dataProducts",
       )
       assertEquals("LONG", longScroll!!.mode)
       assertEquals(4000, longScroll.maxScrollPx)
@@ -423,8 +411,7 @@ class PreviewIndexTest {
    * frame — a Wear `EdgeButton` sticker whose PNG showed the settled bottom while the daemon's
    * semantics / layout / figma-svg sidecars described the top.
    */
-  @Test
-  fun `staticScrollFor resolves the END drive from captures`() {
+  test("staticScrollFor resolves the END drive from captures") {
     val tmp = Files.createTempFile("previews-static-scroll", ".json")
     Files.writeString(
       tmp,
@@ -513,7 +500,7 @@ class PreviewIndexTest {
     try {
       val index = PreviewIndex.loadFromFile(tmp)
       val end = index.staticScrollFor("EndPreview_1")
-      assertNotNull("an END capture must resolve a drive", end)
+      assertNotNull(end, "an END capture must resolve a drive")
       assertEquals("END", end!!.mode)
       assertEquals("VERTICAL", end.axis)
       // An explicit `reduceMotion = true` opts the still into the flattened Wear layout.
@@ -527,7 +514,7 @@ class PreviewIndexTest {
       assertNull(index.staticScrollFor("TopAndEndPreview_1"))
       // A time fan-out repeats the SAME END intent across captures — unanimous, so it resolves.
       val timed = index.staticScrollFor("EndTimedPreview_1")
-      assertNotNull("unanimous END captures must resolve a drive", timed)
+      assertNotNull(timed, "unanimous END captures must resolve a drive")
       assertEquals("HORIZONTAL", timed!!.axis)
       assertEquals(400, timed.maxScrollPx)
       // Omitted `reduceMotion` keeps motion, matching a watch's default settings.
@@ -544,8 +531,7 @@ class PreviewIndexTest {
    * the empty container the batch render stopped publishing — the exact disagreement issue #4202 is
    * about, moved one lane over.
    */
-  @Test
-  fun `staticSettleFor resolves the settle window from captures`() {
+  test("staticSettleFor resolves the settle window from captures") {
     val tmp = Files.createTempFile("previews-settle", ".json")
     Files.writeString(
       tmp,
@@ -633,8 +619,9 @@ class PreviewIndexTest {
     }
   }
 
-  @Test
-  fun `loadFromFile ignores unknown dataProducts fields so plugin-side schema additions don't break`() {
+  test(
+    "loadFromFile ignores unknown dataProducts fields so plugin-side schema additions don't break",
+  ) {
     val tmp = Files.createTempFile("previews-scroll-extra", ".json")
     Files.writeString(
       tmp,

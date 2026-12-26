@@ -1,6 +1,6 @@
 package ee.schimke.composeai.designpages
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
@@ -18,20 +18,8 @@ import kotlin.test.assertNotEquals
  * internal with them, neither is reachable from a consumer, so neither can be the thing that
  * breaks. Growth lands on a Builder setter instead, which only ever adds a method.
  */
-class DesignPagesBuilderTest {
-
-  private fun page() =
-    DesignPage.Builder(
-        id = "buttons",
-        name = "Buttons",
-        nodeId = "1:0",
-        frame = PageFrame.Builder(2000.0, 1000.0).build(),
-        image = PageImage.Builder("buttons.svg").build(),
-      )
-      .build()
-
-  @Test
-  fun `a builder fills the same defaults the constructor did`() {
+val DesignPagesBuilderTest by testSuite {
+  test("a builder fills the same defaults the constructor did") {
     val built = page()
     assertEquals(emptyList(), built.nodes)
     assertEquals(true, built.inventory)
@@ -41,8 +29,7 @@ class DesignPagesBuilderTest {
     assertEquals("svg", built.image.format)
   }
 
-  @Test
-  fun `newBuilder round-trips every property`() {
+  test("newBuilder round-trips every property") {
     // The guarantee that makes `newBuilder()` a safe replacement for `copy()`: carrying a value
     // across must not quietly drop the properties the caller did not mention. A property added to
     // the class and forgotten in `newBuilder` would fail here rather than in a consumer's render.
@@ -61,8 +48,7 @@ class DesignPagesBuilderTest {
     assertEquals(original, original.newBuilder().build())
   }
 
-  @Test
-  fun `newBuilder derives a modified page without touching the original`() {
+  test("newBuilder derives a modified page without touching the original") {
     // The exact derivation render-host used `copy(nodes = ...)` for.
     val original = page()
     val derived =
@@ -74,8 +60,7 @@ class DesignPagesBuilderTest {
     assertEquals(original.id, derived.id)
   }
 
-  @Test
-  fun `a manifest builder round-trips its pages and assets`() {
+  test("a manifest builder round-trips its pages and assets") {
     val manifest =
       DesignPagesManifest.Builder(version = DESIGN_PAGES_VERSION, fileKey = "k")
         .also {
@@ -90,3 +75,13 @@ class DesignPagesBuilderTest {
     assertEquals(1, manifest.assets.size)
   }
 }
+
+private fun page() =
+  DesignPage.Builder(
+      id = "buttons",
+      name = "Buttons",
+      nodeId = "1:0",
+      frame = PageFrame.Builder(2000.0, 1000.0).build(),
+      image = PageImage.Builder("buttons.svg").build(),
+    )
+    .build()

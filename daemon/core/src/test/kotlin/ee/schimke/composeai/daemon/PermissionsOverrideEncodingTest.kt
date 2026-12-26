@@ -1,5 +1,8 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PermissionGrantStateOverride
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import java.io.PipedInputStream
@@ -8,17 +11,17 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Regression test for the wire-side leg of issue #1400's permissions override pipeline.
@@ -36,12 +39,11 @@ import org.junit.Test
  * asserts the encoded payload carries the permissions field inside the `overrides=<base64>` token.
  * Sibling to [DeviceOverrideEncodingTest] — same plumbing, different override field.
  */
-class PermissionsOverrideEncodingTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test(timeout = 30_000)
-  fun permissionsOverrideIsEncodedIntoTheExtensionBag() {
+val PermissionsOverrideEncodingTest by testSuite {
+  test(
+    "permissions override is encoded into the extension bag",
+    testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+  ) {
     val captured =
       renderAndCaptureTarget(
         overrides =
@@ -51,14 +53,16 @@ class PermissionsOverrideEncodingTest {
                 }}}""",
       )
     val bag = requireNotNull(captured.overrides)
-    assertNotNull("permissions bag must be present in the encoded payload", bag.permissions)
+    assertNotNull(bag.permissions, "permissions bag must be present in the encoded payload")
     val grants = bag.permissions!!.grants
     assertEquals(PermissionGrantStateOverride.GRANTED, grants["android.permission.CAMERA"])
     assertEquals(PermissionGrantStateOverride.DENIED, grants["android.permission.RECORD_AUDIO"])
   }
 
-  @Test(timeout = 30_000)
-  fun permissionsOverrideArrivesAlongsideThemeAndWallpaper() {
+  test(
+    "permissions override arrives alongside theme and wallpaper",
+    testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+  ) {
     // Sanity: the three extension-driven fields reach the host together, on the one object.
     val captured =
       renderAndCaptureTarget(
@@ -70,135 +74,139 @@ class PermissionsOverrideEncodingTest {
               }""",
       )
     val bag = requireNotNull(captured.overrides)
-    assertNotNull("material3Theme must round-trip", bag.material3Theme)
-    assertNotNull("wallpaper must round-trip", bag.wallpaper)
-    assertNotNull("permissions must round-trip", bag.permissions)
+    assertNotNull(bag.material3Theme, "material3Theme must round-trip")
+    assertNotNull(bag.wallpaper, "wallpaper must round-trip")
+    assertNotNull(bag.permissions, "permissions must round-trip")
   }
 
-  @Test(timeout = 30_000)
-  fun anUnsetPermissionsOverrideArrivesUnset() {
+  test(
+    "an unset permissions override arrives unset",
+    testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+  ) {
     // An override the caller did not send must not materialize on the way through: the renderer
     // distinguishes "no grants pinned" from "an empty grant map" and seeds Robolectric differently.
     val captured = renderAndCaptureTarget(overrides = """{"uiMode":"dark"}""")
-    assertNull("permissions must not be set", captured.overrides?.permissions)
+    assertNull(captured.overrides?.permissions, "permissions must not be set")
   }
+}
 
-  /**
-   * Spins up a [JsonRpcServer] backed by a [PayloadCapturingHost] with a single-preview index, runs
-   * `initialize` → `renderNow` with the supplied overrides JSON, and returns the
-   * `RenderRequest.payload` string the host received. Mirrors
-   * [DeviceOverrideEncodingTest.renderAndCapturePayload] verbatim — kept here as a private helper
-   * rather than promoted to a shared utility because both tests are the only callers and the
-   * plumbing is mechanical.
-   */
-  private fun renderAndCaptureTarget(overrides: String): RenderTarget.Preview {
-    val sourceKt = java.nio.file.Files.createTempFile("permissions-override-test", ".kt")
-    java.nio.file.Files.writeString(sourceKt, "@Preview fun A() {}\n")
-    val previewDto =
-      PreviewInfoDto(
-        id = "preview-A",
-        className = "com.example.AKt",
-        methodName = "A",
-        sourceFile = sourceKt.toAbsolutePath().toString(),
-      )
-    val index = PreviewIndex.fromMap(path = sourceKt, byId = mapOf("preview-A" to previewDto))
+private val json = Json { ignoreUnknownKeys = true }
 
-    val clientToServerOut = PipedOutputStream()
-    val clientToServerIn = PipedInputStream(clientToServerOut, 64 * 1024)
-    val serverToClientOut = PipedOutputStream()
-    val serverToClientIn = PipedInputStream(serverToClientOut, 64 * 1024)
+/**
+ * Spins up a [JsonRpcServer] backed by a [PayloadCapturingHost] with a single-preview index, runs
+ * `initialize` → `renderNow` with the supplied overrides JSON, and returns the
+ * `RenderRequest.payload` string the host received. Mirrors
+ * [DeviceOverrideEncodingTest.renderAndCapturePayload] verbatim — kept here as a private helper
+ * rather than promoted to a shared utility because both tests are the only callers and the plumbing
+ * is mechanical.
+ */
+private fun renderAndCaptureTarget(overrides: String): RenderTarget.Preview {
+  val sourceKt = java.nio.file.Files.createTempFile("permissions-override-test", ".kt")
+  java.nio.file.Files.writeString(sourceKt, "@Preview fun A() {}\n")
+  val previewDto =
+    PreviewInfoDto(
+      id = "preview-A",
+      className = "com.example.AKt",
+      methodName = "A",
+      sourceFile = sourceKt.toAbsolutePath().toString(),
+    )
+  val index = PreviewIndex.fromMap(path = sourceKt, byId = mapOf("preview-A" to previewDto))
 
-    val host = PayloadCapturingPermissionsHost()
-    val exitLatch = CountDownLatch(1)
-    val server =
-      JsonRpcServer(
-        input = clientToServerIn,
-        output = serverToClientOut,
-        host = host,
-        daemonVersion = "test",
-        previewIndex = index,
-        onExit = { _ -> exitLatch.countDown() },
-      )
-    val serverThread =
-      Thread({ server.run() }, "permissions-override-encoding-test").apply { isDaemon = true }
-    serverThread.start()
+  val clientToServerOut = PipedOutputStream()
+  val clientToServerIn = PipedInputStream(clientToServerOut, 64 * 1024)
+  val serverToClientOut = PipedOutputStream()
+  val serverToClientIn = PipedInputStream(serverToClientOut, 64 * 1024)
 
-    val reader = ContentLengthFramer(serverToClientIn)
-    val received = LinkedBlockingQueue<JsonObject>()
-    Thread(
-        {
-          try {
-            while (true) {
-              val frame = reader.readFrame() ?: break
-              val obj = json.parseToJsonElement(frame.toString(Charsets.UTF_8)).jsonObject
-              received.put(obj)
-            }
-          } catch (_: Throwable) {}
-        },
-        "permissions-override-encoding-test-reader",
-      )
-      .apply { isDaemon = true }
-      .start()
+  val host = PayloadCapturingPermissionsHost()
+  val exitLatch = CountDownLatch(1)
+  val server =
+    JsonRpcServer(
+      input = clientToServerIn,
+      output = serverToClientOut,
+      host = host,
+      daemonVersion = "test",
+      previewIndex = index,
+      onExit = { _ -> exitLatch.countDown() },
+    )
+  val serverThread =
+    Thread({ server.run() }, "permissions-override-encoding-test").apply { isDaemon = true }
+  serverThread.start()
 
-    try {
-      writeFrame(
-        clientToServerOut,
-        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+  val reader = ContentLengthFramer(serverToClientIn)
+  val received = LinkedBlockingQueue<JsonObject>()
+  Thread(
+      {
+        try {
+          while (true) {
+            val frame = reader.readFrame() ?: break
+            val obj = json.parseToJsonElement(frame.toString(Charsets.UTF_8)).jsonObject
+            received.put(obj)
+          }
+        } catch (_: Throwable) {}
+      },
+      "permissions-override-encoding-test-reader",
+    )
+    .apply { isDaemon = true }
+    .start()
+
+  try {
+    writeFrame(
+      clientToServerOut,
+      """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
               "protocolVersion":2,"clientVersion":"test","workspaceRoot":"/tmp",
               "moduleId":":t","moduleProjectDir":"/tmp",
               "capabilities":{"visibility":true,"metrics":false}}}""",
-      )
-      assertNotNull(pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 1 })
-      writeFrame(clientToServerOut, """{"jsonrpc":"2.0","method":"initialized","params":{}}""")
-      writeFrame(
-        clientToServerOut,
-        """{"jsonrpc":"2.0","id":2,"method":"renderNow","params":{
+    )
+    assertNotNull(pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 1 })
+    writeFrame(clientToServerOut, """{"jsonrpc":"2.0","method":"initialized","params":{}}""")
+    writeFrame(
+      clientToServerOut,
+      """{"jsonrpc":"2.0","id":2,"method":"renderNow","params":{
               "previews":["preview-A"],"tier":"fast","overrides":$overrides}}""",
-      )
-      val finished =
-        pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-      assertNotNull("renderFinished must arrive within timeout", finished)
+    )
+    val finished =
+      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+    assertNotNull(finished, "renderFinished must arrive within timeout")
 
-      writeFrame(clientToServerOut, """{"jsonrpc":"2.0","id":99,"method":"shutdown"}""")
-      assertNotNull(pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 99 })
-      writeFrame(clientToServerOut, """{"jsonrpc":"2.0","method":"exit"}""")
-      assertTrue(exitLatch.await(5, TimeUnit.SECONDS))
-      return (host.lastTarget.get() as? RenderTarget.Preview)
-        ?: error("host never received a Preview render target")
-    } finally {
-      try {
-        clientToServerOut.close()
-      } catch (_: Throwable) {}
-      try {
-        serverToClientIn.close()
-      } catch (_: Throwable) {}
-      try {
-        java.nio.file.Files.deleteIfExists(sourceKt)
-      } catch (_: Throwable) {}
-      serverThread.join(5_000)
-    }
+    writeFrame(clientToServerOut, """{"jsonrpc":"2.0","id":99,"method":"shutdown"}""")
+    assertNotNull(pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 99 })
+    writeFrame(clientToServerOut, """{"jsonrpc":"2.0","method":"exit"}""")
+    assertTrue(exitLatch.await(5, TimeUnit.SECONDS))
+    return (host.lastTarget.get() as? RenderTarget.Preview)
+      ?: error("host never received a Preview render target")
+  } finally {
+    try {
+      clientToServerOut.close()
+    } catch (_: Throwable) {}
+    try {
+      serverToClientIn.close()
+    } catch (_: Throwable) {}
+    try {
+      java.nio.file.Files.deleteIfExists(sourceKt)
+    } catch (_: Throwable) {}
+    serverThread.join(5_000)
   }
+}
 
-  private fun writeFrame(out: PipedOutputStream, jsonStr: String) {
-    val payload = jsonStr.toByteArray(Charsets.UTF_8)
-    out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
-    out.write(payload)
-    out.flush()
-  }
+private fun writeFrame(out: PipedOutputStream, jsonStr: String) {
+  val payload = jsonStr.toByteArray(Charsets.UTF_8)
+  out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
+  out.write(payload)
+  out.flush()
+}
 
-  private fun pollUntil(
-    queue: LinkedBlockingQueue<JsonObject>,
-    timeoutMs: Long = 10_000,
-    matcher: (JsonObject) -> Boolean,
-  ): JsonObject? {
-    val deadline = System.currentTimeMillis() + timeoutMs
-    while (System.currentTimeMillis() < deadline) {
-      val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
-      val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
-      if (matcher(msg)) return msg
-    }
-    return null
+private fun pollUntil(
+  queue: LinkedBlockingQueue<JsonObject>,
+  timeoutMs: Long = 10_000,
+  matcher: (JsonObject) -> Boolean,
+): JsonObject? {
+  val deadline = System.currentTimeMillis() + timeoutMs
+  while (System.currentTimeMillis() < deadline) {
+    val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
+    val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
+    if (matcher(msg)) return msg
   }
+  return null
 }
 
 /**

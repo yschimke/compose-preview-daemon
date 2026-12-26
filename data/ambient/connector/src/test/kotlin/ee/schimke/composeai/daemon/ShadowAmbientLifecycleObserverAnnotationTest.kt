@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import org.robolectric.annotation.Implements
 
 /**
@@ -24,25 +24,23 @@ import org.robolectric.annotation.Implements
  * class-literal form, the deferred proxy resolution kicks in inside this test instead of mid-render
  * in a daemon's stderr.
  */
-class ShadowAmbientLifecycleObserverAnnotationTest {
-
-  @Test
-  fun `shadow declares className not value`() {
+val ShadowAmbientLifecycleObserverAnnotationTest by testSuite {
+  test("shadow declares className not value") {
     val annotation =
       ShadowAmbientLifecycleObserver::class.java.getAnnotation(Implements::class.java)
-    assertNotNull("ShadowAmbientLifecycleObserver must carry @Implements", annotation)
+    assertNotNull(annotation, "ShadowAmbientLifecycleObserver must carry @Implements")
     assertEquals(
-      "ShadowAmbientLifecycleObserver must target AmbientLifecycleObserver by className",
       "androidx.wear.ambient.AmbientLifecycleObserver",
       annotation!!.className,
+      "ShadowAmbientLifecycleObserver must target AmbientLifecycleObserver by className",
     )
     // `value()` must default to `void.class` so the annotation proxy never has to resolve a
     // deferred Class<?> reference. If the class-literal form sneaks back in, this line throws
     // `TypeNotPresentException` on any loader without the wear AAR.
     assertEquals(
-      "@Implements.value() must default to void.class so no deferred class resolution runs",
       Void.TYPE,
       annotation.value.java,
+      "@Implements.value() must default to void.class so no deferred class resolution runs",
     )
   }
 }

@@ -17,8 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertTrue
 
 /**
  * Canary for the private Compose internals [ModifierTokenResolver] reads by name.
@@ -44,34 +44,8 @@ import org.junit.Test
  * was renamed to, update both the resolver and the expectation here, and add a behavioural test if
  * the shape (not just the name) changed. Do not delete the case.
  */
-class ComposeInternalFieldContractTest {
-
-  /** Every modifier element in [modifier], innermost first. */
-  private fun elementsOf(modifier: Modifier): List<Any> =
-    modifier.foldIn(mutableListOf<Any>()) { acc, element -> acc.apply { add(element) } }
-
-  /** Walks the class hierarchy the same way [ModifierTokenResolver] does. */
-  private fun hasDeclaredField(target: Any, name: String): Boolean {
-    var cls: Class<*>? = target.javaClass
-    while (cls != null && cls != Any::class.java) {
-      if (cls.declaredFields.any { it.name == name }) return true
-      cls = cls.superclass
-    }
-    return false
-  }
-
-  private fun assertSomeElementHasField(modifier: Modifier, field: String, what: String) {
-    val elements = elementsOf(modifier)
-    assertTrue(
-      "$what: no element in the chain declares a `$field` field. " +
-        "ModifierTokenResolver reflects on that name and will now silently resolve null. " +
-        "Elements present: ${elements.map { it.javaClass.name }}",
-      elements.any { hasDeclaredField(it, field) },
-    )
-  }
-
-  @Test
-  fun `background colour is kept in a color field`() {
+val ComposeInternalFieldContractTest by testSuite {
+  test("background colour is kept in a color field") {
     // ModifierTokenResolver.backgroundColorHex reads the packed ULong out of `color`.
     assertSomeElementHasField(
       Modifier.background(Color.Red),
@@ -80,8 +54,7 @@ class ComposeInternalFieldContractTest {
     )
   }
 
-  @Test
-  fun `background brush is kept in a brush field`() {
+  test("background brush is kept in a brush field") {
     // ModifierTokenResolver's gradient path reads `brush` to recover linear-gradient stops.
     assertSomeElementHasField(
       Modifier.background(Brush.horizontalGradient(listOf(Color.Red, Color.Blue))),
@@ -90,20 +63,18 @@ class ComposeInternalFieldContractTest {
     )
   }
 
-  @Test
-  fun `background element is still named BackgroundElement`() {
+  test("background element is still named BackgroundElement") {
     // Matched by simpleName in ComposeSemanticsDataProduct and ModifierTokenResolver.
     val names = elementsOf(Modifier.background(Color.Red)).map { it.javaClass.simpleName }
     assertTrue(
+      names.contains("BackgroundElement"),
       "Modifier.background no longer produces a `BackgroundElement`; " +
         "simpleName matches in ModifierTokenResolver / ComposeSemanticsDataProduct are now " +
         "dead. Elements present: $names",
-      names.contains("BackgroundElement"),
     )
   }
 
-  @Test
-  fun `Modifier shadow keeps a Dp elevation field`() {
+  test("Modifier shadow keeps a Dp elevation field") {
     // The px `shadowElevation` and the dp `elevation` are different sources with different units
     // — see ModifierTokenResolverShadowTest. This pins the dp one's name.
     assertSomeElementHasField(
@@ -113,17 +84,16 @@ class ComposeInternalFieldContractTest {
     )
   }
 
-  @Test
-  fun `graphicsLayer keeps px shadowElevation alpha and clip fields`() {
-    val modifier =
-      Modifier.graphicsLayer(shadowElevation = 8f, alpha = 0.5f, clip = true, scaleX = 1f)
-    for (field in listOf("shadowElevation", "alpha", "clip")) {
+  for (field in listOf("shadowElevation", "alpha", "clip")) {
+    test("graphicsLayer keeps px shadowElevation alpha and clip fields: $field") {
+      val modifier =
+        Modifier.graphicsLayer(shadowElevation = 8f, alpha = 0.5f, clip = true, scaleX = 1f)
+
       assertSomeElementHasField(modifier, field, what = "Modifier.graphicsLayer($field = …)")
     }
   }
 
-  @Test
-  fun `clip keeps a shape field`() {
+  test("clip keeps a shape field") {
     assertSomeElementHasField(
       Modifier.clip(RoundedCornerShape(8.dp)),
       field = "shape",
@@ -131,8 +101,7 @@ class ComposeInternalFieldContractTest {
     )
   }
 
-  @Test
-  fun `border keeps a width field`() {
+  test("border keeps a width field") {
     assertSomeElementHasField(
       Modifier.border(2.dp, Color.Red),
       field = "width",
@@ -140,54 +109,49 @@ class ComposeInternalFieldContractTest {
     )
   }
 
-  @Test
-  fun `arrangement spacedBy keeps a spacing field`() {
+  test("arrangement spacedBy keeps a spacing field") {
     // ModifierTokenResolver.arrangementGapWire scans a Row/Column measure policy for an
     // `Arrangement.*` value and reads `spacing` off it — the value-class getter is name-mangled,
     // so the field is the only reachable route.
     val arrangement: Any = Arrangement.spacedBy(8.dp)
     assertTrue(
+      hasDeclaredField(arrangement, "spacing"),
       "Arrangement.spacedBy no longer keeps its gap in a `spacing` field " +
         "(${arrangement.javaClass.name}); ModifierTokenResolver.arrangementGapWire is now blind.",
-      hasDeclaredField(arrangement, "spacing"),
     )
   }
 
-  @Test
-  fun `Dp value class still inlines to a value field`() {
+  test("Dp value class still inlines to a value field") {
     // ModifierTokenResolver.floatValue unwraps any value class by reading `value`.
     val boxed: Any = Dp(4f)
     assertTrue(
+      hasDeclaredField(boxed, "value"),
       "Dp no longer stores its float in a `value` field (${boxed.javaClass.name}); " +
         "ModifierTokenResolver.floatValue can no longer unwrap Dp/value-class tokens.",
-      hasDeclaredField(boxed, "value"),
     )
   }
 
-  @Test
-  fun `ColorPainter is still named ColorPainter and keeps a color field`() {
+  test("ColorPainter is still named ColorPainter and keeps a color field") {
     val painter: Any = ColorPainter(Color.Red)
     assertTrue(
+      painter.javaClass.simpleName == "ColorPainter",
       "ColorPainter renamed to ${painter.javaClass.simpleName}; the simpleName match in " +
         "ModifierTokenResolver.unwrapPainter no longer fires.",
-      painter.javaClass.simpleName == "ColorPainter",
     )
-    assertTrue("ColorPainter no longer keeps a `color` field.", hasDeclaredField(painter, "color"))
+    assertTrue(hasDeclaredField(painter, "color"), "ColorPainter no longer keeps a `color` field.")
   }
 
-  @Test
-  fun `CutCornerShape is still named CutCornerShape`() {
+  test("CutCornerShape is still named CutCornerShape") {
     // ModifierTokenResolver maps corner *style* purely off this simpleName.
     val shape: Any = CutCornerShape(4.dp)
     assertTrue(
+      shape.javaClass.simpleName == "CutCornerShape",
       "CutCornerShape renamed to ${shape.javaClass.simpleName}; ModifierTokenResolver would " +
         "now report a cut-corner shape as rounded.",
-      shape.javaClass.simpleName == "CutCornerShape",
     )
   }
 
-  @Test
-  fun `a real Font offers exactly one zero-arg getStyle accessor`() {
+  test("a real Font offers exactly one zero-arg getStyle accessor") {
     // `LayoutTextFontLabels.isItalic` reads `Font.style` reflectively, because it is a
     // value-class getter whose JVM name carries a signature hash (`getStyle-_-LCdwA`) and the
     // daemon runs against the consumer's compose-ui, not ours. The reflection therefore cannot
@@ -199,34 +163,58 @@ class ComposeInternalFieldContractTest {
     // axes get reported would then change between runs, silently, because a non-Int return just
     // reads as "not italic". This is the canary for that day; the same collision, on
     // `getPrimary`/`getPrimaryDim`, is what made a colour catalog render four different PNGs.
-    val bytes = checkNotNull(javaClass.getResourceAsStream("/fonts/DroidSansMono.ttf")).readBytes()
+    val bytes =
+      checkNotNull(object {}.javaClass.getResourceAsStream("/fonts/DroidSansMono.ttf")).readBytes()
     val font: Any = Font("DroidSansMono", bytes, FontWeight.Normal, FontStyle.Italic)
 
     val styleAccessors =
       font.javaClass.methods.filter { it.parameterCount == 0 && it.name.startsWith("getStyle") }
 
     assertTrue(
+      styleAccessors.size == 1,
       "Expected exactly one zero-arg getStyle* accessor on ${font.javaClass.name}, found " +
         styleAccessors.map { it.name } +
         "; ComposeSemanticsDataProducer.isItalic now has to choose between them.",
-      styleAccessors.size == 1,
     )
     // And the decoration is the mangling the loose match exists for, not a plain name.
     assertTrue(
+      styleAccessors.single().name.startsWith("getStyle-"),
       "Font.style is no longer a mangled value-class getter (${styleAccessors.single().name}); " +
         "isItalic could read it by exact name now.",
-      styleAccessors.single().name.startsWith("getStyle-"),
     )
   }
 
-  @Test
-  fun `corner sizes are still reachable by a size field`() {
+  test("corner sizes are still reachable by a size field") {
     // ModifierTokenResolver reads `size` off each CornerSize to recover the radius.
     val corner: Any = RoundedCornerShape(12.dp).topStart
     assertTrue(
+      hasDeclaredField(corner, "size"),
       "CornerSize no longer keeps its value in a `size` field (${corner.javaClass.name}); " +
         "corner-radius tokens will resolve null.",
-      hasDeclaredField(corner, "size"),
     )
   }
+}
+
+/** Every modifier element in [modifier], innermost first. */
+private fun elementsOf(modifier: Modifier): List<Any> =
+  modifier.foldIn(mutableListOf<Any>()) { acc, element -> acc.apply { add(element) } }
+
+/** Walks the class hierarchy the same way [ModifierTokenResolver] does. */
+private fun hasDeclaredField(target: Any, name: String): Boolean {
+  var cls: Class<*>? = target.javaClass
+  while (cls != null && cls != Any::class.java) {
+    if (cls.declaredFields.any { it.name == name }) return true
+    cls = cls.superclass
+  }
+  return false
+}
+
+private fun assertSomeElementHasField(modifier: Modifier, field: String, what: String) {
+  val elements = elementsOf(modifier)
+  assertTrue(
+    elements.any { hasDeclaredField(it, field) },
+    "$what: no element in the chain declares a `$field` field. " +
+      "ModifierTokenResolver reflects on that name and will now silently resolve null. " +
+      "Elements present: ${elements.map { it.javaClass.name }}",
+  )
 }

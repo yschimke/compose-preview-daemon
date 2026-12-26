@@ -16,6 +16,11 @@ dependencies {
   implementation(
     "com.ncorti.ktfmt.gradle:com.ncorti.ktfmt.gradle.gradle.plugin:${libs.versions.ktfmt.get()}"
   )
+  // test-only: begin
+  implementation(
+    "de.infix.testBalloon:de.infix.testBalloon.gradle.plugin:${libs.versions.testballoon.get()}"
+  )
+  // test-only: end
   testImplementation(gradleTestKit())
   testImplementation(kotlin("test-junit5"))
 }
@@ -40,6 +45,12 @@ gradlePlugin {
       id = "composeai.kotlin-conventions"
       implementationClass = "ee.schimke.composeai.buildlogic.ComposeAiKotlinConventionsPlugin"
     }
+    // test-only: begin
+    register("composeAiTestBalloonConventions") {
+      id = "composeai.testballoon-conventions"
+      implementationClass = "ee.schimke.composeai.buildlogic.ComposeAiTestBalloonConventionsPlugin"
+    }
+    // test-only: end
     register("composeAiAbiValidation") {
       id = "composeai.abi-validation"
       implementationClass = "ee.schimke.composeai.buildlogic.ComposeAiAbiValidationPlugin"

@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Canary for the platform `PathMeasure()` actuals [PlatformPathMeasure] resolves by name.
@@ -25,35 +25,25 @@ import org.junit.Test
  * **When this fails after a Compose bump, that is the test working.** Find the new file-facade name
  * and update [PlatformPathMeasure]; do not delete the case.
  */
-class PlatformPathMeasureTest {
-
-  /** The class names in [PlatformPathMeasure], restated so a rename has to be deliberate. */
-  private val expected =
-    listOf(
-      "androidx.compose.ui.graphics.AndroidPathMeasure_androidKt",
-      "androidx.compose.ui.graphics.SkiaBackedPathMeasure_skikoKt",
-    )
-
-  @Test
-  fun oneFacadeResolvesOnThisRuntime() {
+val PlatformPathMeasureTest by testSuite {
+  test("one facade resolves on this runtime") {
     val resolved = expected.filter { name -> runCatching { Class.forName(name) }.isSuccess }
     assertTrue(
+      resolved.isNotEmpty(),
       "Neither Compose PathMeasure file facade resolves on the test classpath. " +
         "PlatformPathMeasure.create() now returns null everywhere and every sampled outline " +
         "silently degrades to a rectangle. Probed: $expected",
-      resolved.isNotEmpty(),
     )
   }
 
-  @Test
-  fun theResolvedFacadeExposesTheFactoryMethod() {
+  test("the resolved facade exposes the factory method") {
     val method = expected.firstNotNullOfOrNull { name ->
       runCatching { Class.forName(name).getMethod("PathMeasure") }.getOrNull()
     }
     assertNotNull(
+      method,
       "A Compose PathMeasure facade resolved but exposes no no-arg `PathMeasure()` method — " +
         "PlatformPathMeasure would return null and outlines would degrade to rectangles.",
-      method,
     )
   }
 
@@ -64,8 +54,14 @@ class PlatformPathMeasureTest {
    * what keeps a missing native from throwing out of an export. The Android half, where the bug
    * lived, is covered end-to-end by `FigmaSvgGenericOutlineShapeTest` in `:daemon:android`.
    */
-  @Test
-  fun createDegradesToNullRatherThanThrowing() {
+  test("create degrades to null rather than throwing") {
     PlatformPathMeasure.create()
   }
 }
+
+/** The class names in [PlatformPathMeasure], restated so a rename has to be deliberate. */
+private val expected =
+  listOf(
+    "androidx.compose.ui.graphics.AndroidPathMeasure_androidKt",
+    "androidx.compose.ui.graphics.SkiaBackedPathMeasure_skikoKt",
+  )

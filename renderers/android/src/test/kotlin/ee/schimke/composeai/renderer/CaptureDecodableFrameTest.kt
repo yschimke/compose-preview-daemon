@@ -1,11 +1,11 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Pure-JVM cover for [captureDecodableFrame] — the bounded re-capture the multi-frame paths wrap
@@ -14,14 +14,8 @@ import org.junit.Test
  * `ShaderRaymarchAnimatedPreview … frame_39 … ImageIO could not read it` flake). The `capture`
  * lambda stands in for `captureRoboImage`; no Robolectric required.
  */
-class CaptureDecodableFrameTest {
-
-  private fun writeGoodPng(file: File) {
-    ImageIO.write(BufferedImage(8, 6, BufferedImage.TYPE_INT_ARGB), "png", file)
-  }
-
-  @Test
-  fun `returns on the first attempt when the frame decodes`() {
+val CaptureDecodableFrameTest by testSuite {
+  test("returns on the first attempt when the frame decodes") {
     val file = File.createTempFile("frame_ok_", ".png").apply { deleteOnExit() }
     var attempts = 0
     captureDecodableFrame(file, role = "animation") { f ->
@@ -31,8 +25,7 @@ class CaptureDecodableFrameTest {
     assertEquals(1, attempts)
   }
 
-  @Test
-  fun `re-captures past a transient undecodable frame`() {
+  test("re-captures past a transient undecodable frame") {
     val file = File.createTempFile("frame_flaky_", ".png").apply { deleteOnExit() }
     var attempts = 0
     captureDecodableFrame(file, role = "animation") { f ->
@@ -47,8 +40,7 @@ class CaptureDecodableFrameTest {
     assertEquals(8, FramePngReader.decode(file, role = "animation").width)
   }
 
-  @Test
-  fun `re-throws the decode error after attempts are exhausted`() {
+  test("re-throws the decode error after attempts are exhausted") {
     val file = File.createTempFile("frame_bad_", ".png").apply { deleteOnExit() }
     var attempts = 0
     val error =
@@ -62,8 +54,12 @@ class CaptureDecodableFrameTest {
         e
       }
     assertEquals(FRAME_CAPTURE_ATTEMPTS, attempts)
-    assertTrue("expected a decode error", error != null)
-    assertTrue(error!!.message, error.message!!.contains("focus GIF"))
-    assertTrue(error.message, error.message!!.contains("empty"))
+    assertTrue(error != null, "expected a decode error")
+    assertTrue(error.message!!.contains("focus GIF"), error!!.message)
+    assertTrue(error.message!!.contains("empty"), error.message)
   }
+}
+
+private fun writeGoodPng(file: File) {
+  ImageIO.write(BufferedImage(8, 6, BufferedImage.TYPE_INT_ARGB), "png", file)
 }

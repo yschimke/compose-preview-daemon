@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.bridge.SandboxPermissionsBridge
 import ee.schimke.composeai.daemon.protocol.PermissionGrantStateOverride
 import ee.schimke.composeai.daemon.protocol.PermissionsOverride
@@ -8,18 +9,15 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Base64
 import javax.imageio.ImageIO
+import kotlin.io.path.createTempDirectory
 import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /**
  * End-to-end verification that a render driven through the sandbox surfaces the
@@ -47,149 +45,165 @@ import org.junit.rules.TemporaryFolder
  * the cross-classloader path that #1400 calls out, and use the same render-result wire shape the
  * JSON-RPC server would feed to `extensions.activeDataProducts().onRender(...)`.
  */
-class PermissionsDataFetchE2ETest {
+val PermissionsDataFetchE2ETest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  private val json = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = false
-  }
-
-  @After
-  fun resetBridge() {
-    // Bridge is a JVM-wide singleton; previous test methods or sibling test classes that
-    // exercised the sandbox can leak queries into ours. Reset every preview scope here AND between
-    // render submissions below so each assertion sees only the queries from the render it gated.
-    SandboxPermissionsBridge.resetAll()
-  }
-
-  @Test
-  fun `dataFetch returns the permissions the rendered screen queried`() {
-    val outputDir = tempFolder.newFolder("renders-permissions-fetch")
-    System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
-    System.setProperty("roborazzi.test.record", "true")
-    val previewId = "permission-gated-fetch"
-    val manifest =
-      PreviewManifest(
-        previews =
-          listOf(
-            PreviewManifestEntry(
-              id = previewId,
-              className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-              functionName = "PermissionGatedSquare",
-              widthPx = 32,
-              heightPx = 32,
-              density = 1.0f,
-              outputBaseName = previewId,
-            ),
-          ),
-      )
-    val host = PreviewManifestRouter(manifest = manifest)
-    val registry = PermissionsDataProductRegistry()
-    host.start()
-    try {
-      // Push CAMERA = GRANTED through the same wire shape the panel produces. The around-composable
-      // primes ShadowApplication grants pre-composition (the seed path proven by
-      // `PermissionsOverrideIntegrationTest`), and the `ContextCompat.checkSelfPermission(CAMERA)`
-      // read in `PermissionGatedSquare` flows through `ShadowContextWrapperPermissionTracker`,
-      // which records CAMERA against the sandbox-CL controller AND the cross-CL bridge.
-      val overrideBag =
-        PreviewOverrides(
-          permissions =
-            PermissionsOverride(
-              grants = mapOf("android.permission.CAMERA" to PermissionGrantStateOverride.GRANTED),
-            ),
-        )
-      SandboxPermissionsBridge.resetAll()
-      val result =
-        host.submit(
-          RenderRequest.Render(target = preview(previewId, overrideBag)),
-          timeoutMs = 120_000,
-        )
-
-      // Pixel correctness — sanity check that the override actually drove the granted branch.
-      // If this drops, the failure isn't the data-fetch path; it's the override-application path
-      // (see `PermissionsOverrideIntegrationTest` for the dedicated regression).
-      assertNotNull("pngPath must be populated", result.artifact.pathOrNull())
-      val img =
-        ByteArrayInputStream(File(result.artifact.pathOrNull()!!).readBytes()).use {
-          ImageIO.read(it)
-        } ?: error("PNG failed to decode")
-      val greenPct = pixelMatchPct(img, expectedRgb = 0x66BB6A, perChannelTolerance = 8)
-      assertTrue(
-        "render should land on the granted (green) branch; got ${"%.2f".format(greenPct * 100)}% green",
-        greenPct >= 0.95,
-      )
-
-      // Hand the rendered result to the registry the same way `JsonRpcServer.handleRenderFinished`
-      // does. The registry's `onRender` reads the bridge's snapshot (host-CL read of the
-      // cross-classloader queries the sandbox-CL shadow wrote) and captures the payload for the
-      // preview id.
-      registry.onRender(previewId, result, overrideBag, previewContext = result.previewContext)
-
-      val outcome = registry.fetch(previewId, "compose/permissions", params = null, inline = true)
-      val ok = outcome as DataProductRegistry.Outcome.Ok
-      val obj = ok.result.payload!!.jsonObject
-
-      // Queried — the assertion #1400 part 3 step 3 calls out. CAMERA must appear because the
-      // shadow caught it. If this drops, either:
-      //  - `ShadowContextWrapperPermissionTracker` isn't wired (check `SandboxHoldingRunner
-      //    .getExtraShadows`),
-      //  - the controller's bridge forward stopped running (check `PermissionsController
-      //    .recordQuery`'s `bridgeForwarder?.recordQuery` call),
-      //  - or the registry's bridge read regressed (check `PermissionsDataProductRegistry
-      //    .readQueriedAcrossClassloaders`).
-      val queried = obj["queried"]!!.jsonArray.map { it.jsonPrimitive.content }
-      assertEquals(
-        "data/fetch?kind=compose/permissions should report CAMERA as queried",
-        listOf("android.permission.CAMERA"),
-        queried,
-      )
-
-      // Grants leg — the host-side planner already seeds `PermissionsController.grants.value` in
-      // the host CL (it constructs `PermissionsOverrideExtension(seed=…)` whose `init {
-      // PermissionsController.set(seed) }` block runs host-side), so the registry's
-      // `overrides?.permissions?.grants + controller.grants.value` returns the override regardless
-      // of the cross-classloader bridge. Asserted here so a future refactor that moves the seed
-      // to sandbox-side construction doesn't silently break the grants leg too.
-      val grants = obj["grants"]!!.jsonObject
-      assertEquals("granted", grants["android.permission.CAMERA"]?.jsonPrimitive?.content)
-    } finally {
-      host.shutdown()
+      fun resetBridge() {
+        // Bridge is a JVM-wide singleton; previous test methods or sibling test classes that
+        // exercised the sandbox can leak queries into ours. Reset every preview scope here AND
+        // between
+        // render submissions below so each assertion sees only the queries from the render it
+        // gated.
+        SandboxPermissionsBridge.resetAll()
+      }
     }
   }
+    .closeWith {
+      resetBridge()
+      tempFolder.deleteRecursively()
+    }
+    .asContextForEach {
+      test("dataFetch returns the permissions the rendered screen queried") {
+        val outputDir = tempFolder.resolve("renders-permissions-fetch").apply { mkdirs() }
+        System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
+        System.setProperty("roborazzi.test.record", "true")
+        val previewId = "permission-gated-fetch"
+        val manifest =
+          PreviewManifest(
+            previews =
+              listOf(
+                PreviewManifestEntry(
+                  id = previewId,
+                  className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                  functionName = "PermissionGatedSquare",
+                  widthPx = 32,
+                  heightPx = 32,
+                  density = 1.0f,
+                  outputBaseName = previewId,
+                ),
+              ),
+          )
+        val host = PreviewManifestRouter(manifest = manifest)
+        val registry = PermissionsDataProductRegistry()
+        host.start()
+        try {
+          // Push CAMERA = GRANTED through the same wire shape the panel produces. The
+          // around-composable
+          // primes ShadowApplication grants pre-composition (the seed path proven by
+          // `PermissionsOverrideIntegrationTest`), and the
+          // `ContextCompat.checkSelfPermission(CAMERA)`
+          // read in `PermissionGatedSquare` flows through `ShadowContextWrapperPermissionTracker`,
+          // which records CAMERA against the sandbox-CL controller AND the cross-CL bridge.
+          val overrideBag =
+            PreviewOverrides(
+              permissions =
+                PermissionsOverride(
+                  grants =
+                    mapOf("android.permission.CAMERA" to PermissionGrantStateOverride.GRANTED),
+                ),
+            )
+          SandboxPermissionsBridge.resetAll()
+          val result =
+            host.submit(
+              RenderRequest.Render(target = preview(previewId, overrideBag)),
+              timeoutMs = 120_000,
+            )
 
-  private fun encodeOverridesBag(bag: PreviewOverrides): String {
-    val bytes = json.encodeToString(PreviewOverrides.serializer(), bag).toByteArray(Charsets.UTF_8)
-    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-  }
+          // Pixel correctness — sanity check that the override actually drove the granted branch.
+          // If this drops, the failure isn't the data-fetch path; it's the override-application
+          // path
+          // (see `PermissionsOverrideIntegrationTest` for the dedicated regression).
+          assertNotNull(result.artifact.pathOrNull(), "pngPath must be populated")
+          val img =
+            ByteArrayInputStream(File(result.artifact.pathOrNull()!!).readBytes()).use {
+              ImageIO.read(it)
+            } ?: error("PNG failed to decode")
+          val greenPct = pixelMatchPct(img, expectedRgb = 0x66BB6A, perChannelTolerance = 8)
+          assertTrue(
+            greenPct >= 0.95,
+            "render should land on the granted (green) branch; got ${"%.2f".format(greenPct * 100)}% green",
+          )
 
-  private fun pixelMatchPct(
-    img: java.awt.image.BufferedImage,
-    expectedRgb: Int,
-    perChannelTolerance: Int,
-  ): Double {
-    val expR = (expectedRgb shr 16) and 0xFF
-    val expG = (expectedRgb shr 8) and 0xFF
-    val expB = expectedRgb and 0xFF
-    var matches = 0L
-    for (y in 0 until img.height) {
-      for (x in 0 until img.width) {
-        val rgb = img.getRGB(x, y)
-        val r = (rgb shr 16) and 0xFF
-        val g = (rgb shr 8) and 0xFF
-        val b = rgb and 0xFF
-        if (
-          abs(r - expR) <= perChannelTolerance &&
-            abs(g - expG) <= perChannelTolerance &&
-            abs(b - expB) <= perChannelTolerance
-        ) {
-          matches++
+          // Hand the rendered result to the registry the same way
+          // `JsonRpcServer.handleRenderFinished`
+          // does. The registry's `onRender` reads the bridge's snapshot (host-CL read of the
+          // cross-classloader queries the sandbox-CL shadow wrote) and captures the payload for the
+          // preview id.
+          registry.onRender(previewId, result, overrideBag, previewContext = result.previewContext)
+
+          val outcome =
+            registry.fetch(previewId, "compose/permissions", params = null, inline = true)
+          val ok = outcome as DataProductRegistry.Outcome.Ok
+          val obj = ok.result.payload!!.jsonObject
+
+          // Queried — the assertion #1400 part 3 step 3 calls out. CAMERA must appear because the
+          // shadow caught it. If this drops, either:
+          //  - `ShadowContextWrapperPermissionTracker` isn't wired (check `SandboxHoldingRunner
+          //    .getExtraShadows`),
+          //  - the controller's bridge forward stopped running (check `PermissionsController
+          //    .recordQuery`'s `bridgeForwarder?.recordQuery` call),
+          //  - or the registry's bridge read regressed (check `PermissionsDataProductRegistry
+          //    .readQueriedAcrossClassloaders`).
+          val queried = obj["queried"]!!.jsonArray.map { it.jsonPrimitive.content }
+          assertEquals(
+            listOf("android.permission.CAMERA"),
+            queried,
+            "data/fetch?kind=compose/permissions should report CAMERA as queried",
+          )
+
+          // Grants leg — the host-side planner already seeds `PermissionsController.grants.value`
+          // in
+          // the host CL (it constructs `PermissionsOverrideExtension(seed=…)` whose `init {
+          // PermissionsController.set(seed) }` block runs host-side), so the registry's
+          // `overrides?.permissions?.grants + controller.grants.value` returns the override
+          // regardless
+          // of the cross-classloader bridge. Asserted here so a future refactor that moves the seed
+          // to sandbox-side construction doesn't silently break the grants leg too.
+          val grants = obj["grants"]!!.jsonObject
+          assertEquals("granted", grants["android.permission.CAMERA"]?.jsonPrimitive?.content)
+        } finally {
+          host.shutdown()
         }
       }
     }
-    val total = img.width.toLong() * img.height.toLong()
-    return matches.toDouble() / total.toDouble()
+}
+
+private val json = Json {
+  ignoreUnknownKeys = true
+  encodeDefaults = false
+}
+
+private fun encodeOverridesBag(bag: PreviewOverrides): String {
+  val bytes = json.encodeToString(PreviewOverrides.serializer(), bag).toByteArray(Charsets.UTF_8)
+  return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+}
+
+private fun pixelMatchPct(
+  img: java.awt.image.BufferedImage,
+  expectedRgb: Int,
+  perChannelTolerance: Int,
+): Double {
+  val expR = (expectedRgb shr 16) and 0xFF
+  val expG = (expectedRgb shr 8) and 0xFF
+  val expB = expectedRgb and 0xFF
+  var matches = 0L
+  for (y in 0 until img.height) {
+    for (x in 0 until img.width) {
+      val rgb = img.getRGB(x, y)
+      val r = (rgb shr 16) and 0xFF
+      val g = (rgb shr 8) and 0xFF
+      val b = rgb and 0xFF
+      if (
+        abs(r - expR) <= perChannelTolerance &&
+          abs(g - expG) <= perChannelTolerance &&
+          abs(b - expB) <= perChannelTolerance
+      ) {
+        matches++
+      }
+    }
   }
+  val total = img.width.toLong() * img.height.toLong()
+  return matches.toDouble() / total.toDouble()
 }

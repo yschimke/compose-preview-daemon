@@ -3,9 +3,9 @@ package ee.schimke.composeai.renderer
 import androidx.compose.ui.graphics.Color
 import androidx.wear.compose.remote.material3.NamedRemoteColor
 import androidx.wear.compose.remote.material3.RemoteColorScheme
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Every Remote Material 3 colour role must resolve to its OWN value.
@@ -23,10 +23,8 @@ import org.junit.Test
  * [CatalogTokenSidecar] are inventory — what a consumer's theme actually contains — so a role
  * reporting the wrong value is a wrong answer delivered confidently, not a rendering artefact.
  */
-class RemoteCatalogRoleLookupTest {
-
-  @Test
-  fun `each colour role reads its own getter, not a longer sibling's`() {
+val RemoteCatalogRoleLookupTest by testSuite {
+  test("each colour role reads its own getter, not a longer sibling's") {
     val roles = catalogColorRoles(RemoteColorScheme()).toMap()
 
     // The eleven roles whose getter name is a strict prefix of another role's. Every one of these
@@ -44,8 +42,7 @@ class RemoteCatalogRoleLookupTest {
     assertEquals(RemoteColorScheme.expected(29), roles["onError"])
   }
 
-  @Test
-  fun `the longer siblings still read themselves`() {
+  test("the longer siblings still read themselves") {
     // The other half of the contract: narrowing the match must not have cost the roles that were
     // only ever reachable by their own full name.
     val roles = catalogColorRoles(RemoteColorScheme()).toMap()
@@ -60,8 +57,7 @@ class RemoteCatalogRoleLookupTest {
     assertEquals(RemoteColorScheme.expected(26), roles["errorContainer"])
   }
 
-  @Test
-  fun `no two roles answer with the same colour`() {
+  test("no two roles answer with the same colour") {
     // Every role in this double answers with its own sentinel, so a prefix mix-up always shows up
     // here as a duplicate, whichever way `getMethods()` happened to order the class that run. It is
     // a property of the double, not a rule about themes: real Wear M3 gives `onPrimaryContainer`
@@ -72,8 +68,7 @@ class RemoteCatalogRoleLookupTest {
     assertEquals(values.size, values.toSet().size)
   }
 
-  @Test
-  fun `resolves a role through the internal id-provider a real catalog actually uses`() {
+  test("resolves a role through the internal id-provider a real catalog actually uses") {
     // The other decoration the loose match was carrying. A named `RemoteColor` has no public
     // constant, so every colour in a real catalog comes out of `getIdProvider`, which is `internal`
     // and therefore compiled as `getIdProvider$remote_creation_compose`. Narrowing the lookup to an
@@ -84,8 +79,8 @@ class RemoteCatalogRoleLookupTest {
     val accessor =
       NamedRemoteColor(Color.Red).javaClass.methods.single { it.name.startsWith("getIdProvider") }
     assertTrue(
-      "expected a module-mangled internal accessor, got ${accessor.name}",
       accessor.name.contains('$'),
+      "expected a module-mangled internal accessor, got ${accessor.name}",
     )
 
     val roles = catalogColorRoles(RemoteColorScheme(named = true)).toMap()
@@ -97,11 +92,9 @@ class RemoteCatalogRoleLookupTest {
     assertEquals(RemoteColorScheme.expected(16), roles["surfaceContainerLow"])
   }
 
-  private fun catalogColorRoles(scheme: Any): List<Pair<String, Color>> =
-    RemoteCatalogValues.colorSchemeRoles(scheme)
-
-  @Test
-  fun `the packed fallback is read from a field the class names, not the one the JVM listed first`() {
+  test(
+    "the packed fallback is read from a field the class names, not the one the JVM listed first",
+  ) {
     // The other half of the hazard the getter fix answered (issue #5104): `getDeclaredFields` is as
     // unordered as `getMethods`. `remote-creation-compose:1.0.0-alpha18`'s lambda captures exactly
     // one `long`, so this cannot bite today — which is precisely why it is pinned now, while the
@@ -120,8 +113,7 @@ class RemoteCatalogRoleLookupTest {
     repeat(5) { assertEquals(roles, catalogColorRoles(RemoteColorScheme(twoLong = true)).toMap()) }
   }
 
-  @Test
-  fun `resolves alpha25 private idProvider capturing a RemoteColor fallback`() {
+  test("resolves alpha25 private idProvider capturing a RemoteColor fallback") {
     val roles = catalogColorRoles(RemoteColorScheme(alpha25 = true)).toMap()
 
     assertEquals(29, roles.size)
@@ -131,3 +123,6 @@ class RemoteCatalogRoleLookupTest {
     assertEquals(RemoteColorScheme.expected(16), roles["surfaceContainerLow"])
   }
 }
+
+private fun catalogColorRoles(scheme: Any): List<Pair<String, Color>> =
+  RemoteCatalogValues.colorSchemeRoles(scheme)

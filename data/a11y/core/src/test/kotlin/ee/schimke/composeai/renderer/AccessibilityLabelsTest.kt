@@ -1,7 +1,7 @@
 package ee.schimke.composeai.renderer
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
 /**
  * Pure-JVM coverage of [AccessibilityLabels.announcement] — what a screen reader says for an
@@ -12,19 +12,8 @@ import org.junit.Test
  * produces is measured separately, against a rendered Wear button, by `:renderer-android`'s
  * `WearButtonA11yHierarchyProbeTest`.
  */
-class AccessibilityLabelsTest {
-
-  private class Node(
-    override val ownLabel: String = "",
-    override val mergesDescendants: Boolean = false,
-    override val children: List<AccessibilityLabels.Element> = emptyList(),
-    // Every merging element is a stop; the interesting case is the stop that does NOT merge, which
-    // is why this is settable on its own.
-    override val isFocusStop: Boolean = mergesDescendants,
-  ) : AccessibilityLabels.Element
-
-  @Test
-  fun `a merging stop announces the copy of the child holding it`() {
+val AccessibilityLabelsTest by testSuite {
+  test("a merging stop announces the copy of the child holding it") {
     // A Wear `Button(icon = …, label = { Text("Filled") })`: the click and the focus stop are on
     // the merging surface, the word on a child. The shape issue #4253 reported.
     val button =
@@ -36,8 +25,7 @@ class AccessibilityLabelsTest {
     assertEquals("Filled", AccessibilityLabels.announcement(button))
   }
 
-  @Test
-  fun `an element that carries its own copy keeps it`() {
+  test("an element that carries its own copy keeps it") {
     val button =
       Node(
         ownLabel = "Add to cart",
@@ -48,8 +36,7 @@ class AccessibilityLabelsTest {
     assertEquals("Add to cart", AccessibilityLabels.announcement(button))
   }
 
-  @Test
-  fun `descendant copy is joined in traversal order`() {
+  test("descendant copy is joined in traversal order") {
     val row =
       Node(
         mergesDescendants = true,
@@ -63,8 +50,7 @@ class AccessibilityLabelsTest {
     assertEquals("Jetnews 3 min read", AccessibilityLabels.announcement(row))
   }
 
-  @Test
-  fun `a nested stop's copy stays its own, and the walk carries on past it`() {
+  test("a nested stop's copy stays its own, and the walk carries on past it") {
     // A row folding in a title, a button of its own, then a subtitle. The button announces "Go";
     // the subtitle after it is still the row's. Ending the walk at the nested stop would drop the
     // subtitle, descending into it would swallow "Go" into the row.
@@ -79,8 +65,7 @@ class AccessibilityLabelsTest {
     assertEquals("Go", AccessibilityLabels.announcement(nested))
   }
 
-  @Test
-  fun `a nested stop is pruned by ancestry, not by where it is drawn`() {
+  test("a nested stop is pruned by ancestry, not by where it is drawn") {
     // The same shape with the nested stop covering the whole row — the case bounds cannot answer,
     // because the subtitle's rectangle falls inside the nested action's. Ancestry has no such
     // ambiguity: the subtitle is not underneath it.
@@ -94,8 +79,7 @@ class AccessibilityLabelsTest {
     assertEquals("Title Subtitle", AccessibilityLabels.announcement(row))
   }
 
-  @Test
-  fun `a nested scrollable stop is left to announce its own rows`() {
+  test("a nested scrollable stop is left to announce its own rows") {
     // A clickable card holding a carousel. The carousel is a stop a screen reader lands on, but it
     // folds nothing — each row stays independently reachable (#1565) — so the card must stop at it
     // rather than announcing every row as its own name.
@@ -114,8 +98,7 @@ class AccessibilityLabelsTest {
     assertEquals("Recently played", AccessibilityLabels.announcement(card))
   }
 
-  @Test
-  fun `an element that merges nothing borrows nothing`() {
+  test("an element that merges nothing borrows nothing") {
     // Not a merging element: its children are their own focus stops and it announces nothing of
     // theirs, however much copy sits underneath.
     val column = Node(children = listOf(Node(ownLabel = "First"), Node(ownLabel = "Second")))
@@ -123,16 +106,14 @@ class AccessibilityLabelsTest {
     assertEquals("", AccessibilityLabels.announcement(column))
   }
 
-  @Test
-  fun `a stop with nothing under it stays unlabelled`() {
+  test("a stop with nothing under it stays unlabelled") {
     // An unlabelled clickable really is unlabelled — that is a finding worth seeing.
     val iconButton = Node(mergesDescendants = true, children = listOf(Node()))
 
     assertEquals("", AccessibilityLabels.announcement(iconButton))
   }
 
-  @Test
-  fun `blank copy contributes nothing`() {
+  test("blank copy contributes nothing") {
     val row =
       Node(
         ownLabel = "   ",
@@ -143,8 +124,7 @@ class AccessibilityLabelsTest {
     assertEquals("Play", AccessibilityLabels.announcement(row))
   }
 
-  @Test
-  fun `copy nested several levels deep still rolls up`() {
+  test("copy nested several levels deep still rolls up") {
     val card =
       Node(
         mergesDescendants = true,
@@ -155,3 +135,12 @@ class AccessibilityLabelsTest {
     assertEquals("Buy now", AccessibilityLabels.announcement(card))
   }
 }
+
+private class Node(
+  override val ownLabel: String = "",
+  override val mergesDescendants: Boolean = false,
+  override val children: List<AccessibilityLabels.Element> = emptyList(),
+  // Every merging element is a stop; the interesting case is the stop that does NOT merge, which
+  // is why this is settable on its own.
+  override val isFocusStop: Boolean = mergesDescendants,
+) : AccessibilityLabels.Element

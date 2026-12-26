@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Pins the build-wide capture-density selection every Remote Compose capture falls back to.
@@ -12,32 +12,29 @@ import org.junit.Test
  * build and turns the replay density into a correctness input, so it stays opt-in until a catalog
  * re-bakes deliberately. A silent flip would move geometry on catalogs nobody touched.
  */
-class RemoteDensitySelectionTest {
-
-  @Test
-  fun `nothing selected captures against the fixed density`() {
+val RemoteDensitySelectionTest by testSuite {
+  test("nothing selected captures against the fixed density") {
     assertEquals(RemoteCaptureDensity.FIXED, RemoteDensitySelection.DEFAULT)
     assertEquals(RemoteCaptureDensity.FIXED, RemoteDensitySelection.resolve(null))
     assertEquals(RemoteCaptureDensity.FIXED, RemoteDensitySelection.resolve(""))
     assertEquals(RemoteCaptureDensity.FIXED, RemoteDensitySelection.resolve("  "))
   }
 
-  @Test
-  fun `host is opt-in and reachable by every spelling`() {
-    for (host in listOf("host", "deferred", "variable", "HOST", " Host ")) {
-      assertEquals(host, RemoteCaptureDensity.HOST, RemoteDensitySelection.fromWire(host))
+  for (host in listOf("host", "deferred", "variable", "HOST", " Host ")) {
+    test("host is opt-in and reachable by every spelling: $host") {
+      assertEquals(RemoteCaptureDensity.HOST, RemoteDensitySelection.fromWire(host), host)
     }
   }
 
-  @Test
-  fun `fixed is nameable explicitly, so a build can pin the default rather than inherit it`() {
-    for (fixed in listOf("fixed", "capture", "literal", "baked", "FIXED", " Baked ")) {
-      assertEquals(fixed, RemoteCaptureDensity.FIXED, RemoteDensitySelection.fromWire(fixed))
+  for (fixed in listOf("fixed", "capture", "literal", "baked", "FIXED", " Baked ")) {
+    test(
+      "fixed is nameable explicitly, so a build can pin the default rather than inherit it: $fixed",
+    ) {
+      assertEquals(RemoteCaptureDensity.FIXED, RemoteDensitySelection.fromWire(fixed), fixed)
     }
   }
 
-  @Test
-  fun `an unrecognised value names nothing and falls back rather than throwing`() {
+  test("an unrecognised value names nothing and falls back rather than throwing") {
     // `fromWire` reports "named nothing" so `resolve` can tell a typo from an unset property and
     // warn about the first; a render must not die over a capture setting either way.
     assertNull(RemoteDensitySelection.fromWire("hsot"))
@@ -45,8 +42,7 @@ class RemoteDensitySelectionTest {
     assertEquals(RemoteCaptureDensity.FIXED, RemoteDensitySelection.resolve("hsot"))
   }
 
-  @Test
-  fun `the property name matches what the Gradle plugin forwards`() {
+  test("the property name matches what the Gradle plugin forwards") {
     // `composeAiRcDensity` puts the value on the render / daemon JVM under this exact key. The two
     // spellings live in different modules and nothing links them, so pin it here — a rename on
     // either side silently stops the opt-in reaching the JVM that captures, which surfaces only as

@@ -1,17 +1,17 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.PixelDiff
 import ee.schimke.composeai.daemon.protocol.FileKind
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
@@ -52,16 +52,14 @@ import org.objectweb.asm.commons.Remapper
  * the host's classloader). Post-B2.0 step 6 reads MutableSquare.class fresh off disk via the new
  * child URLClassLoader and Compose recomposes against the new bytecode → blue.
  *
- * **Cross-target.** Both `-Ptarget=desktop` and `-Ptarget=android` skip via `Assume.assumeTrue` for
+ * **Cross-target.** Both `-Ptarget=desktop` and `-Ptarget=android` skip via `assumeTrue` for
  * `host=fake`; the assertion shape is identical for both targets.
  */
-class S3_5RecompileSaveLoopRealModeTest {
-
-  @Test
-  fun `recompiled bytecode flows through to the next render`() {
-    Assume.assumeTrue(
-      "Skipping S3_5RecompileSaveLoopRealModeTest — set -Pharness.host=real to enable.",
+val S3_5RecompileSaveLoopRealModeTest by testSuite {
+  test("recompiled bytecode flows through to the next render") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S3_5RecompileSaveLoopRealModeTest — set -Pharness.host=real to enable.",
     )
 
     val target = HarnessTestSupport.harnessTarget()
@@ -101,11 +99,11 @@ class S3_5RecompileSaveLoopRealModeTest {
       if (target == "android") {
         RealAndroidHarnessLauncher.classpathFromProperty()
           ?: run {
-            Assume.assumeTrue(
-              "Skipping S3.5 android — `composeai.harness.androidDaemonClasspath` unset.",
+            assumeTrue(
               false,
+              "Skipping S3.5 android — `composeai.harness.androidDaemonClasspath` unset.",
             )
-            return
+            return@test
           }
       } else null
 
@@ -188,8 +186,8 @@ class S3_5RecompileSaveLoopRealModeTest {
           )
         }
         else -> {
-          Assume.assumeTrue("Skipping S3.5 — unknown target=$target.", false)
-          return
+          assumeTrue(false, "Skipping S3.5 — unknown target=$target.")
+          return@test
         }
       }
 
@@ -266,14 +264,14 @@ class S3_5RecompileSaveLoopRealModeTest {
           notes = "S3.5 real $target: iteration $index ($label)",
         )
         assertTrue(
-          "S3.5 iteration $index render took unreasonably long (>120s); B2.0 child-loader swap may be stalling.",
           iterationFinishedAt - iterationStart < 120_000,
+          "S3.5 iteration $index render took unreasonably long (>120s); B2.0 child-loader swap may be stalling.",
         )
       }
 
       // Clean shutdown.
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S3_5RecompileSaveLoopRealModeTest [$target] failed; daemon stderr:\n${client.dumpStderr()}",
@@ -286,137 +284,137 @@ class S3_5RecompileSaveLoopRealModeTest {
       tempUserClassesDir.deleteRecursively()
     }
   }
+}
 
-  /**
-   * Reads `[resourceName]` (an internal-name `.class` path) out of the harness's own *test*
-   * classpath. `ClassLoader`'s resource lookup routes through the parent loader → the test JVM's
-   * `java.class.path` → `:daemon:desktop`'s testFixtures jar / dir, which is the fixture the
-   * desktop daemon renders against.
-   */
-  private fun sourceClassBytesFromTestClasspath(resourceName: String): ByteArray =
-    Thread.currentThread().contextClassLoader.getResourceAsStream(resourceName)?.use {
-      it.readBytes()
-    }
-      ?: javaClass.classLoader.getResourceAsStream(resourceName)?.use { it.readBytes() }
-      ?: error(
-        "S3.5: $resourceName not found on the harness test classpath; " +
-          "the testFixtures dependency must expose it",
-      )
-
-  /**
-   * Reads `[resourceName]` out of [classpath] — the entries (directories and jars) the spawned
-   * daemon itself runs with.
-   *
-   * **Why not the harness's own test classpath, as desktop does.** The harness's `java.class.path`
-   * carries `:daemon:desktop`'s testFixtures, so under `-Ptarget=android` that lookup returns the
-   * *desktop* fixture's `RedFixturePreviewsKt` — a class the Robolectric sandbox then has to link
-   * against `:daemon:android`'s runtime. The two fixtures share only the composables the scenarios
-   * name; everything else drifted apart long ago (desktop-only `RangeSlider`, `ripple`, key-event
-   * and `InsetFocusRingTheme` code; Android-only Wear, resources and Material-icon code). Cloning
-   * the desktop file class into the sandbox therefore drags desktop-only references into a class
-   * the sandbox has to resolve, and a render that cannot link its preview class never completes —
-   * which is how the Android leg reported this as a bare `renderFinished` timeout after #5002 added
-   * `InsetFocusRingTheme` to the desktop fixture. Taking the bytes off the daemon's own classpath
-   * keeps the clone on one Compose line, whichever target is under test.
-   */
-  private fun sourceClassBytesFrom(classpath: List<File>, resourceName: String): ByteArray {
-    for (entry in classpath) {
-      if (entry.isDirectory) {
-        val candidate = File(entry, resourceName)
-        if (candidate.isFile) return candidate.readBytes()
-      } else if (entry.isFile) {
-        val fromJar =
-          try {
-            java.util.zip.ZipFile(entry).use { zip ->
-              zip.getEntry(resourceName)?.let { zip.getInputStream(it).use { s -> s.readBytes() } }
-            }
-          } catch (_: java.io.IOException) {
-            null // Not a zip, or unreadable — the next entry may still carry the class.
-          }
-        if (fromJar != null) return fromJar
-      }
-    }
-    error(
-      "S3.5: $resourceName not found on the spawned daemon's classpath " +
-        "(${classpath.size} entries); the target's testFixtures must be on it",
+/**
+ * Reads `[resourceName]` (an internal-name `.class` path) out of the harness's own *test*
+ * classpath. `ClassLoader`'s resource lookup routes through the parent loader → the test JVM's
+ * `java.class.path` → `:daemon:desktop`'s testFixtures jar / dir, which is the fixture the desktop
+ * daemon renders against.
+ */
+private fun sourceClassBytesFromTestClasspath(resourceName: String): ByteArray =
+  Thread.currentThread().contextClassLoader.getResourceAsStream(resourceName)?.use {
+    it.readBytes()
+  }
+    ?: object {}.javaClass.classLoader.getResourceAsStream(resourceName)?.use { it.readBytes() }
+    ?: error(
+      "S3.5: $resourceName not found on the harness test classpath; " +
+        "the testFixtures dependency must expose it",
     )
-  }
 
-  /**
-   * Clones [sourceBytes] (a Kotlin file-class containing [sourceMethod] as a `@Composable`) into a
-   * fresh class with FQN [targetInternal] whose [targetMethod] is the byte-for-byte copy of
-   * [sourceMethod]. Every other method is carried over unrenamed; only the static initializer is
-   * dropped (see the comment inside).
-   *
-   * Implementation: ASM's [ClassRemapper] handles internal-name rewriting (the source class's
-   * self-references); a custom [ClassVisitor] renames the named composable and filters `<clinit>`.
-   */
-  private fun cloneAsMutableSquare(
-    sourceBytes: ByteArray,
-    sourceInternal: String,
-    targetInternal: String,
-    sourceMethod: String,
-    targetMethod: String,
-  ): ByteArray {
-    val reader = ClassReader(sourceBytes)
-    // NO `COMPUTE_FRAMES`, deliberately. Computing stack map frames makes ASM merge reference
-    // types, and `ClassWriter.getCommonSuperClass` resolves both sides with `Class.forName` on the
-    // *writer's own* classloader — this test JVM's. But [sourceClassBytesFrom] reads these bytes
-    // off the spawned daemon's classpath precisely because that class is NOT on ours (see its
-    // KDoc), so the first method whose frames merge two of the fixture's own types dies:
-    //
-    //     TypeNotPresentException: Type …RedFixturePreviewsKt$GenericOutlineShapeSquare$diamond$1$1
-    //       at ClassWriter.getCommonSuperClass → SymbolTable.addMergedType → Frame.merge
-    //       → MethodWriter.computeAllFrames
-    //
-    // Recomputing them buys nothing here: this transformation is name-only — remap the internal
-    // name, rename one method, drop `<clinit>` — and none of that invalidates a frame, so
-    // [ClassRemapper] rewriting the existing frames' types keeps them correct. `COMPUTE_MAXS`
-    // stays: it recomputes stack/local sizes arithmetically, without loading a class.
-    //
-    // If a future change here *does* alter control flow, the copied frames stop matching and the
-    // JVM rejects the clone with `VerifyError` at define time — loud, not silent.
-    val writer = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
-    val remapper =
-      object : Remapper(Opcodes.ASM9) {
-        override fun map(internalName: String): String =
-          if (internalName == sourceInternal) targetInternal else super.map(internalName)
-      }
-    // Remap the FQN. Keep every method body intact — Compose-emitted helper methods
-    // (`RedSquare$lambda$0`, `ComposableSingletons$RedFixturePreviewsKt`, etc.) often live on the
-    // file class and the named composable's body references them. Dropping helpers would surface
-    // as `NoSuchMethodError` at first composition. Only rename the chosen method to
-    // [targetMethod]; all other methods retain their original names but live on the new FQN. Any
-    // collisions between renamed and original methods are deliberately avoided by picking
-    // [targetMethod] = `MutableSquare` which doesn't exist on the source.
-    //
-    // The one method that is NOT copied is the static initializer. `<clinit>` wires the file's
-    // top-level properties, none of which [sourceMethod] touches — `RedSquare` / `BlueSquare` are
-    // a `Box` with a background colour and read no static state — so running it buys the clone
-    // nothing and costs it every top-level property's initialisation (reflective material3 probes,
-    // `by lazy` delegates, fixtures reaching for classes a bare user-class directory has no reason
-    // to carry). Dropping it keeps the clone to what it is for: one composable, loaded from a
-    // directory the daemon swaps.
-    val filter =
-      object : ClassVisitor(Opcodes.ASM9, ClassRemapper(writer, remapper)) {
-        override fun visitMethod(
-          access: Int,
-          name: String,
-          descriptor: String,
-          signature: String?,
-          exceptions: Array<out String>?,
-        ): MethodVisitor? {
-          if (name == "<clinit>") return null
-          return super.visitMethod(
-            access,
-            if (name == sourceMethod) targetMethod else name,
-            descriptor,
-            signature,
-            exceptions,
-          )
+/**
+ * Reads `[resourceName]` out of [classpath] — the entries (directories and jars) the spawned daemon
+ * itself runs with.
+ *
+ * **Why not the harness's own test classpath, as desktop does.** The harness's `java.class.path`
+ * carries `:daemon:desktop`'s testFixtures, so under `-Ptarget=android` that lookup returns the
+ * *desktop* fixture's `RedFixturePreviewsKt` — a class the Robolectric sandbox then has to link
+ * against `:daemon:android`'s runtime. The two fixtures share only the composables the scenarios
+ * name; everything else drifted apart long ago (desktop-only `RangeSlider`, `ripple`, key-event and
+ * `InsetFocusRingTheme` code; Android-only Wear, resources and Material-icon code). Cloning the
+ * desktop file class into the sandbox therefore drags desktop-only references into a class the
+ * sandbox has to resolve, and a render that cannot link its preview class never completes — which
+ * is how the Android leg reported this as a bare `renderFinished` timeout after #5002 added
+ * `InsetFocusRingTheme` to the desktop fixture. Taking the bytes off the daemon's own classpath
+ * keeps the clone on one Compose line, whichever target is under test.
+ */
+private fun sourceClassBytesFrom(classpath: List<File>, resourceName: String): ByteArray {
+  for (entry in classpath) {
+    if (entry.isDirectory) {
+      val candidate = File(entry, resourceName)
+      if (candidate.isFile) return candidate.readBytes()
+    } else if (entry.isFile) {
+      val fromJar =
+        try {
+          java.util.zip.ZipFile(entry).use { zip ->
+            zip.getEntry(resourceName)?.let { zip.getInputStream(it).use { s -> s.readBytes() } }
+          }
+        } catch (_: java.io.IOException) {
+          null // Not a zip, or unreadable — the next entry may still carry the class.
         }
-      }
-    reader.accept(filter, 0)
-    return writer.toByteArray()
+      if (fromJar != null) return fromJar
+    }
   }
+  error(
+    "S3.5: $resourceName not found on the spawned daemon's classpath " +
+      "(${classpath.size} entries); the target's testFixtures must be on it",
+  )
+}
+
+/**
+ * Clones [sourceBytes] (a Kotlin file-class containing [sourceMethod] as a `@Composable`) into a
+ * fresh class with FQN [targetInternal] whose [targetMethod] is the byte-for-byte copy of
+ * [sourceMethod]. Every other method is carried over unrenamed; only the static initializer is
+ * dropped (see the comment inside).
+ *
+ * Implementation: ASM's [ClassRemapper] handles internal-name rewriting (the source class's
+ * self-references); a custom [ClassVisitor] renames the named composable and filters `<clinit>`.
+ */
+private fun cloneAsMutableSquare(
+  sourceBytes: ByteArray,
+  sourceInternal: String,
+  targetInternal: String,
+  sourceMethod: String,
+  targetMethod: String,
+): ByteArray {
+  val reader = ClassReader(sourceBytes)
+  // NO `COMPUTE_FRAMES`, deliberately. Computing stack map frames makes ASM merge reference
+  // types, and `ClassWriter.getCommonSuperClass` resolves both sides with `Class.forName` on the
+  // *writer's own* classloader — this test JVM's. But [sourceClassBytesFrom] reads these bytes
+  // off the spawned daemon's classpath precisely because that class is NOT on ours (see its
+  // KDoc), so the first method whose frames merge two of the fixture's own types dies:
+  //
+  //     TypeNotPresentException: Type …RedFixturePreviewsKt$GenericOutlineShapeSquare$diamond$1$1
+  //       at ClassWriter.getCommonSuperClass → SymbolTable.addMergedType → Frame.merge
+  //       → MethodWriter.computeAllFrames
+  //
+  // Recomputing them buys nothing here: this transformation is name-only — remap the internal
+  // name, rename one method, drop `<clinit>` — and none of that invalidates a frame, so
+  // [ClassRemapper] rewriting the existing frames' types keeps them correct. `COMPUTE_MAXS`
+  // stays: it recomputes stack/local sizes arithmetically, without loading a class.
+  //
+  // If a future change here *does* alter control flow, the copied frames stop matching and the
+  // JVM rejects the clone with `VerifyError` at define time — loud, not silent.
+  val writer = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
+  val remapper =
+    object : Remapper(Opcodes.ASM9) {
+      override fun map(internalName: String): String =
+        if (internalName == sourceInternal) targetInternal else super.map(internalName)
+    }
+  // Remap the FQN. Keep every method body intact — Compose-emitted helper methods
+  // (`RedSquare$lambda$0`, `ComposableSingletons$RedFixturePreviewsKt`, etc.) often live on the
+  // file class and the named composable's body references them. Dropping helpers would surface
+  // as `NoSuchMethodError` at first composition. Only rename the chosen method to
+  // [targetMethod]; all other methods retain their original names but live on the new FQN. Any
+  // collisions between renamed and original methods are deliberately avoided by picking
+  // [targetMethod] = `MutableSquare` which doesn't exist on the source.
+  //
+  // The one method that is NOT copied is the static initializer. `<clinit>` wires the file's
+  // top-level properties, none of which [sourceMethod] touches — `RedSquare` / `BlueSquare` are
+  // a `Box` with a background colour and read no static state — so running it buys the clone
+  // nothing and costs it every top-level property's initialisation (reflective material3 probes,
+  // `by lazy` delegates, fixtures reaching for classes a bare user-class directory has no reason
+  // to carry). Dropping it keeps the clone to what it is for: one composable, loaded from a
+  // directory the daemon swaps.
+  val filter =
+    object : ClassVisitor(Opcodes.ASM9, ClassRemapper(writer, remapper)) {
+      override fun visitMethod(
+        access: Int,
+        name: String,
+        descriptor: String,
+        signature: String?,
+        exceptions: Array<out String>?,
+      ): MethodVisitor? {
+        if (name == "<clinit>") return null
+        return super.visitMethod(
+          access,
+          if (name == sourceMethod) targetMethod else name,
+          descriptor,
+          signature,
+          exceptions,
+        )
+      }
+    }
+  reader.accept(filter, 0)
+  return writer.toByteArray()
 }

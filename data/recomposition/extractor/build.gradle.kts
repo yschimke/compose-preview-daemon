@@ -11,6 +11,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -20,7 +21,6 @@ dependencies {
   compileOnly(libs.jetbrains.compose.ui)
   // `RecompositionDataExtractorTest` recomposes a real `ImageComposeScene`.
   testImplementation(compose.desktop.currentOs)
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

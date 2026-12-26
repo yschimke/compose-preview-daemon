@@ -1,18 +1,17 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
 import ee.schimke.composeai.data.render.RenderTrace
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class RenderTraceDataProductRegistryTest {
-  @Test
-  fun `capability advertises inline fetchable attachable render trace`() {
+val RenderTraceDataProductRegistryTest by testSuite {
+  test("capability advertises inline fetchable attachable render trace") {
     val registry = RenderTraceDataProductRegistry()
 
     val cap = registry.capabilities.single()
@@ -24,8 +23,7 @@ class RenderTraceDataProductRegistryTest {
     assertTrue(!cap.requiresRerender)
   }
 
-  @Test
-  fun `fetch returns not available before a metric-bearing render lands`() {
+  test("fetch returns not available before a metric-bearing render lands") {
     val registry = RenderTraceDataProductRegistry()
 
     assertEquals(
@@ -39,8 +37,7 @@ class RenderTraceDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `onRender stores latest metrics as trace-shaped payload`() {
+  test("onRender stores latest metrics as trace-shaped payload") {
     val registry = RenderTraceDataProductRegistry()
     registry.onRender(
       previewId = "preview",
@@ -75,8 +72,7 @@ class RenderTraceDataProductRegistryTest {
     assertEquals("metrics", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `onRender projects engine spans into real phases and sections`() {
+  test("onRender projects engine spans into real phases and sections") {
     val registry = RenderTraceDataProductRegistry()
     val originNanos = 5_000_000L
     registry.onRender(
@@ -155,8 +151,7 @@ class RenderTraceDataProductRegistryTest {
     assertEquals("12", payload["totalMs"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `a render with spans but no metrics still reports a trace`() {
+  test("a render with spans but no metrics still reports a trace") {
     val registry = RenderTraceDataProductRegistry()
     registry.onRender(
       previewId = "preview",
@@ -194,8 +189,7 @@ class RenderTraceDataProductRegistryTest {
     assertEquals("0", payload["totalMs"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `attachments mirror latest trace payload when subscribed`() {
+  test("attachments mirror latest trace payload when subscribed") {
     val registry = RenderTraceDataProductRegistry()
     registry.onRender(
       previewId = "preview",
@@ -217,8 +211,7 @@ class RenderTraceDataProductRegistryTest {
     assertEquals("17", attachment.payload!!.jsonObject["totalMs"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `metricless render clears stale trace`() {
+  test("metricless render clears stale trace") {
     val registry = RenderTraceDataProductRegistry()
     registry.onRender(
       previewId = "preview",

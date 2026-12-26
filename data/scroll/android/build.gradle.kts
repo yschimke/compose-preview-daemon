@@ -14,7 +14,6 @@ dependencies {
   compileOnly(libs.compose.ui)
   compileOnly("androidx.compose.ui:ui-test-junit4")
 
-  testImplementation(libs.junit)
   testImplementation(libs.robolectric)
 }
 

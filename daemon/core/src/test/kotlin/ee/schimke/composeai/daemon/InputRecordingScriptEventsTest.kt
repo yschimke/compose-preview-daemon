@@ -1,10 +1,10 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.InteractiveInputKind
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Pins [InputTouchRecordingScriptEvents] and [InputKeyboardRecordingScriptEvents] — the
@@ -16,10 +16,8 @@ import org.junit.Test
  * so the live-mode `RecordingInputParams` synthesis path translates the typed
  * [InteractiveInputKind] enum to the same id the descriptor advertises.
  */
-class InputRecordingScriptEventsTest {
-
-  @Test
-  fun `input touch advertises four pointer events as supported`() {
+val InputRecordingScriptEventsTest by testSuite {
+  test("input touch advertises four pointer events as supported") {
     val descriptor = InputTouchRecordingScriptEvents.descriptor
     assertEquals("input.touch", descriptor.id.value)
     val ids = descriptor.recordingScriptEvents.map { it.id }.toSet()
@@ -34,21 +32,19 @@ class InputRecordingScriptEventsTest {
     )
     val allSupported = descriptor.recordingScriptEvents.all { it.supported }
     assertTrue(
-      "every input.touch entry must advertise supported = true on every host that advertises this",
       allSupported,
+      "every input.touch entry must advertise supported = true on every host that advertises this",
     )
   }
 
-  @Test
-  fun `input touch wire-name set is the public WIRED_EVENTS`() {
+  test("input touch wire-name set is the public WIRED_EVENTS") {
     assertEquals(
       InputTouchRecordingScriptEvents.descriptor.recordingScriptEvents.map { it.id }.toSet(),
       InputTouchRecordingScriptEvents.WIRED_EVENTS,
     )
   }
 
-  @Test
-  fun `input keyboard descriptor advertises both keys with host-supplied supported flag`() {
+  test("input keyboard descriptor advertises both keys with host-supplied supported flag") {
     val unsupported = InputKeyboardRecordingScriptEvents.descriptor(supported = false)
     val supported = InputKeyboardRecordingScriptEvents.descriptor(supported = true)
     assertEquals("input.keyboard", unsupported.id.value)
@@ -61,17 +57,16 @@ class InputRecordingScriptEventsTest {
       ids,
     )
     assertFalse(
-      "descriptor(false) must produce supported = false on every event",
       unsupported.recordingScriptEvents.any { it.supported },
+      "descriptor(false) must produce supported = false on every event",
     )
     assertTrue(
-      "descriptor(true) must produce supported = true on every event",
       supported.recordingScriptEvents.all { it.supported },
+      "descriptor(true) must produce supported = true on every event",
     )
   }
 
-  @Test
-  fun `wire-name table aligns with input descriptor ids for every typed enum`() {
+  test("wire-name table aligns with input descriptor ids for every typed enum") {
     // Live mode synthesises a recording-script event from a typed `RecordingInputParams` via
     // `kind.wireName()`. Each enum entry must map to a wire-name string the descriptor side
     // also advertises — otherwise the registry's lookup misses and the event silently falls
@@ -84,10 +79,10 @@ class InputRecordingScriptEventsTest {
     val rotaryWireName = "input.rotaryScroll"
     val totalWireNames = advertisedTouchIds + advertisedKeyboardIds + rotaryWireName
     assertEquals(
-      "every InteractiveInputKind enum must have a matching wire name advertised by an input " +
-        "extension",
       InteractiveInputKind.entries.map { it.wireName() }.toSet(),
       totalWireNames,
+      "every InteractiveInputKind enum must have a matching wire name advertised by an input " +
+        "extension",
     )
   }
 }

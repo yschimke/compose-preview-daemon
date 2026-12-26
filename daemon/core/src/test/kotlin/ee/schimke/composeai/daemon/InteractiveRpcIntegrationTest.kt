@@ -1,5 +1,8 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
@@ -9,6 +12,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -16,13 +25,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Validates the interactive (live-stream) RPC surface end-to-end against a [JsonRpcServer] driven
@@ -38,388 +40,405 @@ import org.junit.Test
  * 5. Multi-target: two concurrent `interactive/start` calls coexist, inputs route by stream id, and
  *    `stop` on one stream leaves the other live.
  */
-class InteractiveRpcIntegrationTest {
+val InteractiveRpcIntegrationTest by testSuite {
+  testFixture {
+    object {
+      val resourcesToClose = mutableListOf<AutoCloseable>()
 
-  private val json = Json { ignoreUnknownKeys = true }
-  private val resourcesToClose = mutableListOf<AutoCloseable>()
-
-  @After
-  fun teardown() {
-    resourcesToClose.reversed().forEach { runCatching { it.close() } }
+      fun teardown() {
+        resourcesToClose.reversed().forEach { runCatching { it.close() } }
+      }
+    }
   }
+    .closeWith { teardown() }
+    .asContextForEach {
+      test(
+        "click input triggers render finished then dedups identical frame",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+      ) {
+        val tmp = Files.createTempDirectory("interactive-rpc-test").toFile()
+        val pngFile = File(tmp, "preview-A.png").apply { writeBytes(testPngBytes(seed = 0)) }
 
-  @Test(timeout = 30_000)
-  fun click_input_triggers_renderFinished_then_dedups_identical_frame() {
-    val tmp = Files.createTempDirectory("interactive-rpc-test").toFile()
-    val pngFile = File(tmp, "preview-A.png").apply { writeBytes(testPngBytes(seed = 0)) }
+        // Per render, each call to host.submit returns the bytes the test currently has staged
+        // on disk. We swap the bytes between calls to drive the dedup branches: identical bytes
+        // → `unchanged: true`; different bytes → fresh frame.
+        val host = BytesAwareFakeHost(pngFile)
 
-    // Per render, each call to host.submit returns the bytes the test currently has staged
-    // on disk. We swap the bytes between calls to drive the dedup branches: identical bytes
-    // → `unchanged: true`; different bytes → fresh frame.
-    val host = BytesAwareFakeHost(pngFile)
+        val (server, serverThread, clientToServerOut, received, exitLatch) = bringUpServer(host)
+        resourcesToClose.add(AutoCloseable { runCatching { clientToServerOut.close() } })
 
-    val (server, serverThread, clientToServerOut, received, exitLatch) = bringUpServer(host)
-    resourcesToClose.add(AutoCloseable { runCatching { clientToServerOut.close() } })
+        handshake(clientToServerOut, received)
 
-    handshake(clientToServerOut, received)
+        // 1. interactive/start — returns a frameStreamId.
+        writeFrame(
+          clientToServerOut,
+          """{"jsonrpc":"2.0","id":10,"method":"interactive/start","params":{"previewId":"preview-A"}}""",
+        )
+        val startResp = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 10 }
+        assertNotNull(startResp, "interactive/start response should arrive")
+        val streamId =
+          startResp!!["result"]!!.jsonObject["frameStreamId"]!!.jsonPrimitive.contentOrNull
+        assertNotNull(streamId, "interactive/start must return a non-null frameStreamId")
+        assertTrue(streamId!!.isNotBlank(), "frameStreamId should be opaque-ish; got '$streamId'")
 
-    // 1. interactive/start — returns a frameStreamId.
-    writeFrame(
-      clientToServerOut,
-      """{"jsonrpc":"2.0","id":10,"method":"interactive/start","params":{"previewId":"preview-A"}}""",
-    )
-    val startResp = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 10 }
-    assertNotNull("interactive/start response should arrive", startResp)
-    val streamId = startResp!!["result"]!!.jsonObject["frameStreamId"]!!.jsonPrimitive.contentOrNull
-    assertNotNull("interactive/start must return a non-null frameStreamId", streamId)
-    assertTrue("frameStreamId should be opaque-ish; got '$streamId'", streamId!!.isNotBlank())
-
-    // 2. First input — render fires, renderFinished arrives WITHOUT `unchanged`. The first
-    //    interactive frame after start always paints (we wipe the prior hash on start).
-    writeFrame(
-      clientToServerOut,
-      """
+        // 2. First input — render fires, renderFinished arrives WITHOUT `unchanged`. The first
+        //    interactive frame after start always paints (we wipe the prior hash on start).
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$streamId","kind":"click","pixelX":10,"pixelY":20
       }}
       """
-        .trimIndent(),
-    )
-    val firstFinished =
-      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-    assertNotNull("first interactive renderFinished should arrive", firstFinished)
-    val firstParams = firstFinished!!["params"]!!.jsonObject
-    assertEquals("preview-A", firstParams["id"]?.jsonPrimitive?.contentOrNull)
-    assertNull(
-      "first interactive frame must NOT carry unchanged=true",
-      firstParams["unchanged"]?.jsonPrimitive?.boolean,
-    )
+            .trimIndent(),
+        )
+        val firstFinished =
+          pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+        assertNotNull(firstFinished, "first interactive renderFinished should arrive")
+        val firstParams = firstFinished!!["params"]!!.jsonObject
+        assertEquals("preview-A", firstParams["id"]?.jsonPrimitive?.contentOrNull)
+        assertNull(
+          firstParams["unchanged"]?.jsonPrimitive?.boolean,
+          "first interactive frame must NOT carry unchanged=true",
+        )
 
-    // 3. Second input — identical PNG bytes on disk → daemon dedups.
-    writeFrame(
-      clientToServerOut,
-      """
+        // 3. Second input — identical PNG bytes on disk → daemon dedups.
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$streamId","kind":"click","pixelX":11,"pixelY":21
       }}
       """
-        .trimIndent(),
-    )
-    val secondFinished =
-      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-    assertNotNull("second interactive renderFinished should arrive", secondFinished)
-    val secondParams = secondFinished!!["params"]!!.jsonObject
-    assertEquals(
-      "byte-identical follow-up must signal unchanged=true",
-      true,
-      secondParams["unchanged"]?.jsonPrimitive?.boolean,
-    )
+            .trimIndent(),
+        )
+        val secondFinished =
+          pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+        assertNotNull(secondFinished, "second interactive renderFinished should arrive")
+        val secondParams = secondFinished!!["params"]!!.jsonObject
+        assertEquals(
+          true,
+          secondParams["unchanged"]?.jsonPrimitive?.boolean,
+          "byte-identical follow-up must signal unchanged=true",
+        )
 
-    // 4. Swap bytes; next input should produce a fresh (NOT unchanged) frame.
-    pngFile.writeBytes(testPngBytes(seed = 1))
-    writeFrame(
-      clientToServerOut,
-      """
+        // 4. Swap bytes; next input should produce a fresh (NOT unchanged) frame.
+        pngFile.writeBytes(testPngBytes(seed = 1))
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$streamId","kind":"click","pixelX":12,"pixelY":22
       }}
       """
-        .trimIndent(),
-    )
-    val thirdFinished =
-      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-    assertNotNull("third interactive renderFinished should arrive", thirdFinished)
-    val thirdParams = thirdFinished!!["params"]!!.jsonObject
-    assertNull(
-      "fresh bytes must NOT signal unchanged=true",
-      thirdParams["unchanged"]?.jsonPrimitive?.boolean,
-    )
+            .trimIndent(),
+        )
+        val thirdFinished =
+          pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+        assertNotNull(thirdFinished, "third interactive renderFinished should arrive")
+        val thirdParams = thirdFinished!!["params"]!!.jsonObject
+        assertNull(
+          thirdParams["unchanged"]?.jsonPrimitive?.boolean,
+          "fresh bytes must NOT signal unchanged=true",
+        )
 
-    // 5. interactive/stop — subsequent input against the stale stream id is dropped (no
-    //    new renderFinished within the wait window). We assert the absence by waiting a
-    //    short window AND counting renderFinished notifications: if a fourth one shows
-    //    up the test fails.
-    writeFrame(
-      clientToServerOut,
-      """{"jsonrpc":"2.0","method":"interactive/stop","params":{"frameStreamId":"$streamId"}}""",
-    )
-    // Tiny settle so the stop notification is processed before the stale input.
-    Thread.sleep(50)
-    writeFrame(
-      clientToServerOut,
-      """
+        // 5. interactive/stop — subsequent input against the stale stream id is dropped (no
+        //    new renderFinished within the wait window). We assert the absence by waiting a
+        //    short window AND counting renderFinished notifications: if a fourth one shows
+        //    up the test fails.
+        writeFrame(
+          clientToServerOut,
+          """{"jsonrpc":"2.0","method":"interactive/stop","params":{"frameStreamId":"$streamId"}}""",
+        )
+        // Tiny settle so the stop notification is processed before the stale input.
+        Thread.sleep(50)
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$streamId","kind":"click","pixelX":13,"pixelY":23
       }}
       """
-        .trimIndent(),
-    )
-    // Drain anything queued — should not see a new renderFinished. We wait long enough for
-    // a render to ride through (the FakeHost completes synchronously) and assert the queue
-    // contains nothing matching.
-    val staleFollowup =
-      pollUntil(received, timeoutMs = 1000) {
-        it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished"
+            .trimIndent(),
+        )
+        // Drain anything queued — should not see a new renderFinished. We wait long enough for
+        // a render to ride through (the FakeHost completes synchronously) and assert the queue
+        // contains nothing matching.
+        val staleFollowup =
+          pollUntil(received, timeoutMs = 1000) {
+            it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished"
+          }
+        assertNull(staleFollowup, "stale interactive/input must not produce a renderFinished")
+
+        teardownServer(clientToServerOut, received, serverThread, exitLatch)
       }
-    assertNull("stale interactive/input must not produce a renderFinished", staleFollowup)
 
-    teardownServer(clientToServerOut, received, serverThread, exitLatch)
-  }
+      test(
+        "start with blank preview id rejects with invalid params",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+      ) {
+        val tmp = Files.createTempDirectory("interactive-rpc-blank-test").toFile()
+        val pngFile = File(tmp, "preview-A.png").apply { writeBytes(testPngBytes(seed = 0)) }
+        val host = BytesAwareFakeHost(pngFile)
 
-  @Test(timeout = 30_000)
-  fun start_with_blank_previewId_rejects_with_invalid_params() {
-    val tmp = Files.createTempDirectory("interactive-rpc-blank-test").toFile()
-    val pngFile = File(tmp, "preview-A.png").apply { writeBytes(testPngBytes(seed = 0)) }
-    val host = BytesAwareFakeHost(pngFile)
+        val (_, serverThread, clientToServerOut, received, exitLatch) = bringUpServer(host)
+        resourcesToClose.add(AutoCloseable { runCatching { clientToServerOut.close() } })
 
-    val (_, serverThread, clientToServerOut, received, exitLatch) = bringUpServer(host)
-    resourcesToClose.add(AutoCloseable { runCatching { clientToServerOut.close() } })
+        handshake(clientToServerOut, received)
 
-    handshake(clientToServerOut, received)
+        writeFrame(
+          clientToServerOut,
+          """{"jsonrpc":"2.0","id":42,"method":"interactive/start","params":{"previewId":""}}""",
+        )
+        val resp = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 42 }
+        assertNotNull(resp)
+        val err = resp!!["error"]?.jsonObject
+        assertNotNull(err, "blank previewId should produce an error response")
+        assertEquals(
+          -32602,
+          err!!["code"]?.jsonPrimitive?.intOrNull,
+          "blank previewId should yield ERR_INVALID_PARAMS",
+        )
 
-    writeFrame(
-      clientToServerOut,
-      """{"jsonrpc":"2.0","id":42,"method":"interactive/start","params":{"previewId":""}}""",
-    )
-    val resp = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 42 }
-    assertNotNull(resp)
-    val err = resp!!["error"]?.jsonObject
-    assertNotNull("blank previewId should produce an error response", err)
-    assertEquals(
-      "blank previewId should yield ERR_INVALID_PARAMS",
-      -32602,
-      err!!["code"]?.jsonPrimitive?.intOrNull,
-    )
+        teardownServer(clientToServerOut, received, serverThread, exitLatch)
+      }
 
-    teardownServer(clientToServerOut, received, serverThread, exitLatch)
-  }
+      /**
+       * Multi-target invariant — INTERACTIVE.md § 8. Two `interactive/start` calls coexist as
+       * independent streams; each input routes to its stream's preview; a `stop` on one stream
+       * leaves the other untouched.
+       *
+       * The panel UI today only exercises one stream at a time, but the daemon protocol supports
+       * multi-target so a future programmatic client (side-by-side comparison view, CI agent
+       * driving multiple previews) can drive concurrent streams without a wire change.
+       */
+      test(
+        "multiple concurrent streams route inputs independently",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+      ) {
+        val tmp = Files.createTempDirectory("interactive-rpc-multi-test").toFile()
+        val aPng = File(tmp, "preview-A.png").apply { writeBytes(testPngBytes(seed = 0)) }
+        val bPng = File(tmp, "preview-B.png").apply { writeBytes(testPngBytes(seed = 5)) }
+        val host = BytesAwareFakeHost(aPng, mapOf("preview-A" to aPng, "preview-B" to bPng))
 
-  /**
-   * Multi-target invariant — INTERACTIVE.md § 8. Two `interactive/start` calls coexist as
-   * independent streams; each input routes to its stream's preview; a `stop` on one stream leaves
-   * the other untouched.
-   *
-   * The panel UI today only exercises one stream at a time, but the daemon protocol supports
-   * multi-target so a future programmatic client (side-by-side comparison view, CI agent driving
-   * multiple previews) can drive concurrent streams without a wire change.
-   */
-  @Test(timeout = 30_000)
-  fun multiple_concurrent_streams_route_inputs_independently() {
-    val tmp = Files.createTempDirectory("interactive-rpc-multi-test").toFile()
-    val aPng = File(tmp, "preview-A.png").apply { writeBytes(testPngBytes(seed = 0)) }
-    val bPng = File(tmp, "preview-B.png").apply { writeBytes(testPngBytes(seed = 5)) }
-    val host = BytesAwareFakeHost(aPng, mapOf("preview-A" to aPng, "preview-B" to bPng))
+        val (_, serverThread, clientToServerOut, received, exitLatch) = bringUpServer(host)
+        resourcesToClose.add(AutoCloseable { runCatching { clientToServerOut.close() } })
 
-    val (_, serverThread, clientToServerOut, received, exitLatch) = bringUpServer(host)
-    resourcesToClose.add(AutoCloseable { runCatching { clientToServerOut.close() } })
+        handshake(clientToServerOut, received)
 
-    handshake(clientToServerOut, received)
+        // Start on A, then on B — both streams must coexist (multi-target).
+        writeFrame(
+          clientToServerOut,
+          """{"jsonrpc":"2.0","id":1,"method":"interactive/start","params":{"previewId":"preview-A"}}""",
+        )
+        val a = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 1 }!!
+        val aStream = a["result"]!!.jsonObject["frameStreamId"]!!.jsonPrimitive.contentOrNull!!
+        writeFrame(
+          clientToServerOut,
+          """{"jsonrpc":"2.0","id":2,"method":"interactive/start","params":{"previewId":"preview-B"}}""",
+        )
+        val b = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 2 }!!
+        val bStream = b["result"]!!.jsonObject["frameStreamId"]!!.jsonPrimitive.contentOrNull!!
+        assertFalse(aStream == bStream, "each start must yield a unique stream id")
 
-    // Start on A, then on B — both streams must coexist (multi-target).
-    writeFrame(
-      clientToServerOut,
-      """{"jsonrpc":"2.0","id":1,"method":"interactive/start","params":{"previewId":"preview-A"}}""",
-    )
-    val a = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 1 }!!
-    val aStream = a["result"]!!.jsonObject["frameStreamId"]!!.jsonPrimitive.contentOrNull!!
-    writeFrame(
-      clientToServerOut,
-      """{"jsonrpc":"2.0","id":2,"method":"interactive/start","params":{"previewId":"preview-B"}}""",
-    )
-    val b = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 2 }!!
-    val bStream = b["result"]!!.jsonObject["frameStreamId"]!!.jsonPrimitive.contentOrNull!!
-    assertFalse("each start must yield a unique stream id", aStream == bStream)
-
-    // Input on stream A → renders preview-A.
-    writeFrame(
-      clientToServerOut,
-      """
+        // Input on stream A → renders preview-A.
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$aStream","kind":"click","pixelX":1,"pixelY":1
       }}
       """
-        .trimIndent(),
-    )
-    val firstFinished =
-      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-    assertNotNull("input on stream A must render", firstFinished)
-    assertEquals(
-      "stream A's input must render preview-A",
-      "preview-A",
-      firstFinished!!["params"]!!.jsonObject["id"]?.jsonPrimitive?.contentOrNull,
-    )
+            .trimIndent(),
+        )
+        val firstFinished =
+          pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+        assertNotNull(firstFinished, "input on stream A must render")
+        assertEquals(
+          "preview-A",
+          firstFinished!!["params"]!!.jsonObject["id"]?.jsonPrimitive?.contentOrNull,
+          "stream A's input must render preview-A",
+        )
 
-    // Input on stream B → renders preview-B (proves both streams are alive).
-    writeFrame(
-      clientToServerOut,
-      """
+        // Input on stream B → renders preview-B (proves both streams are alive).
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$bStream","kind":"click","pixelX":1,"pixelY":1
       }}
       """
-        .trimIndent(),
-    )
-    val secondFinished =
-      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-    assertNotNull("input on stream B must render", secondFinished)
-    assertEquals(
-      "stream B's input must render preview-B",
-      "preview-B",
-      secondFinished!!["params"]!!.jsonObject["id"]?.jsonPrimitive?.contentOrNull,
-    )
+            .trimIndent(),
+        )
+        val secondFinished =
+          pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+        assertNotNull(secondFinished, "input on stream B must render")
+        assertEquals(
+          "preview-B",
+          secondFinished!!["params"]!!.jsonObject["id"]?.jsonPrimitive?.contentOrNull,
+          "stream B's input must render preview-B",
+        )
 
-    // Stop stream A → stream B is untouched.
-    writeFrame(
-      clientToServerOut,
-      """{"jsonrpc":"2.0","method":"interactive/stop","params":{"frameStreamId":"$aStream"}}""",
-    )
-    Thread.sleep(50) // settle the stop notification before the next input
+        // Stop stream A → stream B is untouched.
+        writeFrame(
+          clientToServerOut,
+          """{"jsonrpc":"2.0","method":"interactive/stop","params":{"frameStreamId":"$aStream"}}""",
+        )
+        Thread.sleep(50) // settle the stop notification before the next input
 
-    // Stale input against stopped stream A → dropped.
-    writeFrame(
-      clientToServerOut,
-      """
+        // Stale input against stopped stream A → dropped.
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$aStream","kind":"click","pixelX":2,"pixelY":2
       }}
       """
-        .trimIndent(),
-    )
-    val staleAFollowup =
-      pollUntil(received, timeoutMs = 500) {
-        it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished"
-      }
-    assertNull("input against stopped stream A must not render", staleAFollowup)
+            .trimIndent(),
+        )
+        val staleAFollowup =
+          pollUntil(received, timeoutMs = 500) {
+            it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished"
+          }
+        assertNull(staleAFollowup, "input against stopped stream A must not render")
 
-    // Fresh input on stream B → still renders preview-B (untouched by A's stop).
-    writeFrame(
-      clientToServerOut,
-      """
+        // Fresh input on stream B → still renders preview-B (untouched by A's stop).
+        writeFrame(
+          clientToServerOut,
+          """
       {"jsonrpc":"2.0","method":"interactive/input","params":{
         "frameStreamId":"$bStream","kind":"click","pixelX":3,"pixelY":3
       }}
       """
-        .trimIndent(),
+            .trimIndent(),
+        )
+        val bAfterAStopped =
+          pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
+        assertNotNull(bAfterAStopped, "stream B must keep rendering after stream A is stopped")
+        assertEquals(
+          "preview-B",
+          bAfterAStopped!!["params"]!!.jsonObject["id"]?.jsonPrimitive?.contentOrNull,
+        )
+
+        teardownServer(clientToServerOut, received, serverThread, exitLatch)
+      }
+    }
+}
+
+// ----- helpers -----
+private data class InteractiveRpcIntegrationServerHarness(
+  val server: JsonRpcServer,
+  val thread: Thread,
+  val clientToServerOut: PipedOutputStream,
+  val received: LinkedBlockingQueue<JsonObject>,
+  val exitLatch: CountDownLatch,
+)
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private fun bringUpServer(host: RenderHost): InteractiveRpcIntegrationServerHarness {
+  val clientToServerOut = PipedOutputStream()
+  val clientToServerIn = PipedInputStream(clientToServerOut, 64 * 1024)
+  val serverToClientOut = PipedOutputStream()
+  val serverToClientIn = PipedInputStream(serverToClientOut, 64 * 1024)
+
+  val exitLatch = CountDownLatch(1)
+  val server =
+    JsonRpcServer(
+      input = clientToServerIn,
+      output = serverToClientOut,
+      host = host,
+      daemonVersion = "test",
+      interactiveFrameIntervalMs = 0,
+      onExit = { _ -> exitLatch.countDown() },
     )
-    val bAfterAStopped =
-      pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-    assertNotNull("stream B must keep rendering after stream A is stopped", bAfterAStopped)
-    assertEquals(
-      "preview-B",
-      bAfterAStopped!!["params"]!!.jsonObject["id"]?.jsonPrimitive?.contentOrNull,
+  val thread = Thread({ server.run() }, "interactive-rpc-server").apply { isDaemon = true }
+  thread.start()
+
+  val reader = ContentLengthFramer(serverToClientIn)
+  val received = LinkedBlockingQueue<JsonObject>()
+  Thread(
+      {
+        try {
+          while (true) {
+            val frame = reader.readFrame() ?: break
+            val obj = json.parseToJsonElement(frame.toString(Charsets.UTF_8)).jsonObject
+            received.put(obj)
+          }
+        } catch (_: Throwable) {}
+      },
+      "interactive-rpc-reader",
     )
+    .apply { isDaemon = true }
+    .start()
 
-    teardownServer(clientToServerOut, received, serverThread, exitLatch)
-  }
-
-  // ----- helpers -----
-
-  private data class ServerHarness(
-    val server: JsonRpcServer,
-    val thread: Thread,
-    val clientToServerOut: PipedOutputStream,
-    val received: LinkedBlockingQueue<JsonObject>,
-    val exitLatch: CountDownLatch,
+  return InteractiveRpcIntegrationServerHarness(
+    server,
+    thread,
+    clientToServerOut,
+    received,
+    exitLatch,
   )
+}
 
-  private fun bringUpServer(host: RenderHost): ServerHarness {
-    val clientToServerOut = PipedOutputStream()
-    val clientToServerIn = PipedInputStream(clientToServerOut, 64 * 1024)
-    val serverToClientOut = PipedOutputStream()
-    val serverToClientIn = PipedInputStream(serverToClientOut, 64 * 1024)
-
-    val exitLatch = CountDownLatch(1)
-    val server =
-      JsonRpcServer(
-        input = clientToServerIn,
-        output = serverToClientOut,
-        host = host,
-        daemonVersion = "test",
-        interactiveFrameIntervalMs = 0,
-        onExit = { _ -> exitLatch.countDown() },
-      )
-    val thread = Thread({ server.run() }, "interactive-rpc-server").apply { isDaemon = true }
-    thread.start()
-
-    val reader = ContentLengthFramer(serverToClientIn)
-    val received = LinkedBlockingQueue<JsonObject>()
-    Thread(
-        {
-          try {
-            while (true) {
-              val frame = reader.readFrame() ?: break
-              val obj = json.parseToJsonElement(frame.toString(Charsets.UTF_8)).jsonObject
-              received.put(obj)
-            }
-          } catch (_: Throwable) {}
-        },
-        "interactive-rpc-reader",
-      )
-      .apply { isDaemon = true }
-      .start()
-
-    return ServerHarness(server, thread, clientToServerOut, received, exitLatch)
-  }
-
-  private fun handshake(out: PipedOutputStream, received: LinkedBlockingQueue<JsonObject>) {
-    writeFrame(
-      out,
-      """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+private fun handshake(out: PipedOutputStream, received: LinkedBlockingQueue<JsonObject>) {
+  writeFrame(
+    out,
+    """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
         "protocolVersion":2,"clientVersion":"test","workspaceRoot":"/tmp",
         "moduleId":":test","moduleProjectDir":"/tmp",
         "capabilities":{"visibility":true,"metrics":false}}}""",
-    )
-    val init = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 1 }
-    assertNotNull("initialize response should arrive", init)
-    writeFrame(out, """{"jsonrpc":"2.0","method":"initialized","params":{}}""")
-  }
+  )
+  val init = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 1 }
+  assertNotNull(init, "initialize response should arrive")
+  writeFrame(out, """{"jsonrpc":"2.0","method":"initialized","params":{}}""")
+}
 
-  private fun teardownServer(
-    out: PipedOutputStream,
-    received: LinkedBlockingQueue<JsonObject>,
-    thread: Thread,
-    exitLatch: CountDownLatch,
-  ) {
-    writeFrame(out, """{"jsonrpc":"2.0","id":99,"method":"shutdown"}""")
-    pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 99 }
-    writeFrame(out, """{"jsonrpc":"2.0","method":"exit"}""")
-    assertTrue("server should exit cleanly", exitLatch.await(5, TimeUnit.SECONDS))
-    thread.join(5_000)
-  }
+private fun teardownServer(
+  out: PipedOutputStream,
+  received: LinkedBlockingQueue<JsonObject>,
+  thread: Thread,
+  exitLatch: CountDownLatch,
+) {
+  writeFrame(out, """{"jsonrpc":"2.0","id":99,"method":"shutdown"}""")
+  pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 99 }
+  writeFrame(out, """{"jsonrpc":"2.0","method":"exit"}""")
+  assertTrue(exitLatch.await(5, TimeUnit.SECONDS), "server should exit cleanly")
+  thread.join(5_000)
+}
 
-  private fun writeFrame(out: PipedOutputStream, json: String) {
-    val payload = json.toByteArray(Charsets.UTF_8)
-    out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
-    out.write(payload)
-    out.flush()
-  }
+private fun writeFrame(out: PipedOutputStream, json: String) {
+  val payload = json.toByteArray(Charsets.UTF_8)
+  out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
+  out.write(payload)
+  out.flush()
+}
 
-  private fun pollUntil(
-    queue: LinkedBlockingQueue<JsonObject>,
-    timeoutMs: Long = 5_000,
-    matcher: (JsonObject) -> Boolean,
-  ): JsonObject? {
-    val deadline = System.currentTimeMillis() + timeoutMs
-    while (System.currentTimeMillis() < deadline) {
-      val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
-      val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
-      if (matcher(msg)) return msg
-    }
-    return null
+private fun pollUntil(
+  queue: LinkedBlockingQueue<JsonObject>,
+  timeoutMs: Long = 5_000,
+  matcher: (JsonObject) -> Boolean,
+): JsonObject? {
+  val deadline = System.currentTimeMillis() + timeoutMs
+  while (System.currentTimeMillis() < deadline) {
+    val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
+    val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
+    if (matcher(msg)) return msg
   }
+  return null
+}
 
-  /**
-   * Synthesises deterministic PNG-shaped bytes. We intentionally do NOT emit a real PNG — the
-   * daemon's dedup hashes raw bytes, not decoded pixels, so any byte-stable payload is sufficient.
-   * Different [seed]s produce different bytes; identical [seed]s produce identical bytes.
-   */
-  private fun testPngBytes(seed: Int): ByteArray {
-    // 8-byte PNG signature + 16 bytes payload keyed by seed. Doesn't need to be a valid
-    // PNG for the dedup path; the daemon does not decode the bytes.
-    val sig = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
-    val payload = ByteArray(16) { i -> ((i + seed * 13) and 0xFF).toByte() }
-    return sig + payload
-  }
+/**
+ * Synthesises deterministic PNG-shaped bytes. We intentionally do NOT emit a real PNG — the
+ * daemon's dedup hashes raw bytes, not decoded pixels, so any byte-stable payload is sufficient.
+ * Different [seed]s produce different bytes; identical [seed]s produce identical bytes.
+ */
+private fun testPngBytes(seed: Int): ByteArray {
+  // 8-byte PNG signature + 16 bytes payload keyed by seed. Doesn't need to be a valid
+  // PNG for the dedup path; the daemon does not decode the bytes.
+  val sig = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+  val payload = ByteArray(16) { i -> ((i + seed * 13) and 0xFF).toByte() }
+  return sig + payload
 }
 
 /**

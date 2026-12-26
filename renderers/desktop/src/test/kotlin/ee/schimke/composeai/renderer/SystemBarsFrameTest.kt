@@ -10,13 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.jetbrains.skia.EncodedImageFormat
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Desktop twin of the Android renderer's `SystemBarsFrameTest`. Verifies the ported
@@ -28,34 +28,8 @@ import org.junit.Test
  * Also covers [shouldApplySystemBars]'s phone-shape gate so a round/Wear surface or a chrome-less
  * default doesn't accidentally get phone bars stamped on it.
  */
-class SystemBarsFrameTest {
-
-  private fun renderToImage(
-    width: Int,
-    height: Int,
-    uiMode: Int,
-    body: @Composable () -> Unit,
-  ): BufferedImage {
-    val scene = ImageComposeScene(width = width, height = height, density = Density(1f))
-    try {
-      scene.setContent {
-        CompositionLocalProvider(LocalInspectionMode provides true) {
-          SystemBarsFrame(uiMode = uiMode, content = body)
-        }
-      }
-      scene.render()
-      val image = scene.render()
-      val png =
-        image.encodeToData(EncodedImageFormat.PNG)
-          ?: error("Failed to encode SystemBarsFrame test image")
-      return ByteArrayInputStream(png.bytes).use { ImageIO.read(it) }
-    } finally {
-      scene.close()
-    }
-  }
-
-  @Test
-  fun `light mode paints translucent bars over the top and bottom of the content`() {
+val SystemBarsFrameTest by testSuite {
+  test("light mode paints translucent bars over the top and bottom of the content") {
     val width = 200
     val height = 600
     val image =
@@ -66,30 +40,29 @@ class SystemBarsFrameTest {
     val centre = image.getRGB(width / 2, height / 2)
     // Centre is body content — the red fill is preserved untouched.
     assertTrue(
+      centre.red() > 200 && centre.green() < 50 && centre.blue() < 50,
       "centre pixel should remain a strong red, got rgb=" +
         "(${centre.red()},${centre.green()},${centre.blue()})",
-      centre.red() > 200 && centre.green() < 50 && centre.blue() < 50,
     )
 
     // Status bar lifts the red toward pink via its translucent white tint. Sample the bar middle
     // (clear of the left clock text and the right battery glyph).
     val status = image.getRGB(width / 2, 4)
     assertTrue(
+      status.green() > 40 && status.blue() > 40,
       "status bar pixel should have a green/blue lift from the white tint, " +
         "got rgb=(${status.red()},${status.green()},${status.blue()})",
-      status.green() > 40 && status.blue() > 40,
     )
 
     val nav = image.getRGB(width / 2, height - 4)
     assertTrue(
+      nav.green() > 40 && nav.blue() > 40,
       "nav bar pixel should have a green/blue lift from the white tint, " +
         "got rgb=(${nav.red()},${nav.green()},${nav.blue()})",
-      nav.green() > 40 && nav.blue() > 40,
     )
   }
 
-  @Test
-  fun `dark mode darkens the top strip rather than lightening it`() {
+  test("dark mode darkens the top strip rather than lightening it") {
     val width = 200
     val height = 600
     // 0x20 == Configuration.UI_MODE_NIGHT_YES — the only bit SystemBarsFrame inspects.
@@ -101,13 +74,12 @@ class SystemBarsFrameTest {
     val status = image.getRGB(width / 2, 4)
     // Translucent black tint pulls the red channel below the original 255 fill.
     assertTrue(
-      "dark-mode status bar pixel should be darkened by the night tint, got red=${status.red()}",
       status.red() < 230,
+      "dark-mode status bar pixel should be darkened by the night tint, got red=${status.red()}",
     )
   }
 
-  @Test
-  fun `gate applies bars only for phone-shape system-ui captures`() {
+  test("gate applies bars only for phone-shape system-ui captures") {
     assertTrue(shouldApplySystemBars(showSystemUi = true, device = "id:pixel_8", kind = "COMPOSE"))
     assertTrue(shouldApplySystemBars(showSystemUi = true, device = null, kind = null))
     // No showSystemUi → chrome-less default.
@@ -153,10 +125,34 @@ class SystemBarsFrameTest {
     // Tiles fill the whole watch face — bars don't apply.
     assertFalse(shouldApplySystemBars(showSystemUi = true, device = "id:pixel_8", kind = "TILE"))
   }
-
-  private fun Int.red() = (this shr 16) and 0xFF
-
-  private fun Int.green() = (this shr 8) and 0xFF
-
-  private fun Int.blue() = this and 0xFF
 }
+
+private fun renderToImage(
+  width: Int,
+  height: Int,
+  uiMode: Int,
+  body: @Composable () -> Unit,
+): BufferedImage {
+  val scene = ImageComposeScene(width = width, height = height, density = Density(1f))
+  try {
+    scene.setContent {
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        SystemBarsFrame(uiMode = uiMode, content = body)
+      }
+    }
+    scene.render()
+    val image = scene.render()
+    val png =
+      image.encodeToData(EncodedImageFormat.PNG)
+        ?: error("Failed to encode SystemBarsFrame test image")
+    return ByteArrayInputStream(png.bytes).use { ImageIO.read(it) }
+  } finally {
+    scene.close()
+  }
+}
+
+private fun Int.red() = (this shr 16) and 0xFF
+
+private fun Int.green() = (this shr 8) and 0xFF
+
+private fun Int.blue() = this and 0xFF

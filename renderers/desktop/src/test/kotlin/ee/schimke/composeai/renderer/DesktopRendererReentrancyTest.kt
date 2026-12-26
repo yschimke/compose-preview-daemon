@@ -1,15 +1,13 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayInputStream
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * The gate on turning `composePreviewRender` from **one JVM per capture** into a pool of long-lived
@@ -35,213 +33,225 @@ import org.junit.rules.TemporaryFolder
  *
  * Needs skiko's natives and skips loudly without them, like the other render tests here.
  */
-class DesktopRendererReentrancyTest {
+val DesktopRendererReentrancyTest by testSuite {
+  testFixture {
+    object {
+        val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
+        fun requireSkikoNatives() {
+          if (!SKIKO_LOADED) {
+            System.err.println(
+              "DesktopRendererReentrancyTest skipped entirely: skiko's native library did not load, so " +
+                "the renderer-reentrancy gate never ran. Cause: $skikoLoadFailure",
+            )
+          }
+          assumeTrue(SKIKO_LOADED, "skiko natives unavailable: $skikoLoadFailure")
+        }
+      }
+      .apply { requireSkikoNatives() }
+  }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("repeated in process renders match the first and amortise startup") {
+        val outDir = tempFolder.resolve("renders").apply { mkdirs() }
 
-  @Before
-  fun requireSkikoNatives() {
-    if (!SKIKO_LOADED) {
-      System.err.println(
-        "DesktopRendererReentrancyTest skipped entirely: skiko's native library did not load, so " +
-          "the renderer-reentrancy gate never ran. Cause: $skikoLoadFailure",
-      )
+        val timingsNanos = ArrayList<Long>()
+        val renders =
+          (0 until RENDER_COUNT).map { i ->
+            val target = File(outDir, "sticker-$i.png")
+            val start = System.nanoTime()
+            renderOnce(target)
+            timingsNanos += System.nanoTime() - start
+            assertTrue(target.isFile, "render $i wrote no file")
+            target.readBytes()
+          }
+
+        val firstMs = timingsNanos.first() / 1_000_000
+        val laterMs = timingsNanos.drop(1).map { it / 1_000_000 }
+        // Deliberately NOT called a JVM/Skiko-boot saving. This JVM is already up, and the
+        // companion's
+        // `SKIKO_LOADED` probe has touched `FontMgr` before the first timer starts, so `firstMs` is
+        // in-process Compose warm-up only — it understates a real cold start. The number that
+        // bounds
+        // the win is `laterMs` against the *whole* `javaexec` a capture costs today (2.15 s/preview
+        // measured end-to-end by m3-catalog), not against `firstMs`.
+        System.err.println(
+          "renderer reentrancy: $RENDER_COUNT renders in one JVM — first ${firstMs}ms " +
+            "(in-process warm-up only; JVM + Skiko boot already paid before the timer), " +
+            "subsequent ${laterMs.joinToString("/")}ms (mean ${laterMs.average().toInt()}ms). " +
+            "Each of these is a whole `javaexec` today.",
+        )
+
+        // The property the pool depends on: a render on a warm process is the same picture as the
+        // first one. Compared as decoded pixels — the claim is about what is drawn, and an encoder
+        // change would move bytes without moving a pixel.
+        val first = decode(renders.first())
+        renders.drop(1).forEachIndexed { idx, png ->
+          val later = decode(png)
+          assertEquals(
+            first.width to first.height,
+            later.width to later.height,
+            "render ${idx + 1} changed size on a warm JVM",
+          )
+          val differing = first.argb.indices.count { first.argb[it] != later.argb[it] }
+          assertEquals(
+            0,
+            differing,
+            "render ${idx + 1} drew different pixels than the first render in the same process — a " +
+              "renderer worker pool would then produce output that depends on how many previews the " +
+              "worker had already drawn ($differing of ${first.argb.size} pixels differ)",
+          )
+        }
+      }
+
+      /**
+       * The other half of worker safety, and the one repetition alone cannot see: a render must not
+       * inherit state from whatever the process drew *before* it.
+       *
+       * `@OverrideVariant` seeds are the sharp edge. `main()` applies a seed only when
+       * `composeai.overrides.seed` is set, and `clearDeclarations()` deliberately keeps seeds alive
+       * across compositions — so before this gate, a seeded variant followed by an ordinary preview
+       * left the ordinary preview rendering with the variant's knobs. A fresh JVM per capture hid
+       * it; a pooled worker would not.
+       */
+      test("a render does not inherit the seed of the previous one") {
+        val outDir = tempFolder.resolve("override-renders").apply { mkdirs() }
+
+        // Baseline: the fixture with nothing seeded, drawn before any seed exists in this process.
+        val baseline = File(outDir, "baseline.png").also { renderOnce(it, overrideFixture = true) }
+
+        // A seeded render, which must look different — otherwise the probe proves nothing.
+        val seeded =
+          File(outDir, "seeded.png").also {
+            withSeed(SEED_JSON) { renderOnce(it, overrideFixture = true) }
+          }
+
+        // The same unseeded render again, now *after* a seeded one. This is the contamination case.
+        val afterSeeded =
+          File(outDir, "after-seeded.png").also { renderOnce(it, overrideFixture = true) }
+
+        val baselinePixels = decode(baseline.readBytes())
+        val seededPixels = decode(seeded.readBytes())
+        val afterPixels = decode(afterSeeded.readBytes())
+
+        val seedTook =
+          baselinePixels.argb.indices.count { baselinePixels.argb[it] != seededPixels.argb[it] }
+        assertTrue(
+          seedTook > 0,
+          "the seed changed nothing, so this test cannot detect a leak — fixture or seed is wrong",
+        )
+
+        val leaked =
+          baselinePixels.argb.indices.count { baselinePixels.argb[it] != afterPixels.argb[it] }
+        assertEquals(
+          0,
+          leaked,
+          "an unseeded render inherited the previous render's @OverrideVariant seed " +
+            "($leaked of ${baselinePixels.argb.size} pixels differ from the clean baseline) — a " +
+            "pooled renderer worker would render previews with knobs belonging to whichever variant " +
+            "it happened to draw before them",
+        )
+      }
+
+      test("dragged interaction does not discard named seeds") {
+        val outDir = tempFolder.resolve("dragged-seed-renders").apply { mkdirs() }
+        val baseline = File(outDir, "baseline.png").also { renderOnce(it, overrideFixture = true) }
+        val seeded =
+          File(outDir, "seeded.png").also {
+            withSeed(DRAGGED_SEED_JSON) { renderOnce(it, overrideFixture = true) }
+          }
+
+        val baselinePixels = decode(baseline.readBytes())
+        val seededPixels = decode(seeded.readBytes())
+        val changed =
+          baselinePixels.argb.indices.count { baselinePixels.argb[it] != seededPixels.argb[it] }
+        assertTrue(
+          changed > 0,
+          "Dragged made the complete override seed undecodable, so the named colour stayed at its " +
+            "default",
+        )
+      }
     }
-    Assume.assumeTrue("skiko natives unavailable: $skikoLoadFailure", SKIKO_LOADED)
+}
+
+private class Decoded(val width: Int, val height: Int, val argb: IntArray)
+
+private const val FIXTURE_CLASS = "ee.schimke.composeai.renderer.SizeBoundsRenderTestFixturesKt"
+
+private const val FIXTURE_FUNCTION = "WrapContentSticker"
+
+private const val WIDTH = 200
+
+private const val HEIGHT = 200
+
+private const val DENSITY = 2.0f
+
+private const val RENDER_COUNT = 8
+
+private const val OVERRIDE_FIXTURE_CLASS =
+  "ee.schimke.composeai.renderer.OverrideLeakTestFixturesKt"
+
+private const val OVERRIDE_FIXTURE_FUNCTION = "OverrideLeakSticker"
+
+private const val SEED_PROPERTY = "composeai.overrides.seed"
+
+/** Seeds [LEAK_KNOB_KEY] to a colour far from the fixture's default green. */
+private const val SEED_JSON =
+  """{"name":"leak","seeds":[{"key":"$LEAK_KNOB_KEY","kind":"COLOR","raw":"#FFB71C1C"}]}"""
+
+private const val DRAGGED_SEED_JSON =
+  """{"name":"dragged","seeds":[{"key":"$LEAK_KNOB_KEY","kind":"COLOR","raw":"#FFB71C1C"}],"interaction":"Dragged"}"""
+
+private var skikoLoadFailure: String? = null
+
+private val SKIKO_LOADED: Boolean by lazy {
+  try {
+    org.jetbrains.skia.FontMgr.default.familiesCount
+    true
+  } catch (t: Throwable) {
+    skikoLoadFailure = "${t::class.java.simpleName}: ${t.message}"
+    false
   }
+}
 
-  @Test
-  fun repeatedInProcessRendersMatchTheFirstAndAmortiseStartup() {
-    val outDir = tempFolder.newFolder("renders")
-
-    val timingsNanos = ArrayList<Long>()
-    val renders =
-      (0 until RENDER_COUNT).map { i ->
-        val target = File(outDir, "sticker-$i.png")
-        val start = System.nanoTime()
-        renderOnce(target)
-        timingsNanos += System.nanoTime() - start
-        assertTrue("render $i wrote no file", target.isFile)
-        target.readBytes()
-      }
-
-    val firstMs = timingsNanos.first() / 1_000_000
-    val laterMs = timingsNanos.drop(1).map { it / 1_000_000 }
-    // Deliberately NOT called a JVM/Skiko-boot saving. This JVM is already up, and the companion's
-    // `SKIKO_LOADED` probe has touched `FontMgr` before the first timer starts, so `firstMs` is
-    // in-process Compose warm-up only — it understates a real cold start. The number that bounds
-    // the win is `laterMs` against the *whole* `javaexec` a capture costs today (2.15 s/preview
-    // measured end-to-end by m3-catalog), not against `firstMs`.
-    System.err.println(
-      "renderer reentrancy: $RENDER_COUNT renders in one JVM — first ${firstMs}ms " +
-        "(in-process warm-up only; JVM + Skiko boot already paid before the timer), " +
-        "subsequent ${laterMs.joinToString("/")}ms (mean ${laterMs.average().toInt()}ms). " +
-        "Each of these is a whole `javaexec` today.",
-    )
-
-    // The property the pool depends on: a render on a warm process is the same picture as the
-    // first one. Compared as decoded pixels — the claim is about what is drawn, and an encoder
-    // change would move bytes without moving a pixel.
-    val first = decode(renders.first())
-    renders.drop(1).forEachIndexed { idx, png ->
-      val later = decode(png)
-      assertEquals(
-        "render ${idx + 1} changed size on a warm JVM",
-        first.width to first.height,
-        later.width to later.height,
-      )
-      val differing = first.argb.indices.count { first.argb[it] != later.argb[it] }
-      assertEquals(
-        "render ${idx + 1} drew different pixels than the first render in the same process — a " +
-          "renderer worker pool would then produce output that depends on how many previews the " +
-          "worker had already drawn ($differing of ${first.argb.size} pixels differ)",
-        0,
-        differing,
-      )
-    }
+private fun <T> withSeed(seedJson: String, block: () -> T): T {
+  System.setProperty(SEED_PROPERTY, seedJson)
+  return try {
+    block()
+  } finally {
+    System.clearProperty(SEED_PROPERTY)
   }
+}
 
-  /**
-   * The other half of worker safety, and the one repetition alone cannot see: a render must not
-   * inherit state from whatever the process drew *before* it.
-   *
-   * `@OverrideVariant` seeds are the sharp edge. `main()` applies a seed only when
-   * `composeai.overrides.seed` is set, and `clearDeclarations()` deliberately keeps seeds alive
-   * across compositions — so before this gate, a seeded variant followed by an ordinary preview
-   * left the ordinary preview rendering with the variant's knobs. A fresh JVM per capture hid it; a
-   * pooled worker would not.
-   */
-  @Test
-  fun aRenderDoesNotInheritTheSeedOfThePreviousOne() {
-    val outDir = tempFolder.newFolder("override-renders")
+/**
+ * One capture through the real entry point, with the same argument shape
+ * `RenderPreviewsTask.invokeRenderer` passes. Calling [main] rather than a private helper is the
+ * point: a worker would call exactly this, so anything the gate misses the worker would inherit.
+ *
+ * Safe to call in-process because every `exitProcess` in [main] is on the argument-validation
+ * prologue — a *render* failure writes an `.error.json` sidecar and returns normally.
+ */
+private fun renderOnce(target: File, overrideFixture: Boolean = false) {
+  main(
+    arrayOf(
+      if (overrideFixture) OVERRIDE_FIXTURE_CLASS else FIXTURE_CLASS,
+      if (overrideFixture) OVERRIDE_FIXTURE_FUNCTION else FIXTURE_FUNCTION,
+      WIDTH.toString(),
+      HEIGHT.toString(),
+      DENSITY.toString(),
+      /* showBackground = */ "true",
+      /* backgroundColor = */ "0",
+      target.absolutePath,
+    ),
+  )
+}
 
-    // Baseline: the fixture with nothing seeded, drawn before any seed exists in this process.
-    val baseline = File(outDir, "baseline.png").also { renderOnce(it, overrideFixture = true) }
-
-    // A seeded render, which must look different — otherwise the probe proves nothing.
-    val seeded =
-      File(outDir, "seeded.png").also {
-        withSeed(SEED_JSON) { renderOnce(it, overrideFixture = true) }
-      }
-
-    // The same unseeded render again, now *after* a seeded one. This is the contamination case.
-    val afterSeeded =
-      File(outDir, "after-seeded.png").also { renderOnce(it, overrideFixture = true) }
-
-    val baselinePixels = decode(baseline.readBytes())
-    val seededPixels = decode(seeded.readBytes())
-    val afterPixels = decode(afterSeeded.readBytes())
-
-    val seedTook =
-      baselinePixels.argb.indices.count { baselinePixels.argb[it] != seededPixels.argb[it] }
-    assertTrue(
-      "the seed changed nothing, so this test cannot detect a leak — fixture or seed is wrong",
-      seedTook > 0,
-    )
-
-    val leaked =
-      baselinePixels.argb.indices.count { baselinePixels.argb[it] != afterPixels.argb[it] }
-    assertEquals(
-      "an unseeded render inherited the previous render's @OverrideVariant seed " +
-        "($leaked of ${baselinePixels.argb.size} pixels differ from the clean baseline) — a " +
-        "pooled renderer worker would render previews with knobs belonging to whichever variant " +
-        "it happened to draw before them",
-      0,
-      leaked,
-    )
-  }
-
-  @Test
-  fun draggedInteractionDoesNotDiscardNamedSeeds() {
-    val outDir = tempFolder.newFolder("dragged-seed-renders")
-    val baseline = File(outDir, "baseline.png").also { renderOnce(it, overrideFixture = true) }
-    val seeded =
-      File(outDir, "seeded.png").also {
-        withSeed(DRAGGED_SEED_JSON) { renderOnce(it, overrideFixture = true) }
-      }
-
-    val baselinePixels = decode(baseline.readBytes())
-    val seededPixels = decode(seeded.readBytes())
-    val changed =
-      baselinePixels.argb.indices.count { baselinePixels.argb[it] != seededPixels.argb[it] }
-    assertTrue(
-      "Dragged made the complete override seed undecodable, so the named colour stayed at its " +
-        "default",
-      changed > 0,
-    )
-  }
-
-  private fun <T> withSeed(seedJson: String, block: () -> T): T {
-    System.setProperty(SEED_PROPERTY, seedJson)
-    return try {
-      block()
-    } finally {
-      System.clearProperty(SEED_PROPERTY)
-    }
-  }
-
-  /**
-   * One capture through the real entry point, with the same argument shape
-   * `RenderPreviewsTask.invokeRenderer` passes. Calling [main] rather than a private helper is the
-   * point: a worker would call exactly this, so anything the gate misses the worker would inherit.
-   *
-   * Safe to call in-process because every `exitProcess` in [main] is on the argument-validation
-   * prologue — a *render* failure writes an `.error.json` sidecar and returns normally.
-   */
-  private fun renderOnce(target: File, overrideFixture: Boolean = false) {
-    main(
-      arrayOf(
-        if (overrideFixture) OVERRIDE_FIXTURE_CLASS else FIXTURE_CLASS,
-        if (overrideFixture) OVERRIDE_FIXTURE_FUNCTION else FIXTURE_FUNCTION,
-        WIDTH.toString(),
-        HEIGHT.toString(),
-        DENSITY.toString(),
-        /* showBackground = */ "true",
-        /* backgroundColor = */ "0",
-        target.absolutePath,
-      ),
-    )
-  }
-
-  private class Decoded(val width: Int, val height: Int, val argb: IntArray)
-
-  private fun decode(png: ByteArray): Decoded {
-    val image =
-      requireNotNull(ImageIO.read(ByteArrayInputStream(png))) { "render did not decode as a PNG" }
-    return Decoded(
-      image.width,
-      image.height,
-      image.getRGB(0, 0, image.width, image.height, null, 0, image.width),
-    )
-  }
-
-  private companion object {
-    const val FIXTURE_CLASS = "ee.schimke.composeai.renderer.SizeBoundsRenderTestFixturesKt"
-    const val FIXTURE_FUNCTION = "WrapContentSticker"
-    const val WIDTH = 200
-    const val HEIGHT = 200
-    const val DENSITY = 2.0f
-    const val RENDER_COUNT = 8
-
-    const val OVERRIDE_FIXTURE_CLASS = "ee.schimke.composeai.renderer.OverrideLeakTestFixturesKt"
-    const val OVERRIDE_FIXTURE_FUNCTION = "OverrideLeakSticker"
-    const val SEED_PROPERTY = "composeai.overrides.seed"
-
-    /** Seeds [LEAK_KNOB_KEY] to a colour far from the fixture's default green. */
-    const val SEED_JSON =
-      """{"name":"leak","seeds":[{"key":"$LEAK_KNOB_KEY","kind":"COLOR","raw":"#FFB71C1C"}]}"""
-    const val DRAGGED_SEED_JSON =
-      """{"name":"dragged","seeds":[{"key":"$LEAK_KNOB_KEY","kind":"COLOR","raw":"#FFB71C1C"}],"interaction":"Dragged"}"""
-
-    var skikoLoadFailure: String? = null
-
-    val SKIKO_LOADED: Boolean =
-      try {
-        org.jetbrains.skia.FontMgr.default.familiesCount
-        true
-      } catch (t: Throwable) {
-        skikoLoadFailure = "${t::class.java.simpleName}: ${t.message}"
-        false
-      }
-  }
+private fun decode(png: ByteArray): Decoded {
+  val image =
+    requireNotNull(ImageIO.read(ByteArrayInputStream(png))) { "render did not decode as a PNG" }
+  return Decoded(
+    image.width,
+    image.height,
+    image.getRGB(0, 0, image.width, image.height, null, 0, image.width),
+  )
 }

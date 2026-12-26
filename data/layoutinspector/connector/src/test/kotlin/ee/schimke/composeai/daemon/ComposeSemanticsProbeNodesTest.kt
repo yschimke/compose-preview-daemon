@@ -1,36 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RecordingProbeNode
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsNode
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
-class ComposeSemanticsProbeNodesTest {
-
-  private fun node(
-    nodeId: String,
-    testTag: String? = null,
-    text: String? = null,
-    label: String? = null,
-    role: String? = null,
-    clickable: Boolean = false,
-    placed: Boolean = true,
-    children: List<ComposeSemanticsNode> = emptyList(),
-  ) =
-    ComposeSemanticsNode(
-      nodeId = nodeId,
-      boundsInRoot = "0,0,0,0",
-      testTag = testTag,
-      text = text,
-      label = label,
-      role = role,
-      clickable = clickable,
-      placed = placed,
-      children = children,
-    )
-
-  @Test
-  fun anUnplacedTrialSubtreeIsNotProbed() {
+val ComposeSemanticsProbeNodesTest by testSuite {
+  test("an unplaced trial subtree is not probed") {
     // Wear `AlertDialogContent` subcomposes a trial copy of the whole dialog to choose a layout and
     // never places it. Probing that copy gives the recording backend two matches for one on-screen
     // control: `assert.textEquals` fails as ambiguous, and `assert.notVisible` fails for content
@@ -50,8 +26,7 @@ class ComposeSemanticsProbeNodesTest {
     assertEquals(listOf("Submit"), probes.mapNotNull { it.text })
   }
 
-  @Test
-  fun anUnplacedDescendantDoesNotDoubleAContainersMergedText() {
+  test("an unplaced descendant does not double a containers merged text") {
     val probes =
       node(
           "button",
@@ -68,8 +43,7 @@ class ComposeSemanticsProbeNodesTest {
     assertEquals("Add", probes.first { it.role == "Button" }.mergedText)
   }
 
-  @Test
-  fun flattensOnlyNodesWithAStableFinder() {
+  test("flattens only nodes with a stable finder") {
     // A clickable test-tagged button wrapping a text label, plus a structural container with no
     // finder. The container is dropped; the button keeps testTag + role + clickable and carries the
     // child's merged text (issue #2519) so a `role`+`text` / `assert.textEquals` resolver sees it,
@@ -103,8 +77,7 @@ class ComposeSemanticsProbeNodesTest {
     )
   }
 
-  @Test
-  fun keepsARoleBearingContainerWhoseTextLivesOnAChild() {
+  test("keeps a role bearing container whose text lives on a child") {
     // A bare `Button { Text("Add") }` — no testTag, no own text, no content description. Before
     // issue #2519 this button node was dropped (no stable finder), so a `role`+`text` assertion
     // failed closed on a control that is plainly on screen. It is now kept via its merged
@@ -133,8 +106,7 @@ class ComposeSemanticsProbeNodesTest {
     )
   }
 
-  @Test
-  fun decodeProbeNodesParsesTheBridgedJsonPayload() {
+  test("decode probe nodes parses the bridged json payload") {
     // Android captures probe semantics inside the Robolectric sandbox and ships them across the
     // bridge as a JSON string (a typed list would arrive as sandbox-classloader objects and throw
     // ClassCastException host-side). This is the host-side re-parse — defaults (clickable=false)
@@ -154,8 +126,7 @@ class ComposeSemanticsProbeNodesTest {
     )
   }
 
-  @Test
-  fun recoversContentDescriptionFromLabelWhenItIsNotJustEchoingText() {
+  test("recovers content description from label when it is not just echoing text") {
     // The projection collapses content-description-or-text into `label`. An icon with only a
     // content description (no text) surfaces it; a node whose label merely echoes its text does
     // not double-report a content description.
@@ -178,3 +149,25 @@ class ComposeSemanticsProbeNodesTest {
     )
   }
 }
+
+private fun node(
+  nodeId: String,
+  testTag: String? = null,
+  text: String? = null,
+  label: String? = null,
+  role: String? = null,
+  clickable: Boolean = false,
+  placed: Boolean = true,
+  children: List<ComposeSemanticsNode> = emptyList(),
+) =
+  ComposeSemanticsNode(
+    nodeId = nodeId,
+    boundsInRoot = "0,0,0,0",
+    testTag = testTag,
+    text = text,
+    label = label,
+    role = role,
+    clickable = clickable,
+    placed = placed,
+    children = children,
+  )

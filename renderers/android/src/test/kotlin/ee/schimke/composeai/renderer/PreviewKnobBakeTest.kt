@@ -1,27 +1,18 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.data.overrides.PreviewOverrideType
+import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Test
 
 /**
  * Pins what a bake now publishes for a **parameter knob** — the seam that lets a preview migrated
  * off `previewOverride*` still fill `renders/<stem>.overrides.json`, which is where
  * `compose-preview serve` reads its control list from even against a live daemon.
  */
-class PreviewKnobBakeTest {
-
-  private val knobs =
-    listOf(
-      RenderPreviewKnob("title", 0, "STRING", "Shopping list"),
-      RenderPreviewKnob("count", 1, "INT", "3"),
-      RenderPreviewKnob("enabled", 2, "BOOLEAN", "true"),
-    )
-
-  @Test
-  fun `a preview nobody seeded still declares every knob at its author default`() {
+val PreviewKnobBakeTest by testSuite {
+  test("a preview nobody seeded still declares every knob at its author default") {
     // The case that unblocks a migrated sample: no seed at all, and the sidecar must still carry
     // the controls. Before this the drain came back empty and `serve` showed nothing.
     val declarations = PreviewKnobBake.declarations(knobs, seeds = null)
@@ -46,8 +37,7 @@ class PreviewKnobBakeTest {
     assertEquals(listOf(null, null, null), declarations.map { it.index })
   }
 
-  @Test
-  fun `current reports the seeded value so the control cannot disagree with the pixels`() {
+  test("current reports the seeded value so the control cannot disagree with the pixels") {
     val declarations =
       PreviewKnobBake.declarations(knobs, mapOf("count" to PreviewOverrideValue.IntValue(9)))
 
@@ -63,8 +53,7 @@ class PreviewKnobBakeTest {
     assertEquals(PreviewOverrideValue.IntValue(3), declarations[1].default)
   }
 
-  @Test
-  fun `a knob whose default discovery could not recover is left undeclared`() {
+  test("a knob whose default discovery could not recover is left undeclared") {
     // `PreviewOverrideDeclaration.default` is not nullable, so declaring one would mean inventing a
     // value and presenting it as the author's — a wrong default and a "reset" to something the
     // preview never said. The knob still seeds; it just gets no control.
@@ -80,8 +69,7 @@ class PreviewKnobBakeTest {
     assertEquals(listOf("count"), declarations.map { it.key })
   }
 
-  @Test
-  fun `Long and Double are declared as text because the type set has no wider numerics`() {
+  test("Long and Double are declared as text because the type set has no wider numerics") {
     val declarations =
       PreviewKnobBake.declarations(
         listOf(
@@ -97,8 +85,7 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `a kind this renderer does not know is dropped rather than guessed at`() {
+  test("a kind this renderer does not know is dropped rather than guessed at") {
     val newer = listOf(RenderPreviewKnob("accent", 0, "SOMETHING_NEWER", "#FF42A5F5"))
     assertEquals(emptyList<String>(), PreviewKnobBake.declarations(newer, null).map { it.key })
     assertEquals(
@@ -107,15 +94,13 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `a partial seed leaves every unnamed position null for the defaults mask to fill`() {
+  test("a partial seed leaves every unnamed position null for the defaults mask to fill") {
     val args =
       PreviewKnobBake.seedArgs(knobs, mapOf("enabled" to PreviewOverrideValue.BooleanValue(false)))
     assertEquals(listOf(null, null, false), args)
   }
 
-  @Test
-  fun `the array is sized by the highest index so a non-knob parameter keeps its slot`() {
+  test("the array is sized by the highest index so a non-knob parameter keeps its slot") {
     // `index` is a position in the FULL value-parameter list: a `modifier: Modifier = Modifier`
     // ahead of the knob is defaulted but not seedable, and its slot must stay null.
     val args =
@@ -126,8 +111,7 @@ class PreviewKnobBakeTest {
     assertEquals(listOf(null, null, "seeded"), args)
   }
 
-  @Test
-  fun `a seed that is not a valid value of its knob kind falls back to the author default`() {
+  test("a seed that is not a valid value of its knob kind falls back to the author default") {
     // Coercing `"yes"` to `true` would publish a capture that silently disagrees with the request.
     assertEquals(
       emptyList<Any?>(),
@@ -143,8 +127,7 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `nothing to bind keeps the zero-argument invoke a plain preview has always used`() {
+  test("nothing to bind keeps the zero-argument invoke a plain preview has always used") {
     assertEquals(emptyList<Any?>(), PreviewKnobBake.seedArgs(emptyList(), null))
     assertEquals(emptyList<Any?>(), PreviewKnobBake.seedArgs(knobs, emptyMap()))
     // A seed naming no declared parameter is the other format's key — the controller takes it.
@@ -155,8 +138,7 @@ class PreviewKnobBakeTest {
     assertEquals(emptyList<Any?>(), PreviewKnobBake.declarations(emptyList(), null))
   }
 
-  @Test
-  fun `a manifest entry carries its knobs, and one without them still reads`() {
+  test("a manifest entry carries its knobs, and one without them still reads") {
     val json = Json { ignoreUnknownKeys = true }
     val withKnobs =
       json.decodeFromString(
@@ -179,3 +161,10 @@ class PreviewKnobBakeTest {
     assertEquals(emptyList<RenderPreviewKnob>(), without.knobs)
   }
 }
+
+private val knobs =
+  listOf(
+    RenderPreviewKnob("title", 0, "STRING", "Shopping list"),
+    RenderPreviewKnob("count", 1, "INT", "3"),
+    RenderPreviewKnob("enabled", 2, "BOOLEAN", "true"),
+  )

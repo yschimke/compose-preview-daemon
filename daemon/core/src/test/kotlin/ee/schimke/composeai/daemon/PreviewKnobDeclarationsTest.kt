@@ -1,18 +1,16 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.data.overrides.PreviewOverrideType
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * Pins the mapping from a discovery knob to the declaration a viewer draws its control from — the
  * seam that puts both override formats on one channel.
  */
-class PreviewKnobDeclarationsTest {
-
-  @Test
-  fun `each seedable kind maps to the declaration type a viewer can draw`() {
+val PreviewKnobDeclarationsTest by testSuite {
+  test("each seedable kind maps to the declaration type a viewer can draw") {
     val declarations =
       PreviewKnobDeclarations.of(
         listOf(
@@ -48,8 +46,7 @@ class PreviewKnobDeclarationsTest {
     assertEquals(listOf(null, null, null, null), declarations.map { it.index })
   }
 
-  @Test
-  fun `Long and Double are declared as text because the type set has no wider numerics`() {
+  test("Long and Double are declared as text because the type set has no wider numerics") {
     // Not a downgrade in reach: a text seed reaches the parameter through the same path and parses
     // against the knob's own kind. The viewer draws a text field instead of a number field, which
     // is the whole of the difference — and why an ARGB Long gets a text box, not a colour picker.
@@ -75,8 +72,7 @@ class PreviewKnobDeclarationsTest {
     )
   }
 
-  @Test
-  fun `current is the seeded value where one bound, and the default everywhere else`() {
+  test("current is the seeded value where one bound, and the default everywhere else") {
     // A `current` that disagreed with the pixels beside it would be worse than showing nothing.
     val knobs =
       listOf(
@@ -97,8 +93,7 @@ class PreviewKnobDeclarationsTest {
     )
   }
 
-  @Test
-  fun `a knob whose default could not be recovered is left undeclared`() {
+  test("a knob whose default could not be recovered is left undeclared") {
     // `PreviewOverrideDeclaration.default` is not nullable, so declaring one means inventing a
     // value and presenting it as what the author wrote — a wrong default and a "reset" that resets
     // to something the preview never said. The knob still seeds; it just has no control.
@@ -114,8 +109,7 @@ class PreviewKnobDeclarationsTest {
     assertEquals(listOf("count"), declarations.map { it.key })
   }
 
-  @Test
-  fun `a kind this daemon does not know is left undeclared rather than guessed at`() {
+  test("a kind this daemon does not know is left undeclared rather than guessed at") {
     val declarations =
       PreviewKnobDeclarations.of(
         listOf(PreviewKnobDto("accent", 0, "SOMETHING_NEWER", "#FF42A5F5")),
@@ -124,8 +118,7 @@ class PreviewKnobDeclarationsTest {
     assertEquals(emptyList<String>(), declarations.map { it.key })
   }
 
-  @Test
-  fun `a preview with no knobs declares nothing`() {
+  test("a preview with no knobs declares nothing") {
     assertEquals(emptyList<Any>(), PreviewKnobDeclarations.of(emptyList(), null))
   }
 }

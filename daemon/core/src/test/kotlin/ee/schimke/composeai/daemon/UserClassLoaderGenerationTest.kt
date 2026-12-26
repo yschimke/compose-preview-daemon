@@ -1,15 +1,14 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
 import javax.tools.ToolProvider
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
-class UserClassLoaderGenerationTest {
-  @Test
-  fun `failed compilation cannot delete classes and resources from a loaded generation`() {
+val UserClassLoaderGenerationTest by testSuite {
+  test("failed compilation cannot delete classes and resources from a loaded generation") {
     val root = Files.createTempDirectory("preview-generation-test").toFile()
     try {
       val classes = root.resolve("classes").apply { mkdirs() }
@@ -60,8 +59,7 @@ class UserClassLoaderGenerationTest {
     }
   }
 
-  @Test
-  fun `dependency jars keep their original URLs`() {
+  test("dependency jars keep their original URLs") {
     val jar = Files.createTempFile("preview-dependency", ".jar").toFile()
     try {
       val url = jar.toURI().toURL()

@@ -16,6 +16,7 @@ plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.a11y.core" }
@@ -40,7 +41,6 @@ dependencies {
   // marker-only at runtime, present at compile time so KT-80247 doesn't fire.
   compileOnly(libs.checker.qual)
 
-  testImplementation(libs.junit)
   testImplementation(libs.robolectric)
 }
 

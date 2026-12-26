@@ -7,6 +7,7 @@ plugins {
   id("composeai.maven-publishing")
   alias(libs.plugins.android.library)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -19,7 +20,6 @@ dependencies {
   testImplementation(project(":data-wear-sdk-robolectric-stubs"))
   compileOnly(libs.robolectric)
   testImplementation(libs.robolectric)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

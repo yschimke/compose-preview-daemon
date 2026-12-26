@@ -1,26 +1,16 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.RecordingTestGenerator.Step
 import ee.schimke.composeai.daemon.protocol.RecordingProbeNode
 import ee.schimke.composeai.daemon.protocol.RecordingScriptEvent
 import ee.schimke.composeai.daemon.protocol.SemanticsInputTarget
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
-class RecordingTestGeneratorTest {
-
-  private fun spec(steps: List<Step>) =
-    RecordingTestGenerator.Spec(
-      className = "T",
-      methodName = "m",
-      composableInvocation = "P()",
-      steps = steps,
-    )
-
-  @Test
-  fun generatesAStableTestFromTestTagClicksAndProbes() {
+val RecordingTestGeneratorTest by testSuite {
+  test("generates a stable test from test tag clicks and probes") {
     val source =
       RecordingTestGenerator.generate(
         RecordingTestGenerator.Spec(
@@ -74,8 +64,7 @@ class RecordingTestGeneratorTest {
     assertEquals(expected, source)
   }
 
-  @Test
-  fun probeSemanticsBecomeInferredAssertions() {
+  test("probe semantics become inferred assertions") {
     // Two clicks, each followed by a probe carrying the live semantics snapshot. The first probe
     // has no prior snapshot to diff against, so it asserts the test-tagged anchor exists. The
     // second diffs against the first: the "2 items" text appeared and "1 item" disappeared.
@@ -166,8 +155,7 @@ class RecordingTestGeneratorTest {
     assertEquals(expected, source)
   }
 
-  @Test
-  fun probeWithNoAssertableSemanticsFallsBackToStub() {
+  test("probe with no assertable semantics falls back to stub") {
     // A probe whose snapshot has no stable finder (no testTag/text/contentDescription) can't be
     // turned into an assertion — it must still mark the spot with the TODO stub.
     val source =
@@ -181,12 +169,11 @@ class RecordingTestGeneratorTest {
           ),
         ),
       )
-    assertTrue(source, source.contains("// TODO assert state at probe \"blank\""))
-    assertFalse(source, source.contains("assertExists()"))
+    assertTrue(source.contains("// TODO assert state at probe \"blank\""), source)
+    assertFalse(source.contains("assertExists()"), source)
   }
 
-  @Test
-  fun textTargetUsesOnNodeWithText() {
+  test("text target uses on node with text") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -202,13 +189,12 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertTrue(
-      source,
       source.contains("composeTestRule.onNodeWithText(\"Add to cart\").performClick()"),
+      source,
     )
   }
 
-  @Test
-  fun pixelOnlyClickBecomesAReRecordHint() {
+  test("pixel only click becomes a re record hint") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -218,13 +204,12 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertTrue(
-      source,
       source.contains("// click at (12, 8) — re-record with a testTag/role target"),
+      source,
     )
   }
 
-  @Test
-  fun unsupportedTargetBecomesASkippedCommentNotAClick() {
+  test("unsupported target becomes a skipped comment not a click") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -241,19 +226,18 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertFalse(
-      "must not emit a performClick for an unresolved target\n$source",
       source.contains("performClick()"),
+      "must not emit a performClick for an unresolved target\n$source",
     )
     assertTrue(
-      source,
       source.contains(
         "// input.click testTag=missing — not resolved during the recording; step skipped",
       ),
+      source,
     )
   }
 
-  @Test
-  fun eventsAreEmittedInTimeOrderAndUnknownKindsAnnotated() {
+  test("events are emitted in time order and unknown kinds annotated") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -271,14 +255,12 @@ class RecordingTestGeneratorTest {
       )
     val clickIdx = source.indexOf("onNodeWithTag(\"first\")")
     val keyIdx = source.indexOf("input.keyDown")
-    assertTrue("click (tMs=0) must precede keyDown (tMs=500)\n$source", clickIdx in 0 until keyIdx)
-    assertTrue(source, source.contains("// input.keyDown — not yet generated"))
+    assertTrue(clickIdx in 0 until keyIdx, "click (tMs=0) must precede keyDown (tMs=500)\n$source")
+    assertTrue(source.contains("// input.keyDown — not yet generated"), source)
   }
 
   // --- gestures: rotary scroll and touch drags (issue #403) ---
-
-  @Test
-  fun rotaryScrollAndPixelSwipeBecomeGestureSteps() {
+  test("rotary scroll and pixel swipe become gesture steps") {
     val source =
       RecordingTestGenerator.generate(
         RecordingTestGenerator.Spec(
@@ -368,8 +350,7 @@ class RecordingTestGeneratorTest {
     assertEquals(expected, source)
   }
 
-  @Test
-  fun rotaryScrollWithATargetUsesItsNodeAndKeepsFractionalDeltas() {
+  test("rotary scroll with a target uses its node and keeps fractional deltas") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -386,21 +367,20 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertTrue(
-      source,
       source.contains(
         "composeTestRule.onNodeWithTag(\"list\").performRotaryScrollInput { " +
           "rotateToScrollVertically(-12.5f) }",
       ),
+      source,
     )
     assertFalse(
-      "onRoot is unused here\n$source",
       source.contains("import androidx.compose.ui.test.onRoot"),
+      "onRoot is unused here\n$source",
     )
-    assertFalse(source, source.contains("performTouchInput"))
+    assertFalse(source.contains("performTouchInput"), source)
   }
 
-  @Test
-  fun targetedDragRunsOnItsNodeAndAProbeSplitKeepsTheHold() {
+  test("targeted drag runs on its node and a probe split keeps the hold") {
     // A press recorded against a semantic target (no pixels) runs at the node's centre. A probe in
     // the middle splits it into two blocks, but the 80 ms between the down and the up is kept.
     val source =
@@ -424,7 +404,6 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertTrue(
-      source,
       source.contains(
         "    composeTestRule.onNodeWithTag(\"knob\").performTouchInput {\n" +
           "      down(center)\n" +
@@ -435,12 +414,12 @@ class RecordingTestGeneratorTest {
           "      up()\n" +
           "    }\n",
       ),
+      source,
     )
-    assertFalse(source, source.contains("import androidx.compose.ui.geometry.Offset"))
+    assertFalse(source.contains("import androidx.compose.ui.geometry.Offset"), source)
   }
 
-  @Test
-  fun aProbeInsideAPixelSwipeKeepsTheGapAndPosition() {
+  test("a probe inside a pixel swipe keeps the gap and position") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -455,7 +434,6 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertTrue(
-      source,
       source.contains(
         "    // TODO assert state\n" +
           "    composeTestRule.onRoot().performTouchInput {\n" +
@@ -463,11 +441,11 @@ class RecordingTestGeneratorTest {
           "      up()\n" +
           "    }\n",
       ),
+      source,
     )
   }
 
-  @Test
-  fun gesturesThatChangeTargetAreLeftForManualReplay() {
+  test("gestures that change target are left for manual replay") {
     // The daemon resolved each event against its own target, so a drag from one node to another is
     // a path across the screen; replaying all of it at the first node's centre would be a different
     // interaction. Mixing a target with pixels is the same problem.
@@ -496,26 +474,25 @@ class RecordingTestGeneratorTest {
           ),
         ),
       )
-    assertFalse(source, source.contains("performTouchInput"))
+    assertFalse(source.contains("performTouchInput"), source)
     assertTrue(
-      source,
       source.contains(
         "// input.pointerDown testTag=from — gesture has no single node or full pixel path to " +
           "replay; drive it by hand",
       ),
+      source,
     )
     assertTrue(
-      source,
       source.contains("// input.pointerUp testTag=to — gesture has no single node"),
+      source,
     )
     assertTrue(
-      source,
       source.contains("// input.pointerUp (no target) — gesture has no single node"),
+      source,
     )
   }
 
-  @Test
-  fun unappliedAndMouseGesturesAreNotGenerated() {
+  test("unapplied and mouse gestures are not generated") {
     val source =
       RecordingTestGenerator.generate(
         spec(
@@ -542,21 +519,19 @@ class RecordingTestGeneratorTest {
         ),
       )
     assertTrue(
-      source,
       source.contains(
         "// input.rotaryScroll testTag=missing — not resolved during the recording; step skipped",
       ),
+      source,
     )
-    assertTrue(source, source.contains("// input.pointerDown — not yet generated"))
-    assertFalse(source, source.contains("performRotaryScrollInput"))
-    assertFalse(source, source.contains("performTouchInput"))
-    assertFalse(source, source.contains("ExperimentalTestApi"))
+    assertTrue(source.contains("// input.pointerDown — not yet generated"), source)
+    assertFalse(source.contains("performRotaryScrollInput"), source)
+    assertFalse(source.contains("performTouchInput"), source)
+    assertFalse(source.contains("ExperimentalTestApi"), source)
   }
 
   // --- defaultSpec: identifier derivation for the record-live bridge (issue #2047) ---
-
-  @Test
-  fun defaultSpecUsesCatalogFunctionNameAndPackage() {
+  test("default spec uses catalog function name and package") {
     val spec =
       RecordingTestGenerator.defaultSpec(
         previewId = "com.example.WeatherForecast_Light",
@@ -578,12 +553,11 @@ class RecordingTestGeneratorTest {
     assertEquals("com.example", spec.packageName)
 
     val source = RecordingTestGenerator.generate(spec)
-    assertTrue(source, source.contains("setContent { WeatherForecast() }"))
-    assertTrue(source, source.contains("onNodeWithTag(\"refresh\").performClick()"))
+    assertTrue(source.contains("setContent { WeatherForecast() }"), source)
+    assertTrue(source.contains("onNodeWithTag(\"refresh\").performClick()"), source)
   }
 
-  @Test
-  fun defaultSpecFallsBackToSanitizedPreviewIdWhenCatalogMisses() {
+  test("default spec falls back to sanitized preview id when catalog misses") {
     val spec =
       RecordingTestGenerator.defaultSpec(
         previewId = "com.example.TogglePreview#dark",
@@ -597,8 +571,7 @@ class RecordingTestGeneratorTest {
     assertEquals(null, spec.packageName)
   }
 
-  @Test
-  fun defaultSpecHonoursExplicitOverrides() {
+  test("default spec honours explicit overrides") {
     val spec =
       RecordingTestGenerator.defaultSpec(
         previewId = "com.example.Foo",
@@ -616,3 +589,11 @@ class RecordingTestGeneratorTest {
     assertEquals("com.acme.test", spec.packageName)
   }
 }
+
+private fun spec(steps: List<Step>) =
+  RecordingTestGenerator.Spec(
+    className = "T",
+    methodName = "m",
+    composableInvocation = "P()",
+    steps = steps,
+  )

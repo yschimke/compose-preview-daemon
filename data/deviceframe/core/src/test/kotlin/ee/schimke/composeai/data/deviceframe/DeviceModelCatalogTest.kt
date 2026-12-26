@@ -1,43 +1,37 @@
 package ee.schimke.composeai.data.deviceframe
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
-class DeviceModelCatalogTest {
-
-  @Test
-  fun lookupById() {
+val DeviceModelCatalogTest by testSuite {
+  test("lookup by id") {
     assertSame(DeviceModelCatalog.IPHONE, DeviceModelCatalog.byId("iphone"))
     assertNull(DeviceModelCatalog.byId("nope"))
   }
 
-  @Test
-  fun idsAreUnique() {
+  test("ids are unique") {
     val ids = DeviceModelCatalog.ALL.map { it.id }
     assertEquals(ids.size, ids.toSet().size)
   }
 
-  @Test
-  fun everyModelIsAnHttpsGlbUrl() {
-    for (spec in DeviceModelCatalog.ALL) {
-      assertTrue(spec.url, spec.url.startsWith("https://"))
-      assertTrue(spec.url, spec.url.endsWith(".glb"))
+  for (spec in DeviceModelCatalog.ALL) {
+    test("every model is an https glb url: ${spec.id}") {
+      assertTrue(spec.url.startsWith("https://"), spec.url)
+      assertTrue(spec.url.endsWith(".glb"), spec.url)
     }
   }
 
-  @Test
-  fun everyModelCarriesAttributionAndLicense() {
-    for (spec in DeviceModelCatalog.ALL) {
-      assertTrue(spec.id, spec.attribution.isNotBlank())
-      assertTrue(spec.id, spec.license.isNotBlank())
+  for (spec in DeviceModelCatalog.ALL) {
+    test("every model carries attribution and license: ${spec.id}") {
+      assertTrue(spec.attribution.isNotBlank(), spec.id)
+      assertTrue(spec.license.isNotBlank(), spec.id)
     }
   }
 
-  @Test
-  fun iphoneAttributionCreditsAuthorAndLicense() {
+  test("iphone attribution credits author and license") {
     // CC BY-NC-SA requires crediting the author and naming the licence on any rendered output.
     assertEquals("CC-BY-NC-SA-4.0", DeviceModelCatalog.IPHONE.license)
     assertTrue(DeviceModelCatalog.IPHONE.attribution.contains("OneSteven"))

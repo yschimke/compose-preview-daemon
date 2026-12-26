@@ -3,6 +3,7 @@ plugins {
   id("composeai.maven-publishing")
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -10,7 +11,6 @@ dependencies {
   // / Graphics2D — no Compose, no Android, no Okio — so the same module works under the Android
   // (Robolectric, host JVM) and Desktop renderers. The catalog is pure data. Layer fetching and
   // disk IO live in the connector, not here.
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

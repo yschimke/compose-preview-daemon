@@ -1,8 +1,8 @@
 package ee.schimke.composeai.data.remotecompose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * Tests for [reseed] — what a seeded named value means to every player. The type mapping is the one
@@ -10,39 +10,8 @@ import org.junit.Test
  * a knob means the same thing on any player; the rest pins the re-seed behaviour a second render
  * with a different override set relies on.
  */
-class NamedValueSeedingTest {
-
-  /** Records every setter call as a tag/name/value triple, and every clear as `clear`/name. */
-  private class CapturingTarget : NamedValueSeedTarget {
-    val calls = mutableListOf<Triple<String, String, Any?>>()
-
-    override fun setString(name: String, value: String) {
-      calls += Triple("string", name, value)
-    }
-
-    override fun setFloat(name: String, value: Float) {
-      calls += Triple("float", name, value)
-    }
-
-    override fun setInt(name: String, value: Int) {
-      calls += Triple("int", name, value)
-    }
-
-    override fun setBoolean(name: String, value: Boolean) {
-      calls += Triple("boolean", name, value)
-    }
-
-    override fun setColor(name: String, argb: Int) {
-      calls += Triple("color", name, argb)
-    }
-
-    override fun clear(name: String) {
-      calls += Triple("clear", name, null)
-    }
-  }
-
-  @Test
-  fun `every value type lands on its typed setter`() {
+val NamedValueSeedingTest by testSuite {
+  test("every value type lands on its typed setter") {
     val target = CapturingTarget()
     val applied =
       target.reseed(
@@ -58,7 +27,7 @@ class NamedValueSeedingTest {
           ),
       )
     assertEquals(
-      listOf(
+      listOf<Triple<String, String, Any?>>(
         Triple("string", "label", "Hello!"),
         Triple("float", "opacity", 0.5f),
         // A dp is a raw float, as on the view player.
@@ -72,15 +41,13 @@ class NamedValueSeedingTest {
     assertEquals(setOf("label", "opacity", "corner", "count", "on", "seed"), applied)
   }
 
-  @Test
-  fun `six-digit color value is opaque`() {
+  test("six-digit color value is opaque") {
     val target = CapturingTarget()
     target.reseed(emptySet(), mapOf("seed" to RemoteNamedValue.ColorValue("#FF6F61")))
     assertEquals(listOf(Triple("color", "seed", 0xFFFF6F61.toInt() as Any?)), target.calls)
   }
 
-  @Test
-  fun `an unparseable color is skipped and not reported as seeded`() {
+  test("an unparseable color is skipped and not reported as seeded") {
     val target = CapturingTarget()
     val applied =
       target.reseed(
@@ -94,8 +61,7 @@ class NamedValueSeedingTest {
     assertEquals(setOf("good"), applied)
   }
 
-  @Test
-  fun `a name dropped from the seed set is restored`() {
+  test("a name dropped from the seed set is restored") {
     val target = CapturingTarget()
     val applied =
       target.reseed(
@@ -113,8 +79,7 @@ class NamedValueSeedingTest {
    * A name that held a valid colour and is now sent with a typo would otherwise keep the previous
    * render's colour — neither what was asked for nor the authored default.
    */
-  @Test
-  fun `a previously seeded name whose new colour does not parse is restored`() {
+  test("a previously seeded name whose new colour does not parse is restored") {
     val target = CapturingTarget()
     val applied =
       target.reseed(
@@ -125,10 +90,38 @@ class NamedValueSeedingTest {
     assertEquals(emptySet<String>(), applied)
   }
 
-  @Test
-  fun `empty overrides with nothing previously seeded is a no-op`() {
+  test("empty overrides with nothing previously seeded is a no-op") {
     val target = CapturingTarget()
     assertEquals(emptySet<String>(), target.reseed(emptySet(), emptyMap()))
     assertEquals(emptyList<Any>(), target.calls)
+  }
+}
+
+/** Records every setter call as a tag/name/value triple, and every clear as `clear`/name. */
+private class CapturingTarget : NamedValueSeedTarget {
+  val calls = mutableListOf<Triple<String, String, Any?>>()
+
+  override fun setString(name: String, value: String) {
+    calls += Triple("string", name, value)
+  }
+
+  override fun setFloat(name: String, value: Float) {
+    calls += Triple("float", name, value)
+  }
+
+  override fun setInt(name: String, value: Int) {
+    calls += Triple("int", name, value)
+  }
+
+  override fun setBoolean(name: String, value: Boolean) {
+    calls += Triple("boolean", name, value)
+  }
+
+  override fun setColor(name: String, argb: Int) {
+    calls += Triple("color", name, argb)
+  }
+
+  override fun clear(name: String) {
+    calls += Triple("clear", name, null)
   }
 }

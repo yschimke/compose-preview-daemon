@@ -1,18 +1,16 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Pins the single `a11y` descriptor's shape — `record_preview`'s `validateRecordingScriptKinds`
  * filters by per-event `supported` flag, so the wired/unwired split is event-level rather than
  * descriptor-level.
  */
-class AccessibilityRecordingScriptEventsTest {
-
-  @Test
-  fun `descriptor advertises a11y as one extension with all 22 actions`() {
+val AccessibilityRecordingScriptEventsTest by testSuite {
+  test("descriptor advertises a11y as one extension with all 22 actions") {
     val descriptor = AccessibilityRecordingScriptEvents.descriptor
     assertEquals("a11y", descriptor.id.value)
     val ids = descriptor.recordingScriptEvents.map { it.id }.toSet()
@@ -44,8 +42,7 @@ class AccessibilityRecordingScriptEventsTest {
     assertEquals(expectedIds, ids)
   }
 
-  @Test
-  fun `wired actions advertise supported = true`() {
+  test("wired actions advertise supported = true") {
     val expectedSupported =
       setOf(
         AccessibilityRecordingScriptEvents.ACTION_CLICK,
@@ -72,8 +69,7 @@ class AccessibilityRecordingScriptEventsTest {
     assertEquals(expectedSupported, actuallySupported)
   }
 
-  @Test
-  fun `unwired actions advertise supported = false alongside the wired ones`() {
+  test("unwired actions advertise supported = false alongside the wired ones") {
     // Roadmap actions appear in the same descriptor with `supported = false` so agents calling
     // `list_data_products` see the full a11y action surface in one extension entry. The wired /
     // unwired distinction is per-event, not per-descriptor — there's no separate `a11y.roadmap`
@@ -96,15 +92,14 @@ class AccessibilityRecordingScriptEventsTest {
     assertEquals(expectedRoadmap, actuallyUnsupported)
   }
 
-  @Test
-  fun `descriptors convenience list wraps the single descriptor`() {
+  test("descriptors convenience list wraps the single descriptor") {
     assertEquals(
       listOf(AccessibilityRecordingScriptEvents.descriptor),
       AccessibilityRecordingScriptEvents.descriptors,
     )
     assertTrue(
-      "descriptors list must contain exactly the one a11y descriptor",
       AccessibilityRecordingScriptEvents.descriptors.size == 1,
+      "descriptors list must contain exactly the one a11y descriptor",
     )
   }
 }

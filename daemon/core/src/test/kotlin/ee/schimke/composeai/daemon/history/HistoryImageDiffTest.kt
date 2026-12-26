@@ -1,21 +1,19 @@
 package ee.schimke.composeai.daemon.history
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-class HistoryImageDiffTest {
-
-  @Test
-  fun identical_images_have_zero_pixel_diff_and_perfect_ssim() {
+val HistoryImageDiffTest by testSuite {
+  test("identical images have zero pixel diff and perfect ssim") {
     val png = png(2, 2) { _, _ -> Color.BLUE.rgb }
 
     val diff = HistoryImageDiff.diff(png, png)
@@ -25,19 +23,17 @@ class HistoryImageDiffTest {
     assertNotNull(diff.markedPng)
   }
 
-  @Test
-  fun alpha_only_changes_count_as_different_pixels() {
+  test("alpha only changes count as different pixels") {
     val from = png(1, 1) { _, _ -> 0x00FF0000 }
     val to = png(1, 1) { _, _ -> 0xFFFF0000.toInt() }
 
     val diff = HistoryImageDiff.diff(from, to)
 
     assertEquals(1L, diff.diffPx)
-    assertTrue("SSIM should move when alpha changes", diff.ssim < 1.0)
+    assertTrue(diff.ssim < 1.0, "SSIM should move when alpha changes")
   }
 
-  @Test
-  fun mismatched_dimensions_return_everything_changed_without_overlay() {
+  test("mismatched dimensions return everything changed without overlay") {
     val diff = HistoryImageDiff.diff(png(2, 2), png(3, 1))
 
     assertEquals(4L, diff.diffPx)
@@ -45,37 +41,35 @@ class HistoryImageDiffTest {
     assertNull(diff.markedPng)
   }
 
-  @Test
-  fun result_uses_structural_byte_array_equality() {
+  test("result uses structural byte array equality") {
     val a = HistoryImageDiff.Result(1, 0.5, byteArrayOf(1, 2, 3))
     val b = HistoryImageDiff.Result(1, 0.5, byteArrayOf(1, 2, 3))
 
     assertEquals(a, b)
     assertEquals(a.hashCode(), b.hashCode())
-    assertArrayEquals(a.markedPng, b.markedPng)
+    assertContentEquals(a.markedPng, b.markedPng)
   }
 
-  @Test
-  fun undecodable_bytes_throw_typed_exception() {
-    assertThrows(HistoryImageDiff.UndecodableImageException::class.java) {
+  test("undecodable bytes throw typed exception") {
+    assertFailsWith<HistoryImageDiff.UndecodableImageException> {
       HistoryImageDiff.diff("nope".toByteArray(), png(1, 1))
     }
   }
+}
 
-  private fun png(
-    width: Int,
-    height: Int,
-    argb: (Int, Int) -> Int = { _, _ -> Color.RED.rgb },
-  ): ByteArray {
-    val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-    for (y in 0 until height) {
-      for (x in 0 until width) {
-        img.setRGB(x, y, argb(x, y))
-      }
+private fun png(
+  width: Int,
+  height: Int,
+  argb: (Int, Int) -> Int = { _, _ -> Color.RED.rgb },
+): ByteArray {
+  val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+  for (y in 0 until height) {
+    for (x in 0 until width) {
+      img.setRGB(x, y, argb(x, y))
     }
-    return ByteArrayOutputStream().use { out ->
-      ImageIO.write(img, "png", out)
-      out.toByteArray()
-    }
+  }
+  return ByteArrayOutputStream().use { out ->
+    ImageIO.write(img, "png", out)
+    out.toByteArray()
   }
 }

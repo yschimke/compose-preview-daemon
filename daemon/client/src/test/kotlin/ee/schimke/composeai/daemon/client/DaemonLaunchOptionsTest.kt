@@ -1,14 +1,14 @@
 package ee.schimke.composeai.daemon.client
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.config.DaemonProperties
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class DaemonLaunchOptionsTest {
+val DaemonLaunchOptionsTest by testSuite {
 
   /**
    * The whole point: what a launcher writes is what the daemon reads.
@@ -18,8 +18,7 @@ class DaemonLaunchOptionsTest {
    * back subtly wrong. Asserting through the property's own `parse` is what makes this a real check
    * rather than a restatement of `toSystemProperties`.
    */
-  @Test
-  fun `what the launcher writes is what the daemon parses back`() {
+  test("what the launcher writes is what the daemon parses back") {
     val options =
       DaemonLaunchOptions(
         previewsJsonPath = "/w/build/previews.json",
@@ -62,20 +61,18 @@ class DaemonLaunchOptionsTest {
    * touched would override the daemon's own default with the caller's silence — the opposite of
    * what leaving a field alone means.
    */
-  @Test
-  fun `an untouched field emits no property at all`() {
+  test("an untouched field emits no property at all") {
     val rendered = DaemonLaunchOptions().toSystemProperties()
 
     assertEquals(
-      "an empty options object must render nothing",
       emptyMap<String, String>(),
       rendered,
+      "an empty options object must render nothing",
     )
     assertFalse(rendered.containsKey(DaemonProperties.Names.HISTORY_DIR))
   }
 
-  @Test
-  fun `a path list uses the platform separator the daemon splits on`() {
+  test("a path list uses the platform separator the daemon splits on") {
     val dirs = listOf("/a", "/b with space", "/c")
     val raw =
       DaemonLaunchOptions(userClassDirs = dirs)
@@ -89,8 +86,7 @@ class DaemonLaunchOptionsTest {
    * outranked would be useless for the case it exists for — overriding a knob this type has not
    * grown a field for yet, or one it models differently than a caller needs.
    */
-  @Test
-  fun `extra overrides a typed field`() {
+  test("extra overrides a typed field") {
     val rendered =
       DaemonLaunchOptions(
           maxHeapMb = 1024,
@@ -107,8 +103,7 @@ class DaemonLaunchOptionsTest {
    * Guards the failure this type exists to prevent, from the other side: a field that renders to a
    * name nothing reads is as silently broken as a literal that was mistyped.
    */
-  @Test
-  fun `every emitted name is a declared property`() {
+  test("every emitted name is a declared property") {
     val declared = DaemonProperties.ALL.map { it.name }.toSet()
     val emitted =
       DaemonLaunchOptions(
@@ -134,10 +129,10 @@ class DaemonLaunchOptionsTest {
         .keys
 
     assertEquals(
-      "every typed field must map to a registry entry",
       emptySet<String>(),
       emitted - declared,
+      "every typed field must map to a registry entry",
     )
-    assertTrue("the fully-populated case should emit every typed field", emitted.size >= 17)
+    assertTrue(emitted.size >= 17, "the fully-populated case should emit every typed field")
   }
 }

@@ -10,10 +10,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * `Modifier.drawWithCache` is a draw the recorder used to give up on, and it is the modifier every
@@ -27,26 +27,8 @@ import org.junit.Test
  * These exercise the recovery: run the builder for the node's size, take the block it returns, and
  * record that.
  */
-class CacheDrawCaptureTest {
-
-  /**
-   * The same two steps [DrawCaptureExtractor.extract] runs per modifier — read the draw lambda for
-   * the node's size, record it — without the `ModifierInfo`/`LayoutCoordinates` a real layout pass
-   * would supply.
-   */
-  private fun capture(modifier: Modifier, width: Int = 96, height: Int = 96) =
-    DrawCaptureExtractor.drawLambda(
-        modifier,
-        DrawCaptureExtractor.CacheDrawParams(
-          Size(width.toFloat(), height.toFloat()),
-          density = 2f,
-          fontScale = 1f,
-        ),
-      )
-      ?.let { DrawCaptureExtractor.captureDraw(it, width = width, height = height, density = 2f) }
-
-  @Test
-  fun cachedArcDraw_capturesAsVectorPaths() {
+val CacheDrawCaptureTest by testSuite {
+  test("cached arc draw captures as vector paths") {
     // The shape of `SegmentedCircularProgressIndicator`: a chrome-only cached draw with no
     // `drawContent()`, whose geometry is built from `size` inside the cache block.
     val g =
@@ -72,7 +54,7 @@ class CacheDrawCaptureTest {
         },
       )
 
-    assertNotNull("a cached draw must capture as vector, not fall back to a raster", g)
+    assertNotNull(g, "a cached draw must capture as vector, not fall back to a raster")
     assertEquals(2, g!!.paths.size)
     assertEquals("#FF332E3C", g.paths[0].strokeArgb)
     assertEquals("#FFE9DDFF", g.paths[1].strokeArgb)
@@ -83,14 +65,13 @@ class CacheDrawCaptureTest {
     // The full-turn track is two arcs. One `A` whose end point rounds back onto its start paints
     // nothing in SVG, which would have made a complete track invisible.
     assertEquals(
-      "the 360° track must be split so it actually paints: ${g.paths[0].pathData}",
       2,
       g.paths[0].pathData.count { it == 'A' },
+      "the 360° track must be split so it actually paints: ${g.paths[0].pathData}",
     )
   }
 
-  @Test
-  fun blendModeAndColorFilter_fallBackToRaster() {
+  test("blend mode and color filter fall back to raster") {
     // Neither has a flat SVG paint equivalent, so exporting the primitive's own colour would draw
     // a different shape than the render — the capture aborts and the node keeps its raster.
     assertNull(
@@ -109,8 +90,7 @@ class CacheDrawCaptureTest {
     )
   }
 
-  @Test
-  fun aChainWithOneUnrecordableDraw_fallsBackToRaster() {
+  test("a chain with one unrecordable draw falls back to raster") {
     // The captured vector replaces the node's raster wholesale, so a chain that also carries a
     // draw the recorder can't read must not export the half it understood (the arc) and drop the
     // rest (the gradient wash).
@@ -127,10 +107,9 @@ class CacheDrawCaptureTest {
     assertNull(DrawCaptureExtractor.captureDraws(lambdas, 96, 96, 2f, 1f))
   }
 
-  @Test
-  fun cachedDraw_buildsAgainstTheNodesOwnSize() {
+  test("cached draw builds against the nodes own size") {
     val g = capture(Modifier.drawWithCache { onDrawBehind {} }, width = 40, height = 20)
-    assertNull("nothing drawn stays null", g)
+    assertNull(g, "nothing drawn stays null")
 
     val sized =
       capture(
@@ -144,16 +123,14 @@ class CacheDrawCaptureTest {
     assertEquals("M0,0 H40 V20 H0 Z", sized!!.paths.single().pathData)
   }
 
-  @Test
-  fun drawWithContentChrome_capturesAsVectorPaths() {
+  test("draw with content chrome captures as vector paths") {
     // A `drawWithContent` lambda is declared against `ContentDrawScope`, so it could not even be
     // invoked against the recorder before — the receiver cast failed ahead of the first primitive.
     val g = capture(Modifier.drawWithContent { drawCircle(Color.Red, radius = 10f) })
     assertEquals("#FFFF0000", g!!.paths.single().fillArgb)
   }
 
-  @Test
-  fun drawThatWrapsItsContent_fallsBackToRaster() {
+  test("draw that wraps its content falls back to raster") {
     // Content-wrapping draws keep the all-or-raster guarantee: the vector would stand in for the
     // whole node and silently drop whatever `drawContent()` paints.
     assertNull(
@@ -167,9 +144,24 @@ class CacheDrawCaptureTest {
     assertNull(capture(Modifier.drawWithCache { onDrawBehind { drawCircle(Color.Red) } }))
   }
 
-  @Test
-  fun plainDrawBehind_isUnchanged() {
+  test("plain draw behind is unchanged") {
     val g = capture(Modifier.drawBehind { drawRect(Color.Red, size = Size(10f, 10f)) })
     assertEquals("#FFFF0000", g!!.paths.single().fillArgb)
   }
 }
+
+/**
+ * The same two steps [DrawCaptureExtractor.extract] runs per modifier — read the draw lambda for
+ * the node's size, record it — without the `ModifierInfo`/`LayoutCoordinates` a real layout pass
+ * would supply.
+ */
+private fun capture(modifier: Modifier, width: Int = 96, height: Int = 96) =
+  DrawCaptureExtractor.drawLambda(
+      modifier,
+      DrawCaptureExtractor.CacheDrawParams(
+        Size(width.toFloat(), height.toFloat()),
+        density = 2f,
+        fontScale = 1f,
+      ),
+    )
+    ?.let { DrawCaptureExtractor.captureDraw(it, width = width, height = height, density = 2f) }

@@ -1,17 +1,15 @@
 package ee.schimke.composeai.renderer
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
 /**
  * Pure-JVM coverage of [AccessibilityChecker.buildStates] — the projection from ATF's per-element
  * booleans / strings to the legend chip list. ATF itself can't be exercised here without a real
  * `View` graph, so we test the chip selection rules (and their order) directly.
  */
-class AccessibilityCheckerStatesTest {
-
-  @Test
-  fun `default node emits no chips`() {
+val AccessibilityCheckerStatesTest by testSuite {
+  test("default node emits no chips") {
     assertEquals(
       emptyList<String>(),
       AccessibilityChecker.buildStates(
@@ -28,8 +26,7 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `checkable surfaces checked or unchecked depending on state`() {
+  test("checkable surfaces checked or unchecked depending on state") {
     val checked =
       AccessibilityChecker.buildStates(
         isCheckable = true,
@@ -58,8 +55,7 @@ class AccessibilityCheckerStatesTest {
     assertEquals(listOf("unchecked"), unchecked)
   }
 
-  @Test
-  fun `non-checkable suppresses checked chip even if isChecked is true`() {
+  test("non-checkable suppresses checked chip even if isChecked is true") {
     // ATF returns non-null isChecked even when the View isn't a
     // checkable widget; gate strictly on isCheckable so a stray Boolean
     // doesn't surface a meaningless "unchecked" on every label.
@@ -79,8 +75,7 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `clickable button surfaces clickable chip`() {
+  test("clickable button surfaces clickable chip") {
     assertEquals(
       listOf("clickable"),
       AccessibilityChecker.buildStates(
@@ -97,8 +92,7 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `long-clickable scrollable editable disabled all surface independently`() {
+  test("long-clickable scrollable editable disabled all surface independently") {
     assertEquals(
       listOf("long-clickable", "scrollable", "editable", "disabled"),
       AccessibilityChecker.buildStates(
@@ -115,8 +109,7 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `stateDescription and hintText round-trip into the chip list`() {
+  test("stateDescription and hintText round-trip into the chip list") {
     assertEquals(
       listOf("expanded", "hint: Search"),
       AccessibilityChecker.buildStates(
@@ -133,8 +126,7 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `clickable container merges its descendants`() {
+  test("clickable container merges its descendants") {
     // A Button / Card is screen-reader-focusable and folds its inner
     // Text into a single TalkBack stop — it IS a merging boundary.
     assertEquals(
@@ -143,8 +135,7 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `scrollable container does not merge its descendants`() {
+  test("scrollable container does not merge its descendants") {
     // Regression for #1565: a TransformingLazyColumn / LazyColumn is
     // screen-reader-focusable (so TalkBack can scroll it) but each row
     // stays its own focus stop — it must NOT be treated as a merging
@@ -155,16 +146,14 @@ class AccessibilityCheckerStatesTest {
     )
   }
 
-  @Test
-  fun `non-focusable container never merges`() {
+  test("non-focusable container never merges") {
     assertEquals(
       false,
       AccessibilityChecker.mergesDescendants(isScreenReaderFocusable = false, isScrollable = false),
     )
   }
 
-  @Test
-  fun `chip order is stable - structural state, behaviour, disability, descriptive`() {
+  test("chip order is stable - structural state, behaviour, disability, descriptive") {
     assertEquals(
       listOf(
         "checked",

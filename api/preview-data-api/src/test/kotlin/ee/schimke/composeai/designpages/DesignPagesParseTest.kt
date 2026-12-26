@@ -1,6 +1,6 @@
 package ee.schimke.composeai.designpages
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -15,45 +15,8 @@ import kotlin.test.assertTrue
  * else's release. `design-pages.test.mjs` asserts the same shape from the producer's side; if the
  * two ever disagree, one of these two tests is wrong and the surface is broken either way.
  */
-class DesignPagesParseTest {
-
-  private val fixture =
-    """
-    {
-      "version": 2,
-      "source": "figma",
-      "fileKey": "ocdacdEsnHipMJD3egzxKb",
-      "pages": [
-        {
-          "id": "shape",
-          "name": "Shape",
-          "nodeId": "58548:7093",
-          "frame": { "width": 5326.0, "height": 4497.0 },
-          "image": { "uri": "shape.svg", "format": "svg" },
-          "nodes": [
-            {
-              "nodeId": "58548:7249",
-              "name": "Shape=Circle",
-              "depth": 3,
-              "ref": "figma:ocdacdEsnHipMJD3egzxKb/58548:7249",
-              "link": "manifest",
-              "confidence": "high",
-              "code": "catalog/src/main/kotlin/ee/schimke/m3catalog/sections/Shapes.kt#CircleShape",
-              "previewId": "shape-circle__light"
-            },
-            { "nodeId": "58548:7395", "name": ".Header", "depth": 2, "link": "unlinked" }
-          ]
-        }
-      ]
-    }
-    """
-      .trimIndent()
-
-  private fun parse(text: String): DesignPagesManifest =
-    DesignPagesJson.decodeFromString(DesignPagesManifest.serializer(), text)
-
-  @Test
-  fun `parses the producer's manifest`() {
+val DesignPagesParseTest by testSuite {
+  test("parses the producer's manifest") {
     val manifest = parse(fixture)
 
     assertEquals(DESIGN_PAGES_VERSION, manifest.version)
@@ -80,16 +43,14 @@ class DesignPagesParseTest {
   }
 
   /** A node the producer left unlinked must not be drawn, even if a stale preview id survives. */
-  @Test
-  fun `an unlinked node is never renderable`() {
+  test("an unlinked node is never renderable") {
     val node =
       PageNode(nodeId = "1:2", previewId = "something__light", link = PageNodeLink.UNLINKED)
     assertNull(node.renderablePreviewId)
   }
 
   /** A ref is derivable from the manifest, so a producer that wrote none still deep-links. */
-  @Test
-  fun `refFor fills in a missing ref`() {
+  test("refFor fills in a missing ref") {
     val manifest = parse(fixture)
     val header = manifest.pages.single().nodes.last()
     assertEquals("figma:ocdacdEsnHipMJD3egzxKb/58548:7395", manifest.refFor(header))
@@ -100,8 +61,7 @@ class DesignPagesParseTest {
    * describes a surface that no longer exists, and its raster carries nothing addressable — so it
    * is refused rather than half-read. A stale delivery branch shows no pages, not a dead page.
    */
-  @Test
-  fun `the retired page-backdrop version is refused`() {
+  test("the retired page-backdrop version is refused") {
     assertFalse(supportsDesignPagesVersion(1))
     assertFalse(supportsDesignPagesVersion(DESIGN_PAGES_VERSION + 1))
     assertTrue(supportsDesignPagesVersion(DESIGN_PAGES_VERSION))
@@ -111,10 +71,44 @@ class DesignPagesParseTest {
    * A delivery branch is regenerated on its own schedule and can be newer than the server reading
    * it, so an added field must not take the whole manifest down.
    */
-  @Test
-  fun `an unknown field does not fail the parse`() {
+  test("an unknown field does not fail the parse") {
     val manifest =
       parse(fixture.replace("\"source\": \"figma\",", "\"source\": \"figma\", \"tomorrow\": 7,"))
     assertEquals(1, manifest.pages.size)
   }
 }
+
+private val fixture =
+  """
+  {
+    "version": 2,
+    "source": "figma",
+    "fileKey": "ocdacdEsnHipMJD3egzxKb",
+    "pages": [
+      {
+        "id": "shape",
+        "name": "Shape",
+        "nodeId": "58548:7093",
+        "frame": { "width": 5326.0, "height": 4497.0 },
+        "image": { "uri": "shape.svg", "format": "svg" },
+        "nodes": [
+          {
+            "nodeId": "58548:7249",
+            "name": "Shape=Circle",
+            "depth": 3,
+            "ref": "figma:ocdacdEsnHipMJD3egzxKb/58548:7249",
+            "link": "manifest",
+            "confidence": "high",
+            "code": "catalog/src/main/kotlin/ee/schimke/m3catalog/sections/Shapes.kt#CircleShape",
+            "previewId": "shape-circle__light"
+          },
+          { "nodeId": "58548:7395", "name": ".Header", "depth": 2, "link": "unlinked" }
+        ]
+      }
+    ]
+  }
+  """
+    .trimIndent()
+
+private fun parse(text: String): DesignPagesManifest =
+  DesignPagesJson.decodeFromString(DesignPagesManifest.serializer(), text)

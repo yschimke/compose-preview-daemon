@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
 import androidx.compose.runtime.reflect.getDeclaredComposableMethod
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Regression guard for the `@PreviewWrapper` wrapper-class resolution path the daemon's
@@ -32,31 +32,29 @@ import org.junit.Test
  * its own `resolveWrapper`; this one covers the duplicated daemon path that the v2 reconciliation
  * (see [RenderEngine] kdoc) eventually folds back into a shared helper.
  */
-class PreviewWrapperResolutionTest {
-
-  @Test
-  fun `upstream Remote Compose wrapper is structural without connector discovery`() {
+val PreviewWrapperResolutionTest by testSuite {
+  test("upstream Remote Compose wrapper is structural without connector discovery") {
     assertTrue(
       isStructuralWrapperFqn("androidx.compose.remote.tooling.preview.RemotePreviewWrapper"),
     )
   }
 
-  @Test
-  fun `resolveWrapperOrNull with spec FQN returns wrapper Wrap method`() {
+  test("resolveWrapperOrNull with spec FQN returns wrapper Wrap method") {
     val method =
       Class.forName("ee.schimke.composeai.daemon.PreviewWrapperResolutionFixturesKt")
         .getDeclaredComposableMethod("WrappedFixturePreview")
 
     val resolved = resolveWrapperOrNull(method, GreenBorderWrapper::class.java.name)
 
-    assertNotNull("wrapper must resolve when spec FQN is present", resolved)
+    assertNotNull(resolved, "wrapper must resolve when spec FQN is present")
     val (wrapMethod, instance) = resolved!!
-    assertSame(GreenBorderWrapper::class.java, instance.javaClass)
+    assertSame<Class<*>>(GreenBorderWrapper::class.java, instance.javaClass)
     assertEquals("Wrap", wrapMethod.asMethod().name)
   }
 
-  @Test
-  fun `resolveWrapperOrNull returns null when spec FQN is absent and annotation has binary retention`() {
+  test(
+    "resolveWrapperOrNull returns null when spec FQN is absent and annotation has binary retention",
+  ) {
     // `PreviewWrapperStandIn.kt`'s `@PreviewWrapper` mirrors upstream's
     // `AnnotationRetention.BINARY`,
     // so `Method.annotations` won't include it. This guards issue #1440's first regression: the
@@ -66,13 +64,12 @@ class PreviewWrapperResolutionTest {
         .getDeclaredComposableMethod("WrappedFixturePreview")
 
     assertNull(
-      "binary-retained @PreviewWrapper must NOT resolve via reflection — spec FQN is the only path",
       resolveWrapperOrNull(method, wrapperFqnFromSpec = null),
+      "binary-retained @PreviewWrapper must NOT resolve via reflection — spec FQN is the only path",
     )
   }
 
-  @Test
-  fun `resolveWrapperOrNull returns null when no annotation is present and no FQN supplied`() {
+  test("resolveWrapperOrNull returns null when no annotation is present and no FQN supplied") {
     val method =
       Class.forName("ee.schimke.composeai.daemon.PreviewWrapperResolutionFixturesKt")
         .getDeclaredComposableMethod("UnwrappedFixturePreview")

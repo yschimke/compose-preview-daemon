@@ -1,13 +1,12 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 
-class SettlingPixelBufferTest {
-  @Test
-  fun `reused mutable capture image still detects every alternating frame`() {
+val SettlingPixelBufferTest by testSuite {
+  test("reused mutable capture image still detects every alternating frame") {
     val image = BufferedImage(3, 2, BufferedImage.TYPE_INT_ARGB)
     var captures = 0
     var advances = 0
@@ -26,17 +25,16 @@ class SettlingPixelBufferTest {
     assertEquals(VISUAL_SETTLE_MAX_SAMPLES, captures)
     assertEquals(captures - 1, advances)
     val expected = image.getRGB(0, 0, 3, 2, null, 0, 3)
-    assertArrayEquals(expected, finalPixels)
+    assertContentEquals(expected, finalPixels)
     image.setRGB(0, 0, 0)
-    assertArrayEquals(expected, finalPixels)
+    assertContentEquals(expected, finalPixels)
 
     // A subsequent settling operation cannot overwrite the already delivered snapshot.
     sampleVisuallySettledFrames({}, { _, _ -> }) { image }
-    assertArrayEquals(expected, finalPixels)
+    assertContentEquals(expected, finalPixels)
   }
 
-  @Test
-  fun `dimension changes reset stability even when pixel counts match`() {
+  test("dimension changes reset stability even when pixel counts match") {
     val dimensions = listOf(1 to 1, 3 to 2, 2 to 3, 2 to 3, 2 to 3)
     var captures = 0
     var finalImage: BufferedImage? = null
@@ -57,6 +55,6 @@ class SettlingPixelBufferTest {
     assertEquals(5, captures)
     assertEquals(2, finalImage!!.width)
     assertEquals(3, finalImage!!.height)
-    assertArrayEquals(IntArray(6), finalPixels)
+    assertContentEquals(IntArray(6), finalPixels)
   }
 }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsNode
 import ee.schimke.composeai.xr.OrbitCamera
 import ee.schimke.composeai.xr.OrbiterAffordance
@@ -22,10 +23,9 @@ import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import org.jetbrains.skia.EncodedImageFormat
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Generates the committed `spatial-rich` fixture from real Compose: renders each panel composable
@@ -39,26 +39,11 @@ import org.junit.Test
  * without writing into the source tree.
  *
  * SPATIAL_FIXTURES_DIR=$PWD/../compose-preview-vscode/spatial-fixtures/spatial-rich \ ./gradlew
- * :daemon:desktop:test --tests '*SpatialRichFixtureGeneratorTest' --rerun-tasks
+ * :daemon:desktop:test --tests '*SpatialRichFixtureGeneratorTest*' --rerun-tasks
  */
-class SpatialRichFixtureGeneratorTest {
-
-  private val density = 2
-
-  private data class PanelSpec(
-    val id: String,
-    val label: String,
-    val isOrbiter: Boolean,
-    val edge: String?,
-    val width: Int,
-    val height: Int,
-    val pose: SpatialPose,
-    val content: @Composable () -> Unit,
-  )
-
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun generatesSceneAndSemanticsTree() {
+@OptIn(ExperimentalComposeUiApi::class)
+val SpatialRichFixtureGeneratorTest by testSuite {
+  test("generates scene and semantics tree") {
     val specs =
       listOf(
         PanelSpec(
@@ -131,111 +116,122 @@ class SpatialRichFixtureGeneratorTest {
 
     // Every panel produced a non-empty texture and a harvested 2D tree.
     for (spec in specs) {
-      assertTrue("empty texture for ${spec.id}", File(panelsDir, "${spec.id}.png").length() > 0)
+      assertTrue(File(panelsDir, "${spec.id}.png").length() > 0, "empty texture for ${spec.id}")
     }
     assertTrue(tree.root.children.size == specs.size)
   }
+}
 
-  @OptIn(ExperimentalComposeUiApi::class)
-  private fun renderAndHarvest(spec: PanelSpec, outFile: File): ComposeSemanticsNode {
-    val scene =
-      ImageComposeScene(
-        width = spec.width * density,
-        height = spec.height * density,
-        density = Density(density.toFloat()),
-      )
-    try {
-      scene.setContent { spec.content() }
-      scene.render() // settle a frame
-      val image = scene.render()
-      val png =
-        image.encodeToData(EncodedImageFormat.PNG)?.bytes
-          ?: error("PNG encode failed for ${spec.id}")
-      outFile.writeBytes(png)
-      val root =
-        scene.semanticsOwners.firstOrNull()?.unmergedRootSemanticsNode
-          ?: error("no semantics root for ${spec.id}")
-      return ComposeSemanticsDataProducer.buildPayload(root).root
-    } finally {
-      scene.close()
-    }
-  }
+private data class PanelSpec(
+  val id: String,
+  val label: String,
+  val isOrbiter: Boolean,
+  val edge: String?,
+  val width: Int,
+  val height: Int,
+  val pose: SpatialPose,
+  val content: @Composable () -> Unit,
+)
 
-  private fun buildScene(specs: List<PanelSpec>): SpatialScene =
-    SpatialScene(
-      previewId = "spatial-fixtures.spatial-rich",
-      camera =
-        OrbitCamera(target = Vec3(0.0, 0.0, 0.0), distance = 1700.0, yawDeg = 0.0, pitchDeg = -8.0),
-      panels =
-        specs
-          .filterNot { it.isOrbiter }
-          .map {
-            SpatialPanel(
-              id = it.id,
-              label = it.label,
-              poseInRoot = it.pose,
-              sizeDp = SizeDp(it.width, it.height),
-              texture = "panels/${it.id}.png",
-              parentId = null,
-            )
-          },
-      orbiters =
-        specs
-          .filter { it.isOrbiter }
-          .map {
-            OrbiterAffordance(
-              id = it.id,
-              label = it.label,
-              edge = it.edge!!,
-              poseInRoot = it.pose,
-              sizeDp = SizeDp(it.width, it.height),
-              texture = "panels/${it.id}.png",
-            )
-          },
-      environment = SpatialEnvironment(kind = "color", color = "#101014"),
+private val IDENTITY by lazy {
+  Quat(0.0, 0.0, 0.0, 1.0)
+}
+
+private fun yaw(deg: Double): Quat {
+  val a = Math.toRadians(deg) / 2
+  return Quat(0.0, sin(a), 0.0, cos(a))
+}
+
+private fun pitch(deg: Double): Quat {
+  val a = Math.toRadians(deg) / 2
+  return Quat(sin(a), 0.0, 0.0, cos(a))
+}
+
+private val density = 2
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun renderAndHarvest(spec: PanelSpec, outFile: File): ComposeSemanticsNode {
+  val scene =
+    ImageComposeScene(
+      width = spec.width * density,
+      height = spec.height * density,
+      density = Density(density.toFloat()),
     )
-
-  private fun buildTree(
-    specs: List<PanelSpec>,
-    semanticsById: Map<String, ComposeSemanticsNode>,
-  ): SpatialSemanticsTree =
-    SpatialSemanticsTree(
-      previewId = "spatial-fixtures.spatial-rich",
-      root =
-        SpatialSemanticsNode(
-          id = "subspaceRoot",
-          kind = SpatialSemanticsKind.SUBSPACE_ROOT,
-          poseInRoot = SpatialPose(Vec3(0.0, 0.0, 0.0), IDENTITY),
-          sizeDp = Size3dDp(0, 0, 0),
-          children =
-            specs.map {
-              SpatialSemanticsNode(
-                id = it.id,
-                kind =
-                  if (it.isOrbiter) SpatialSemanticsKind.ORBITER else SpatialSemanticsKind.PANEL,
-                label = it.label,
-                poseInRoot = it.pose,
-                sizeDp = Size3dDp(it.width, it.height, 0),
-                panelContent = semanticsById.getValue(it.id),
-              )
-            },
-        ),
-    )
-
-  private fun pose(x: Int, y: Int, z: Int, rotation: Quat) =
-    SpatialPose(Vec3(x.toDouble(), y.toDouble(), z.toDouble()), rotation)
-
-  private companion object {
-    val IDENTITY = Quat(0.0, 0.0, 0.0, 1.0)
-
-    fun yaw(deg: Double): Quat {
-      val a = Math.toRadians(deg) / 2
-      return Quat(0.0, sin(a), 0.0, cos(a))
-    }
-
-    fun pitch(deg: Double): Quat {
-      val a = Math.toRadians(deg) / 2
-      return Quat(sin(a), 0.0, 0.0, cos(a))
-    }
+  try {
+    scene.setContent { spec.content() }
+    scene.render() // settle a frame
+    val image = scene.render()
+    val png =
+      image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encode failed for ${spec.id}")
+    outFile.writeBytes(png)
+    val root =
+      scene.semanticsOwners.firstOrNull()?.unmergedRootSemanticsNode
+        ?: error("no semantics root for ${spec.id}")
+    return ComposeSemanticsDataProducer.buildPayload(root).root
+  } finally {
+    scene.close()
   }
 }
+
+private fun buildScene(specs: List<PanelSpec>): SpatialScene =
+  SpatialScene(
+    previewId = "spatial-fixtures.spatial-rich",
+    camera =
+      OrbitCamera(target = Vec3(0.0, 0.0, 0.0), distance = 1700.0, yawDeg = 0.0, pitchDeg = -8.0),
+    panels =
+      specs
+        .filterNot { it.isOrbiter }
+        .map {
+          SpatialPanel(
+            id = it.id,
+            label = it.label,
+            poseInRoot = it.pose,
+            sizeDp = SizeDp(it.width, it.height),
+            texture = "panels/${it.id}.png",
+            parentId = null,
+          )
+        },
+    orbiters =
+      specs
+        .filter { it.isOrbiter }
+        .map {
+          OrbiterAffordance(
+            id = it.id,
+            label = it.label,
+            edge = it.edge!!,
+            poseInRoot = it.pose,
+            sizeDp = SizeDp(it.width, it.height),
+            texture = "panels/${it.id}.png",
+          )
+        },
+    environment = SpatialEnvironment(kind = "color", color = "#101014"),
+  )
+
+private fun buildTree(
+  specs: List<PanelSpec>,
+  semanticsById: Map<String, ComposeSemanticsNode>,
+): SpatialSemanticsTree =
+  SpatialSemanticsTree(
+    previewId = "spatial-fixtures.spatial-rich",
+    root =
+      SpatialSemanticsNode(
+        id = "subspaceRoot",
+        kind = SpatialSemanticsKind.SUBSPACE_ROOT,
+        poseInRoot = SpatialPose(Vec3(0.0, 0.0, 0.0), IDENTITY),
+        sizeDp = Size3dDp(0, 0, 0),
+        children =
+          specs.map {
+            SpatialSemanticsNode(
+              id = it.id,
+              kind = if (it.isOrbiter) SpatialSemanticsKind.ORBITER else SpatialSemanticsKind.PANEL,
+              label = it.label,
+              poseInRoot = it.pose,
+              sizeDp = Size3dDp(it.width, it.height, 0),
+              panelContent = semanticsById.getValue(it.id),
+            )
+          },
+      ),
+  )
+
+private fun pose(x: Int, y: Int, z: Int, rotation: Quat) =
+  SpatialPose(Vec3(x.toDouble(), y.toDouble(), z.toDouble()), rotation)

@@ -4,12 +4,12 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
   api(project(":data-fonts-core"))
   api(project(":daemon-connector-api"))
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

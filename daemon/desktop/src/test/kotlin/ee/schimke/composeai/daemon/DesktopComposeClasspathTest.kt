@@ -1,12 +1,10 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertTrue
 
-class DesktopComposeClasspathTest {
-
-  @Test
-  fun desktopClasspathDoesNotContainAndroidxComposeUiArtifacts() {
+val DesktopComposeClasspathTest by testSuite {
+  test("desktop classpath does not contain androidx compose ui artifacts") {
     val offenders =
       System.getProperty("java.class.path")
         .split(java.io.File.pathSeparatorChar)
@@ -22,10 +20,10 @@ class DesktopComposeClasspathTest {
         .sorted()
 
     assertTrue(
+      offenders.isEmpty(),
       "Desktop daemon test classpath contains AndroidX Compose UI artifacts. " +
         "Use org.jetbrains.compose UI artifacts for Compose Multiplatform desktop.\n" +
         offenders.joinToString(separator = "\n") { " - $it" },
-      offenders.isEmpty(),
     )
   }
 }

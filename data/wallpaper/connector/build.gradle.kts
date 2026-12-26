@@ -8,6 +8,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -25,7 +26,6 @@ dependencies {
     exclude(group = "org.jetbrains.compose.runtime")
     exclude(group = "org.jetbrains.compose.ui")
   }
-  testImplementation(libs.junit)
   testImplementation(compose.desktop.currentOs)
   testImplementation(libs.jetbrains.compose.runtime)
   testImplementation(libs.jetbrains.compose.ui)

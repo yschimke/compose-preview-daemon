@@ -30,17 +30,15 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.FigmaSvgLayer
 import ee.schimke.composeai.data.layoutinspector.FigmaSvgModel
 import ee.schimke.composeai.data.layoutinspector.LayoutInspectorNode
 import ee.schimke.composeai.data.layoutinspector.LayoutInspectorPayload
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
-import org.junit.After
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
 
 /**
  * End-to-end guard for the figma-svg export of a card form (icon + two `OutlinedTextField`s + a
@@ -51,114 +49,117 @@ import org.junit.Test
  * raster target has a positive area — no `<image>`/`<rect>` collapses to 0×0. Companion to the
  * synthetic `FigmaSvgZeroBoundsTest` in `data-layoutinspector-core`.
  */
-class TcpPanelFigmaSvgTest {
-  private lateinit var rootDir: File
+val TcpPanelFigmaSvgTest by testSuite {
+  testFixture {
+    object {
+        lateinit var rootDir: File
 
-  @Before
-  fun setUp() {
-    rootDir = Files.createTempDirectory("tcp-panel-figma-svg").toFile()
-  }
+        fun setUp() {
+          rootDir = Files.createTempDirectory("tcp-panel-figma-svg").toFile()
+        }
 
-  @After
-  fun tearDown() {
-    rootDir.deleteRecursively()
-  }
+        fun tearDown() {
+          rootDir.deleteRecursively()
+        }
 
-  private fun capture(
-    width: Int,
-    height: Int,
-    density: Float,
-    content: @Composable () -> Unit,
-  ): LayoutInspectorNode {
-    val scene =
-      ImageComposeScene(
-        width = width,
-        height = height,
-        density = Density(density),
-        content = content,
-      )
-    try {
-      scene.render()
-      val root: SemanticsNode = scene.semanticsOwners.first().unmergedRootSemanticsNode
-      LayoutInspectorDataProducer.writeArtifacts(
-        rootDir = rootDir,
-        previewId = "preview",
-        root = root,
-        density = density,
-      )
-    } finally {
-      scene.close()
-    }
-    val file = rootDir.resolve("preview").resolve(LayoutInspectorDataProducer.FILE)
-    return Json.decodeFromString(LayoutInspectorPayload.serializer(), file.readText()).root
-  }
+        fun capture(
+          width: Int,
+          height: Int,
+          density: Float,
+          content: @Composable () -> Unit,
+        ): LayoutInspectorNode {
+          val scene =
+            ImageComposeScene(
+              width = width,
+              height = height,
+              density = Density(density),
+              content = content,
+            )
+          try {
+            scene.render()
+            val root: SemanticsNode = scene.semanticsOwners.first().unmergedRootSemanticsNode
+            LayoutInspectorDataProducer.writeArtifacts(
+              rootDir = rootDir,
+              previewId = "preview",
+              root = root,
+              density = density,
+            )
+          } finally {
+            scene.close()
+          }
+          val file = rootDir.resolve("preview").resolve(LayoutInspectorDataProducer.FILE)
+          return Json.decodeFromString(LayoutInspectorPayload.serializer(), file.readText()).root
+        }
 
-  /**
-   * Renders the panel through the real capture and builds the production figma-svg model.
-   *
-   * Shared by the zero-area and raster-count expectations: this is the only end-to-end exercise of
-   * a live Compose panel through `LayoutInspectorDataProducer` → `FigmaSvgModel.from` (the sibling
-   * `FigmaSvgZeroBoundsTest` is synthetic), so a new collapsed-bounds regression would otherwise
-   * sail through CI while #3080 is open.
-   */
-  private fun tcpPanelModel(): FigmaSvgModel {
-    val density = 2f
-    val root =
-      capture(width = 680, height = 640, density = density) { MaterialTheme { TcpPanel() } }
-    return FigmaSvgModel.from(
-      layout = LayoutInspectorPayload(root),
-      density = density,
-      rasterComponents = FigmaSvgModel.DEFAULT_RASTER_COMPONENTS,
-      captureCanvasDraws = true,
-    )
-  }
-
-  private fun flatten(layer: FigmaSvgLayer): List<FigmaSvgLayer> = buildList {
-    add(layer)
-    layer.children.forEach { addAll(flatten(it)) }
-  }
-
-  @Test
-  fun `the tcp connect panel exports no zero-area layers or raster targets`() {
-    val model = tcpPanelModel()
-
-    val degenerateDrawn =
-      flatten(model.root).filter {
-        (it.fill != null || it.raster != null) && (it.right <= it.left || it.bottom <= it.top)
+        /**
+         * Renders the panel through the real capture and builds the production figma-svg model.
+         *
+         * Shared by the zero-area and raster-count expectations: this is the only end-to-end
+         * exercise of a live Compose panel through `LayoutInspectorDataProducer` →
+         * `FigmaSvgModel.from` (the sibling `FigmaSvgZeroBoundsTest` is synthetic), so a new
+         * collapsed-bounds regression would otherwise sail through CI while #3080 is open.
+         */
+        fun tcpPanelModel(): FigmaSvgModel {
+          val density = 2f
+          val root =
+            capture(width = 680, height = 640, density = density) { MaterialTheme { TcpPanel() } }
+          return FigmaSvgModel.from(
+            layout = LayoutInspectorPayload(root),
+            density = density,
+            rasterComponents = FigmaSvgModel.DEFAULT_RASTER_COMPONENTS,
+            captureCanvasDraws = true,
+          )
+        }
       }
-    assertTrue(
-      "no drawn layer may collapse to zero area; offenders=" +
-        degenerateDrawn.map { "${it.name}(${it.left},${it.top},${it.right},${it.bottom})" },
-      degenerateDrawn.isEmpty(),
-    )
-
-    val degenerateRasters =
-      model.rasterTargets.filter { it.right <= it.left || it.bottom <= it.top }
-    assertTrue(
-      "no raster target may collapse to zero area; offenders=" +
-        degenerateRasters.map { "${it.nodeId}(${it.left},${it.top},${it.right},${it.bottom})" },
-      degenerateRasters.isEmpty(),
-    )
-
-    assertTrue(
-      "the button fill must survive as a positive-area vector layer",
-      flatten(model.root).any { it.fill != null && it.right > it.left && it.bottom > it.top },
-    )
+      .apply { setUp() }
   }
+    .closeWith { tearDown() }
+    .asContextForEach {
+      test("the tcp connect panel exports no zero-area layers or raster targets") {
+        val model = tcpPanelModel()
 
-  @Test
-  fun `the tcp connect panel exports a raster target for the icon and both text fields`() {
-    val model = tcpPanelModel()
-    assertTrue(
-      "expected both text fields to be raster targets " +
-        "(got ${model.rasterTargets.size}: ${model.rasterTargets.map { it.nodeId }})",
-      model.rasterTargets.size >= 2,
-    )
-    assertTrue(
-      "expected the header icon to survive as an editable vector layer",
-      flatten(model.root).any { it.vector != null },
-    )
-  }
+        val degenerateDrawn =
+          flatten(model.root).filter {
+            (it.fill != null || it.raster != null) && (it.right <= it.left || it.bottom <= it.top)
+          }
+        assertTrue(
+          degenerateDrawn.isEmpty(),
+          "no drawn layer may collapse to zero area; offenders=" +
+            degenerateDrawn.map { "${it.name}(${it.left},${it.top},${it.right},${it.bottom})" },
+        )
+
+        val degenerateRasters =
+          model.rasterTargets.filter { it.right <= it.left || it.bottom <= it.top }
+        assertTrue(
+          degenerateRasters.isEmpty(),
+          "no raster target may collapse to zero area; offenders=" +
+            degenerateRasters.map { "${it.nodeId}(${it.left},${it.top},${it.right},${it.bottom})" },
+        )
+
+        assertTrue(
+          flatten(model.root).any { it.fill != null && it.right > it.left && it.bottom > it.top },
+          "the button fill must survive as a positive-area vector layer",
+        )
+      }
+
+      test("the tcp connect panel exports a raster target for the icon and both text fields") {
+        val model = tcpPanelModel()
+        assertTrue(
+          model.rasterTargets.size >= 2,
+          "expected both text fields to be raster targets " +
+            "(got ${model.rasterTargets.size}: ${model.rasterTargets.map { it.nodeId }})",
+        )
+        assertTrue(
+          flatten(model.root).any { it.vector != null },
+          "expected the header icon to survive as an editable vector layer",
+        )
+      }
+    }
+}
+
+private fun flatten(layer: FigmaSvgLayer): List<FigmaSvgLayer> = buildList {
+  add(layer)
+  layer.children.forEach { addAll(flatten(it)) }
 }
 
 /**

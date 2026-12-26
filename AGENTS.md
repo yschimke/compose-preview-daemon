@@ -61,6 +61,22 @@ release here is a minor ([`pr-title.yml`](.github/workflows/pr-title.yml) reject
 CI's `ktfmtCheckAll` is a hard gate. Before each commit touching `*.kt` / `*.kts`, run
 `./gradlew ktfmtFormatAll` (or `./gradlew :<module>:ktfmtFormat`) and stage the result.
 
+### Write tests with TestBalloon
+
+New tests are [TestBalloon](https://infix-de.github.io/testBalloon/) suites, not JUnit:
+`val FooTest by testSuite { test("...") { } }`, asserting with `kotlin.test`. Per-test state goes in a
+`testFixture`, and a table of cases is a loop around `test`, so each case has a name. A module gets it
+from `id("composeai.testballoon-conventions")`, after the Kotlin or Android plugin.
+
+- **Robolectric tests stay on JUnit 4**, in the same modules, through JUnit's vintage engine. A module's
+  suites all run in one JVM, and `:daemon:android` needs one JVM per class (`forkEvery = 1`): a second
+  Robolectric sandbox in a JVM crashes it. So there, and in any Android module, a test that starts
+  Robolectric directly or through `RobolectricHost` is not a suite.
+- A Gradle test filter needs wildcards on both sides, `'*FooTest*'`, in `--tests` and in
+  `includeTestsMatching`.
+- Test setup in `build-logic` goes between `// test-only: begin` and `// test-only: end`, or a change to
+  it publishes every module.
+
 ### The published surface
 
 Every module under `api/`, `daemon/`, `data/`, `renderers/` and `runtimes/` publishes to Maven

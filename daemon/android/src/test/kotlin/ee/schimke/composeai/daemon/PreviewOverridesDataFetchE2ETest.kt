@@ -1,16 +1,15 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.bridge.SandboxPreviewOverridesBridge
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /**
  * End-to-end verification that the opt-in `previewOverride*` knobs a screen declares *inside the
@@ -31,117 +30,135 @@ import org.junit.rules.TemporaryFolder
  * render-result wire shape `JsonRpcServer.handleRenderFinished` feeds
  * `extensions.activeDataProducts().onRender(...)`.
  */
-class PreviewOverridesDataFetchE2ETest {
+val PreviewOverridesDataFetchE2ETest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  @After
-  fun resetBridge() {
-    // JVM-wide singleton; sibling test classes / methods that exercised the sandbox can leak
-    // declarations into ours. Wipe every preview scope so each assertion sees only its own render.
-    SandboxPreviewOverridesBridge.resetAll()
-  }
-
-  @Test
-  fun `dataFetch returns the knobs the rendered screen declared`() {
-    val outputDir = tempFolder.newFolder("renders-overrides-fetch")
-    System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
-    System.setProperty("roborazzi.test.record", "true")
-    val previewId = "overridable-square-fetch"
-    val manifest =
-      PreviewManifest(
-        previews =
-          listOf(
-            PreviewManifestEntry(
-              id = previewId,
-              className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-              functionName = "OverridableSquare",
-              widthPx = 32,
-              heightPx = 32,
-              density = 1.0f,
-              outputBaseName = previewId,
-            ),
-          ),
-      )
-    val host = PreviewManifestRouter(manifest = manifest)
-    val registry = PreviewOverridesDataProductRegistry()
-    host.start()
-    SandboxPreviewOverridesBridge.resetAll()
-    try {
-      // Plain render (no override seed): the always-on `data/overrides` planner installs
-      // `LocalPreviewOverrideHost`, and `OverridableSquare`'s `previewOverride*` calls record
-      // `fill`
-      // + `label` into the sandbox-CL controller, which forwards them to the bridge.
-      val result =
-        host.submit(
-          RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
-          timeoutMs = 120_000,
-        )
-      assertNotNull("pngPath must be populated", result.artifact.pathOrNull())
-
-      // Hand the result to the registry the way `JsonRpcServer.handleRenderFinished` does. The
-      // registry's `onRender` reads the bridge snapshot (host-CL read of the sandbox-CL
-      // declarations).
-      registry.onRender(previewId, result, overrides = null, previewContext = result.previewContext)
-
-      val outcome = registry.fetch(previewId, "compose/overrides", params = null, inline = true)
-      val ok = outcome as DataProductRegistry.Outcome.Ok
-      val declarations = ok.result.payload!!.jsonObject["declarations"]!!.jsonArray
-
-      // The two declared knobs cross the sandbox boundary, in declaration order, with their types.
-      // If this drops, either the controller's bridge forward stopped (`PreviewOverrideController
-      // .record`), the bridge package isn't do-not-acquire (`SandboxHoldingRunner`), or the
-      // registry's
-      // bridge read regressed (`readDeclarationsAcrossClassloaders`).
-      val keys = declarations.map { it.jsonObject["key"]!!.jsonPrimitive.content }
-      val types = declarations.map { it.jsonObject["type"]!!.jsonPrimitive.content }
-      assertEquals(listOf("fill", "label"), keys)
-      assertEquals(listOf("color", "string"), types)
-    } finally {
-      host.shutdown()
+      fun resetBridge() {
+        // JVM-wide singleton; sibling test classes / methods that exercised the sandbox can leak
+        // declarations into ours. Wipe every preview scope so each assertion sees only its own
+        // render.
+        SandboxPreviewOverridesBridge.resetAll()
+      }
     }
   }
-
-  @Test
-  fun `dataFetch is NotAvailable for a preview that declared no knobs`() {
-    val outputDir = tempFolder.newFolder("renders-overrides-empty")
-    System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
-    System.setProperty("roborazzi.test.record", "true")
-    val previewId = "red-square-no-knobs"
-    val manifest =
-      PreviewManifest(
-        previews =
-          listOf(
-            PreviewManifestEntry(
-              id = previewId,
-              className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-              functionName = "RedSquare",
-              widthPx = 16,
-              heightPx = 16,
-              density = 1.0f,
-              outputBaseName = previewId,
-            ),
-          ),
-      )
-    val host = PreviewManifestRouter(manifest = manifest)
-    val registry = PreviewOverridesDataProductRegistry()
-    host.start()
-    SandboxPreviewOverridesBridge.resetAll()
-    try {
-      val result =
-        host.submit(
-          RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
-          timeoutMs = 120_000,
-        )
-      assertNotNull("pngPath must be populated", result.artifact.pathOrNull())
-      registry.onRender(previewId, result, overrides = null, previewContext = result.previewContext)
-      assertTrue(
-        "a preview with no previewOverride* calls must not advertise compose/overrides",
-        registry.fetch(previewId, "compose/overrides", params = null, inline = true)
-          is DataProductRegistry.Outcome.NotAvailable,
-      )
-    } finally {
-      host.shutdown()
+    .closeWith {
+      resetBridge()
+      tempFolder.deleteRecursively()
     }
-  }
+    .asContextForEach {
+      test("dataFetch returns the knobs the rendered screen declared") {
+        val outputDir = tempFolder.resolve("renders-overrides-fetch").apply { mkdirs() }
+        System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
+        System.setProperty("roborazzi.test.record", "true")
+        val previewId = "overridable-square-fetch"
+        val manifest =
+          PreviewManifest(
+            previews =
+              listOf(
+                PreviewManifestEntry(
+                  id = previewId,
+                  className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                  functionName = "OverridableSquare",
+                  widthPx = 32,
+                  heightPx = 32,
+                  density = 1.0f,
+                  outputBaseName = previewId,
+                ),
+              ),
+          )
+        val host = PreviewManifestRouter(manifest = manifest)
+        val registry = PreviewOverridesDataProductRegistry()
+        host.start()
+        SandboxPreviewOverridesBridge.resetAll()
+        try {
+          // Plain render (no override seed): the always-on `data/overrides` planner installs
+          // `LocalPreviewOverrideHost`, and `OverridableSquare`'s `previewOverride*` calls record
+          // `fill`
+          // + `label` into the sandbox-CL controller, which forwards them to the bridge.
+          val result =
+            host.submit(
+              RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
+              timeoutMs = 120_000,
+            )
+          assertNotNull(result.artifact.pathOrNull(), "pngPath must be populated")
+
+          // Hand the result to the registry the way `JsonRpcServer.handleRenderFinished` does. The
+          // registry's `onRender` reads the bridge snapshot (host-CL read of the sandbox-CL
+          // declarations).
+          registry.onRender(
+            previewId,
+            result,
+            overrides = null,
+            previewContext = result.previewContext,
+          )
+
+          val outcome = registry.fetch(previewId, "compose/overrides", params = null, inline = true)
+          val ok = outcome as DataProductRegistry.Outcome.Ok
+          val declarations = ok.result.payload!!.jsonObject["declarations"]!!.jsonArray
+
+          // The two declared knobs cross the sandbox boundary, in declaration order, with their
+          // types.
+          // If this drops, either the controller's bridge forward stopped
+          // (`PreviewOverrideController
+          // .record`), the bridge package isn't do-not-acquire (`SandboxHoldingRunner`), or the
+          // registry's
+          // bridge read regressed (`readDeclarationsAcrossClassloaders`).
+          val keys = declarations.map { it.jsonObject["key"]!!.jsonPrimitive.content }
+          val types = declarations.map { it.jsonObject["type"]!!.jsonPrimitive.content }
+          assertEquals(listOf("fill", "label"), keys)
+          assertEquals(listOf("color", "string"), types)
+        } finally {
+          host.shutdown()
+        }
+      }
+
+      test("dataFetch is NotAvailable for a preview that declared no knobs") {
+        val outputDir = tempFolder.resolve("renders-overrides-empty").apply { mkdirs() }
+        System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
+        System.setProperty("roborazzi.test.record", "true")
+        val previewId = "red-square-no-knobs"
+        val manifest =
+          PreviewManifest(
+            previews =
+              listOf(
+                PreviewManifestEntry(
+                  id = previewId,
+                  className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                  functionName = "RedSquare",
+                  widthPx = 16,
+                  heightPx = 16,
+                  density = 1.0f,
+                  outputBaseName = previewId,
+                ),
+              ),
+          )
+        val host = PreviewManifestRouter(manifest = manifest)
+        val registry = PreviewOverridesDataProductRegistry()
+        host.start()
+        SandboxPreviewOverridesBridge.resetAll()
+        try {
+          val result =
+            host.submit(
+              RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
+              timeoutMs = 120_000,
+            )
+          assertNotNull(result.artifact.pathOrNull(), "pngPath must be populated")
+          registry.onRender(
+            previewId,
+            result,
+            overrides = null,
+            previewContext = result.previewContext,
+          )
+          assertTrue(
+            registry.fetch(previewId, "compose/overrides", params = null, inline = true)
+              is DataProductRegistry.Outcome.NotAvailable,
+            "a preview with no previewOverride* calls must not advertise compose/overrides",
+          )
+        } finally {
+          host.shutdown()
+        }
+      }
+    }
 }

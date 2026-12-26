@@ -1,29 +1,25 @@
 package ee.schimke.composeai.preview.svg
 
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
-class SvgAssetTest {
-  @Test
-  fun loadsAssetFromClasspath() {
+val SvgAssetTest by testSuite {
+  test("loads asset from classpath") {
     val bytes = loadSvgAsset("svg/test-badge.svg")
-    assertTrue("expected SVG content", bytes.decodeToString().contains("<svg"))
+    assertTrue(bytes.decodeToString().contains("<svg"), "expected SVG content")
   }
 
-  @Test
-  fun toleratesLeadingSlash() {
-    assertArrayEquals(loadSvgAsset("svg/test-badge.svg"), loadSvgAsset("/svg/test-badge.svg"))
+  test("tolerates leading slash") {
+    assertContentEquals(loadSvgAsset("svg/test-badge.svg"), loadSvgAsset("/svg/test-badge.svg"))
   }
 
-  @Test
-  fun missingAssetThrowsHelpfully() {
-    val ex =
-      assertThrows(IllegalArgumentException::class.java) { loadSvgAsset("svg/does-not-exist.svg") }
+  test("missing asset throws helpfully") {
+    val ex = assertFailsWith<IllegalArgumentException> { loadSvgAsset("svg/does-not-exist.svg") }
     assertTrue(
-      "message should point at src/main/resources",
       ex.message!!.contains("src/main/resources"),
+      "message should point at src/main/resources",
     )
   }
 }

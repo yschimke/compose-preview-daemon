@@ -1,10 +1,10 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import de.infix.testBalloon.framework.core.testSuite
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Android-backend regression guard for issue #3324 — a **retired** (composed but unplaced)
@@ -21,64 +21,77 @@ import org.junit.rules.TemporaryFolder
  * [ScrolledLazyColumnPreview] reproduces it on the backend the defect was reported on: the list
  * scrolls to row 9 before capture, so rows 1…8 are retired.
  */
-class FigmaSvgRetiredSlotTest {
-
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  @Test
-  fun `a retired lazy row is not exported over the visible screen`() {
-    val outputDir = tempFolder.newFolder("renders-retired-slot")
-    System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
-    System.setProperty("roborazzi.test.record", "true")
-    val manifest =
-      PreviewManifest(
-        previews =
-          listOf(
-            PreviewManifestEntry(
-              id = "retired-slot",
-              className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-              functionName = "ScrolledLazyColumnPreview",
-              widthPx = 200,
-              heightPx = 520,
-              density = 1.0f,
-              outputBaseName = "retired-slot",
-            ),
-          ),
-      )
-    val host = PreviewManifestRouter(manifest = manifest)
-    host.start()
-    try {
-      host.submit(
-        RenderRequest.Render(target = RenderTarget.Preview(previewId = "retired-slot")),
-        timeoutMs = 120_000,
-      )
-    } finally {
-      host.shutdown()
+val FigmaSvgRetiredSlotTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
     }
-    val svg =
-      outputDir.parentFile!!.resolve("data").resolve("retired-slot").resolve("compose-figma.svg")
-    assertTrue("figma SVG must be produced: ${svg.absolutePath}", svg.exists())
-    val text = svg.readText()
-    // Every exported row must sit at its own place. A retired row carries no placement of its own,
-    // so the ghosts all stacked at the same recovered parent origin — several rows sharing one `y`
-    // is exactly the defect, and asserting it this way stays true however many rows Compose happens
-    // to retire for a given viewport.
-    val rows =
-      Regex("<text[^>]*\\by=\"([0-9.]+)\"[^>]*>Row ([0-9]+)</text>")
-        .findAll(text)
-        .map { it.groupValues[2].toInt() to it.groupValues[1].toDouble() }
-        .toList()
-    assertTrue("the visible rows must still be exported (got $rows)", rows.any { it.first == 9 })
-    val stacked = rows.groupBy { it.second }.filterValues { it.size > 1 }
-    assertEquals(
-      "no two rows may be exported at the same y (retired ghosts):\n$text",
-      emptyMap<Double, List<Pair<Int, Double>>>(),
-      stacked,
-    )
-    assertEquals(
-      "the exported rows must run down the screen in index order (got $rows)",
-      rows.sortedBy { it.first },
-      rows.sortedBy { it.second },
-    )
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("a retired lazy row is not exported over the visible screen") {
+        val outputDir = tempFolder.resolve("renders-retired-slot").apply { mkdirs() }
+        System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
+        System.setProperty("roborazzi.test.record", "true")
+        val manifest =
+          PreviewManifest(
+            previews =
+              listOf(
+                PreviewManifestEntry(
+                  id = "retired-slot",
+                  className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                  functionName = "ScrolledLazyColumnPreview",
+                  widthPx = 200,
+                  heightPx = 520,
+                  density = 1.0f,
+                  outputBaseName = "retired-slot",
+                ),
+              ),
+          )
+        val host = PreviewManifestRouter(manifest = manifest)
+        host.start()
+        try {
+          host.submit(
+            RenderRequest.Render(target = RenderTarget.Preview(previewId = "retired-slot")),
+            timeoutMs = 120_000,
+          )
+        } finally {
+          host.shutdown()
+        }
+        val svg =
+          outputDir.parentFile!!
+            .resolve("data")
+            .resolve("retired-slot")
+            .resolve("compose-figma.svg")
+        assertTrue(svg.exists(), "figma SVG must be produced: ${svg.absolutePath}")
+        val text = svg.readText()
+        // Every exported row must sit at its own place. A retired row carries no placement of its
+        // own,
+        // so the ghosts all stacked at the same recovered parent origin — several rows sharing one
+        // `y`
+        // is exactly the defect, and asserting it this way stays true however many rows Compose
+        // happens
+        // to retire for a given viewport.
+        val rows =
+          Regex("<text[^>]*\\by=\"([0-9.]+)\"[^>]*>Row ([0-9]+)</text>")
+            .findAll(text)
+            .map { it.groupValues[2].toInt() to it.groupValues[1].toDouble() }
+            .toList()
+        assertTrue(
+          rows.any { it.first == 9 },
+          "the visible rows must still be exported (got $rows)",
+        )
+        val stacked = rows.groupBy { it.second }.filterValues { it.size > 1 }
+        assertEquals(
+          emptyMap<Double, List<Pair<Int, Double>>>(),
+          stacked,
+          "no two rows may be exported at the same y (retired ghosts):\n$text",
+        )
+        assertEquals(
+          rows.sortedBy { it.first },
+          rows.sortedBy { it.second },
+          "the exported rows must run down the screen in index order (got $rows)",
+        )
+      }
+    }
 }

@@ -8,6 +8,7 @@ plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 /**
@@ -171,7 +172,6 @@ dependencies {
   // runtime rather than by type, precisely so no published renderer artefact depends on it — this
   // is the test proving that resolution works, so the dependency belongs here and nowhere else.
   testImplementation(project(":preview-annotations"))
-  testImplementation(libs.junit)
   testImplementation(libs.okio.fakefilesystem)
 
   // Deliberately NOT a test dependency: it is resolved into its own configuration and handed to the
@@ -208,14 +208,14 @@ val forwardComposeSystemThemeTest =
     testClassesDirs = testSourceSet.output.classesDirs
     classpath = testSourceSet.output + sourceSets.main.get().output + composeForwardTestRuntime
     filter {
-      includeTestsMatching("ee.schimke.composeai.renderer.UiModeSystemThemeTest")
+      includeTestsMatching("*.UiModeSystemThemeTest*")
       // Compose 1.12 is where the EDT-dispatched RectManager defragment turns into a thrown
       // "LayoutNode N not found in RectList"; on the production 1.11 line the same race only
       // corrupts the list silently, so this regression test is only a real gate here.
-      includeTestsMatching("ee.schimke.composeai.renderer.DesktopUiThreadRectListRaceTest")
+      includeTestsMatching("*.DesktopUiThreadRectListRaceTest*")
       // Motion captures step the harness clock exactly; 1.12 reworked when the harness runs a frame
       // (its idle path never does), so the frame-timing invariant is pinned on both lines.
-      includeTestsMatching("ee.schimke.composeai.renderer.DesktopAnimatedFrameTimingTest")
+      includeTestsMatching("*.DesktopAnimatedFrameTimingTest*")
     }
     shouldRunAfter(tasks.test)
   }

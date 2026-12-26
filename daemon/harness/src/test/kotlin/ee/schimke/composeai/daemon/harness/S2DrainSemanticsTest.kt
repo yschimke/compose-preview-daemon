@@ -1,15 +1,15 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S2 — Lifecycle drain semantics (no-mid-render-cancellation)** from
@@ -32,10 +32,8 @@ import org.junit.Test
  * `JsonRpcServer.kt` § "Threading model"), this scenario is the regression test
  * [PREDICTIVE.md § 9](../../../../docs/daemon/PREDICTIVE.md#9-decisions-made) promises.
  */
-class S2DrainSemanticsTest {
-
-  @Test
-  fun s2_drain_semantics() {
+val S2DrainSemanticsTest by testSuite {
+  test("s2 drain semantics") {
     val paths = HarnessTestSupport.scenario("s2")
     val previewId = "preview-slow"
 
@@ -66,25 +64,25 @@ class S2DrainSemanticsTest {
       // 5. Now the shutdown response is allowed to arrive — and must.
       val shutdownResponse = client.awaitResponse(shutdownId, timeout = 30.seconds)
       val shutdownReceivedAtMs = System.currentTimeMillis()
-      assertNotNull("shutdown must return a response object", shutdownResponse)
+      assertNotNull(shutdownResponse, "shutdown must return a response object")
       assertTrue(
+        shutdownReceivedAtMs >= finishedReceivedAtMs,
         "shutdown response must NOT precede renderFinished " +
           "(finished=${finishedReceivedAtMs}, shutdown=${shutdownReceivedAtMs})",
-        shutdownReceivedAtMs >= finishedReceivedAtMs,
       )
 
       // 6. PNG must exist.
       val reportedPath =
         finished["params"]?.jsonObject?.get("pngPath")?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFinished.pngPath must be present", reportedPath)
+      assertNotNull(reportedPath, "renderFinished.pngPath must be present")
       assertTrue(
-        "renderFinished.pngPath must reference an existing file: $reportedPath",
         File(reportedPath!!).exists(),
+        "renderFinished.pngPath must reference an existing file: $reportedPath",
       )
 
       // 7. exit + clean process exit.
       val exitCode = client.sendExitAndWait()
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
 
       // 8. Latency record (S7).
       paths.latency.record(

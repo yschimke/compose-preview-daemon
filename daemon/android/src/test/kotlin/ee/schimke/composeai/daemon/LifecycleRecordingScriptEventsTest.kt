@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Pins [LifecycleRecordingScriptEvents] — the Android-only lifecycle-driven script-event descriptor
@@ -13,10 +13,8 @@ import org.junit.Test
  * dispatch routing is pinned in [AndroidRecordingSessionTest]; this test keeps the descriptor side
  * honest.
  */
-class LifecycleRecordingScriptEventsTest {
-
-  @Test
-  fun `descriptor advertises one lifecycle event id per wired transition`() {
+val LifecycleRecordingScriptEventsTest by testSuite {
+  test("descriptor advertises one lifecycle event id per wired transition") {
     val descriptor = LifecycleRecordingScriptEvents.descriptor
     assertEquals("lifecycle", descriptor.id.value)
     val ids = descriptor.recordingScriptEvents.map { it.id }.toSet()
@@ -29,23 +27,21 @@ class LifecycleRecordingScriptEventsTest {
       ids,
     )
     val allSupported = descriptor.recordingScriptEvents.all { it.supported }
-    assertTrue("every wired lifecycle event id must advertise supported = true", allSupported)
+    assertTrue(allSupported, "every wired lifecycle event id must advertise supported = true")
   }
 
-  @Test
-  fun `wired event set covers pause resume stop without destroy`() {
+  test("wired event set covers pause resume stop without destroy") {
     assertEquals(
       setOf("lifecycle.pause", "lifecycle.resume", "lifecycle.stop"),
       LifecycleRecordingScriptEvents.WIRED_EVENTS,
     )
     assertTrue(
-      "destroy must stay out of v1 — moving the scenario to DESTROYED breaks subsequent renders",
       "lifecycle.destroy" !in LifecycleRecordingScriptEvents.WIRED_EVENTS,
+      "destroy must stay out of v1 — moving the scenario to DESTROYED breaks subsequent renders",
     )
   }
 
-  @Test
-  fun `descriptors convenience list wraps the single descriptor`() {
+  test("descriptors convenience list wraps the single descriptor") {
     assertEquals(
       listOf(LifecycleRecordingScriptEvents.descriptor),
       LifecycleRecordingScriptEvents.descriptors,

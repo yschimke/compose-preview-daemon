@@ -1,26 +1,17 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.data.overrides.PreviewOverrideType
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * Pins what a desktop bake now publishes for a **parameter knob** — the seam that lets a CMP
  * preview migrated off `previewOverride*` still fill `<stem>.overrides.json`, which is where
  * `compose-preview serve` reads its control list from even against a live daemon.
  */
-class PreviewKnobBakeTest {
-
-  private val knobs =
-    listOf(
-      PreviewKnobSpec("title", 0, "STRING", "Shopping list"),
-      PreviewKnobSpec("count", 1, "INT", "3"),
-      PreviewKnobSpec("enabled", 2, "BOOLEAN", "true"),
-    )
-
-  @Test
-  fun `the payload the plugin sends is previews-json's own knobs array`() {
+val PreviewKnobBakeTest by testSuite {
+  test("the payload the plugin sends is previews-json's own knobs array") {
     // Serialized plugin-side straight off `PreviewKnob`, so this is the shape discovery writes.
     val parsed =
       PreviewKnobBake.parse(
@@ -34,8 +25,7 @@ class PreviewKnobBakeTest {
     assertEquals(knobs, parsed)
   }
 
-  @Test
-  fun `a knob with no recoverable default still arrives, it just cannot be declared`() {
+  test("a knob with no recoverable default still arrives, it just cannot be declared") {
     val parsed = PreviewKnobBake.parse("""[{"name":"title","index":0,"type":"STRING"}]""")
     assertEquals(listOf(PreviewKnobSpec("title", 0, "STRING", null)), parsed)
     // It still binds a seed…
@@ -51,8 +41,7 @@ class PreviewKnobBakeTest {
     assertEquals(emptyList<String>(), PreviewKnobBake.declarations(parsed, null).map { it.key })
   }
 
-  @Test
-  fun `an entry missing a load-bearing field is dropped rather than defaulted`() {
+  test("an entry missing a load-bearing field is dropped rather than defaulted") {
     // A knob with an invented name or position would bind a seed to the WRONG parameter, which is
     // worse than the knob not existing.
     assertEquals(
@@ -64,8 +53,7 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `a malformed payload costs this preview its controls, not the capture`() {
+  test("a malformed payload costs this preview its controls, not the capture") {
     // Best-effort by design: failing the render would turn a wiring bug into a broken build, and
     // every parameter still renders at its compiled default.
     assertEquals(emptyList<PreviewKnobSpec>(), PreviewKnobBake.parse("not json"))
@@ -73,8 +61,7 @@ class PreviewKnobBakeTest {
     assertEquals(emptyList<PreviewKnobSpec>(), PreviewKnobBake.parse(""))
   }
 
-  @Test
-  fun `a preview nobody seeded still declares every knob at its author default`() {
+  test("a preview nobody seeded still declares every knob at its author default") {
     val declarations = PreviewKnobBake.declarations(knobs, seeds = null)
 
     assertEquals(listOf("title", "count", "enabled"), declarations.map { it.key })
@@ -94,8 +81,7 @@ class PreviewKnobBakeTest {
     assertEquals(listOf(null, null, null), declarations.map { it.index })
   }
 
-  @Test
-  fun `current reports the seeded value so the control cannot disagree with the pixels`() {
+  test("current reports the seeded value so the control cannot disagree with the pixels") {
     val declarations =
       PreviewKnobBake.declarations(knobs, mapOf("count" to PreviewOverrideValue.IntValue(9)))
 
@@ -103,8 +89,7 @@ class PreviewKnobBakeTest {
     assertEquals(PreviewOverrideValue.IntValue(3), declarations[1].default)
   }
 
-  @Test
-  fun `Long and Double are declared as text because the type set has no wider numerics`() {
+  test("Long and Double are declared as text because the type set has no wider numerics") {
     val declarations =
       PreviewKnobBake.declarations(
         listOf(
@@ -130,8 +115,7 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `a kind this renderer does not know is dropped rather than guessed at`() {
+  test("a kind this renderer does not know is dropped rather than guessed at") {
     val newer = listOf(PreviewKnobSpec("accent", 0, "SOMETHING_NEWER", "#FF42A5F5"))
     assertEquals(emptyList<String>(), PreviewKnobBake.declarations(newer, null).map { it.key })
     assertEquals(
@@ -140,16 +124,14 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `a partial seed leaves every unnamed position null for the defaults mask to fill`() {
+  test("a partial seed leaves every unnamed position null for the defaults mask to fill") {
     assertEquals(
       listOf(null, null, false),
       PreviewKnobBake.seedArgs(knobs, mapOf("enabled" to PreviewOverrideValue.BooleanValue(false))),
     )
   }
 
-  @Test
-  fun `the array is sized by the highest index so a non-knob parameter keeps its slot`() {
+  test("the array is sized by the highest index so a non-knob parameter keeps its slot") {
     // `index` is a position in the FULL value-parameter list: a `modifier: Modifier = Modifier`
     // ahead of the knob is defaulted but not seedable, and its slot must stay null.
     assertEquals(
@@ -161,8 +143,7 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `a seed that is not a valid value of its knob kind falls back to the author default`() {
+  test("a seed that is not a valid value of its knob kind falls back to the author default") {
     // Coercing `"yes"` to `true` would publish a capture that disagrees with what was asked for.
     assertEquals(
       emptyList<Any?>(),
@@ -178,8 +159,7 @@ class PreviewKnobBakeTest {
     )
   }
 
-  @Test
-  fun `nothing to bind keeps the zero-argument invoke a plain preview has always used`() {
+  test("nothing to bind keeps the zero-argument invoke a plain preview has always used") {
     assertEquals(emptyList<Any?>(), PreviewKnobBake.seedArgs(emptyList(), null))
     assertEquals(emptyList<Any?>(), PreviewKnobBake.seedArgs(knobs, emptyMap()))
     // A seed naming no declared parameter is the other format's key — the controller takes it.
@@ -190,8 +170,7 @@ class PreviewKnobBakeTest {
     assertEquals(emptyList<Any?>(), PreviewKnobBake.declarations(emptyList(), null))
   }
 
-  @Test
-  fun `an absent property means a preview with no knobs`() {
+  test("an absent property means a preview with no knobs") {
     System.clearProperty(PreviewKnobBake.KNOBS_PROPERTY)
     assertEquals(emptyList<PreviewKnobSpec>(), PreviewKnobBake.fromSystemProperty())
     try {
@@ -208,3 +187,10 @@ class PreviewKnobBakeTest {
     }
   }
 }
+
+private val knobs =
+  listOf(
+    PreviewKnobSpec("title", 0, "STRING", "Shopping list"),
+    PreviewKnobSpec("count", 1, "INT", "3"),
+    PreviewKnobSpec("enabled", 2, "BOOLEAN", "true"),
+  )

@@ -1,11 +1,11 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * B-desktop.1.3 DoD: submit 10 dummy renders to a single host instance; assert all complete and the
@@ -18,15 +18,12 @@ import org.junit.Test
  * `DesktopHost` were spawning a new render thread per submission, or otherwise recycling the
  * runtime per request, this test would catch it.
  */
-class DesktopHostTest {
-
-  @Test
-  fun desktopDoesNotAdvertiseAndroidSdk() {
+val DesktopHostTest by testSuite {
+  test("desktop does not advertise android sdk") {
     assertNull(DesktopHost().androidSdk)
   }
 
-  @Test
-  fun tenRendersShareOneRenderThreadClassloader() {
+  test("ten renders share one render thread classloader") {
     val host = DesktopHost()
     host.start()
     try {
@@ -44,10 +41,10 @@ class DesktopHostTest {
       // rather than any classloader's overridden hashCode().
       val classLoaderHashes = results.map { it.classLoaderHashCode }.toSet()
       assertEquals(
-        "expected exactly one classloader across 10 renders, saw $classLoaderHashes " +
-          "(per-render names: ${results.map { it.classLoaderName }.toSet()})",
         1,
         classLoaderHashes.size,
+        "expected exactly one classloader across 10 renders, saw $classLoaderHashes " +
+          "(per-render names: ${results.map { it.classLoaderName }.toSet()})",
       )
 
       // Sanity-check the classloader name is non-null and resembles a JVM app classloader. We
@@ -64,8 +61,8 @@ class DesktopHostTest {
     // render thread; this assertion catches a future regression that introduces a stray
     // `interrupt()` call.
     assertFalse(
-      "render thread observed an InterruptedException — DESIGN § 9 invariant violated",
       host.renderThreadInterrupted,
+      "render thread observed an InterruptedException — DESIGN § 9 invariant violated",
     )
   }
 
@@ -76,29 +73,27 @@ class DesktopHostTest {
    * `acquireInteractiveSession` would throw is a contract violation that misleads the panel into
    * showing a v2 affordance the daemon can't honour.
    */
-  @Test
-  fun supportsInteractiveReflectsResolverPresence() {
+  test("supports interactive reflects resolver presence") {
     val withoutResolver = DesktopHost()
     assertFalse(
-      "DesktopHost without a previewSpecResolver must advertise interactive=false",
       withoutResolver.supportsInteractive,
+      "DesktopHost without a previewSpecResolver must advertise interactive=false",
     )
 
     val withResolver = DesktopHost(previewSpecResolver = { null })
     assertTrue(
-      "DesktopHost with a previewSpecResolver must advertise interactive=true",
       withResolver.supportsInteractive,
+      "DesktopHost with a previewSpecResolver must advertise interactive=true",
     )
   }
 
-  @Test
-  fun supportedOverridesReflectRuntimeLocaleCapability() {
+  test("supported overrides reflect runtime locale capability") {
     val supported = DesktopHost().supportedOverrides
 
     assertEquals(RenderEngine.supportsLocaleTagOverride(), "localeTag" in supported)
     // Issue #1208 — desktop now models `orientation = landscape` as a `widthPx ↔ heightPx` swap
     // before scene construction, so the capability is advertised on both backends.
-    assertTrue("orientation should be advertised on desktop", "orientation" in supported)
+    assertTrue("orientation" in supported, "orientation should be advertised on desktop")
   }
 
   /**
@@ -108,8 +103,7 @@ class DesktopHostTest {
    * `list_data_products` would see a green probe and watch its `record_preview` calls fail with
    * `MethodNotFound`.
    */
-  @Test
-  fun recordingScriptEventDescriptorsAreEmptyWithoutResolver() {
+  test("recording script event descriptors are empty without resolver") {
     assertEquals(emptyList<Any>(), DesktopHost().recordingScriptEventDescriptors())
   }
 
@@ -120,8 +114,7 @@ class DesktopHostTest {
    * supported), and `input.keyboard` (2 key events, roadmap). The Wear-only `input.rsb` lives on
    * the Android host; desktop daemons skip it.
    */
-  @Test
-  fun recordingScriptEventDescriptorsAdvertiseSupportedExtensions() {
+  test("recording script event descriptors advertise supported extensions") {
     val descriptors = DesktopHost(previewSpecResolver = { null }).recordingScriptEventDescriptors()
     val advertisedExtensionIds = descriptors.map { it.id.value }.toSet()
     assertEquals(
@@ -129,8 +122,8 @@ class DesktopHostTest {
       advertisedExtensionIds,
     )
     assertTrue(
-      "input.rsb is Wear-only and must NOT appear on the desktop host",
       "input.rsb" !in advertisedExtensionIds,
+      "input.rsb is Wear-only and must NOT appear on the desktop host",
     )
   }
 }

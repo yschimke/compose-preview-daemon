@@ -1,17 +1,16 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * B-desktop.1.6 — regression test for the no-mid-render-cancellation invariant from
@@ -47,181 +46,188 @@ import org.junit.rules.TemporaryFolder
  * also covered. The contributing-doc rule (see `daemon/desktop/CONTRIBUTING.md`) catches the static
  * case — any `Thread.interrupt()` call introduced under `:daemon:desktop/src/main/`.
  */
-class CancellationInvariantTest {
-
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  @Test
-  fun shutdownDoesNotInterruptInFlightRender() {
-    val outputDir = tempFolder.newFolder("renders")
-    val engine = RenderEngine(outputDir = outputDir)
-
-    val uncaughtOnRenderThread = AtomicReference<Throwable?>(null)
-    val renderThreadName = AtomicReference<String?>(null)
-    // Capture any Throwable that escapes the render thread. DesktopHost's run loop catches its own
-    // throwables, so this is a belt-and-braces check for *unexpected* failures (e.g. a hypothetical
-    // future regression that lets InterruptedException out of the engine).
-    val previousDefaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-    Thread.setDefaultUncaughtExceptionHandler { t, e ->
-      if (t.name == renderThreadName.get()) {
-        uncaughtOnRenderThread.set(e)
-      }
-      previousDefaultHandler?.uncaughtException(t, e)
+val CancellationInvariantTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
     }
-    val host = DesktopHost(engine = engine)
-    try {
-      host.start()
-      // DesktopHost names the worker `compose-ai-daemon-host`; capture for the uncaught handler
-      // above so we can attribute exceptions to it.
-      renderThreadName.set("compose-ai-daemon-host")
+  }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("shutdown does not interrupt in flight render") {
+        val outputDir = tempFolder.resolve("renders").apply { mkdirs() }
+        val engine = RenderEngine(outputDir = outputDir)
 
-      // 1. Submit the slow render from another thread so we can measure the race against shutdown.
-      val submitDone = CountDownLatch(1)
-      val resultRef = AtomicReference<RenderResult?>(null)
-      val submitFailure = AtomicReference<Throwable?>(null)
-      val submitThread =
-        Thread(
-            {
-              try {
-                val result =
-                  host.submit(
-                    RenderRequest.Render(
-                      target =
-                        RenderTarget.Spec(
-                          RenderSpec(
-                            className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-                            functionName = "SlowSquare",
-                            widthPx = 64,
-                            heightPx = 64,
-                            density = 1.0f,
-                            showBackground = true,
-                            outputBaseName = "slow-square",
-                          ),
-                        ),
-                    ),
-                    timeoutMs = 30_000,
-                  )
-                resultRef.set(result)
-              } catch (t: Throwable) {
-                submitFailure.set(t)
-              } finally {
-                submitDone.countDown()
-              }
-            },
-            "test-submitter",
-          )
-          .apply { isDaemon = true }
-
-      val submitStartMs = System.currentTimeMillis()
-      submitThread.start()
-
-      // 2. Tiny pause so the submit lands on the queue and the worker picks it up. We need
-      //    shutdown() to fire *while the render is in flight* (not before it starts) to actually
-      //    exercise the drain semantics.
-      Thread.sleep(50)
-
-      // 3. Issue shutdown from this thread — concurrent with the in-flight render. The poison
-      //    pill lands behind the render in the queue; per DESIGN § 9 the worker drains the
-      //    in-flight render before observing the pill. We allow up to 5s for shutdown to return
-      //    (well over the ~500ms the slow render takes).
-      val shutdownStartMs = System.currentTimeMillis()
-      val shutdownFailure: Throwable? =
-        try {
-          host.shutdown(timeoutMs = 5_000)
-          null
-        } catch (t: Throwable) {
-          t
+        val uncaughtOnRenderThread = AtomicReference<Throwable?>(null)
+        val renderThreadName = AtomicReference<String?>(null)
+        // Capture any Throwable that escapes the render thread. DesktopHost's run loop catches its
+        // own
+        // throwables, so this is a belt-and-braces check for *unexpected* failures (e.g. a
+        // hypothetical
+        // future regression that lets InterruptedException out of the engine).
+        val previousDefaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+          if (t.name == renderThreadName.get()) {
+            uncaughtOnRenderThread.set(e)
+          }
+          previousDefaultHandler?.uncaughtException(t, e)
         }
-      val shutdownReturnedAtMs = System.currentTimeMillis()
+        val host = DesktopHost(engine = engine)
+        try {
+          host.start()
+          // DesktopHost names the worker `compose-ai-daemon-host`; capture for the uncaught handler
+          // above so we can attribute exceptions to it.
+          renderThreadName.set("compose-ai-daemon-host")
 
-      // 4. Submit must complete (with a real PNG) — *before* shutdown returns, since shutdown
-      //    drains by joining the worker thread. submitDone is then guaranteed within a tiny
-      //    additional window for the test thread that owns the queue post-poll.
-      assertTrue(
-        "submit must complete within shutdown drain window",
-        submitDone.await(2_000, TimeUnit.MILLISECONDS),
-      )
+          // 1. Submit the slow render from another thread so we can measure the race against
+          // shutdown.
+          val submitDone = CountDownLatch(1)
+          val resultRef = AtomicReference<RenderResult?>(null)
+          val submitFailure = AtomicReference<Throwable?>(null)
+          val submitThread =
+            Thread(
+                {
+                  try {
+                    val result =
+                      host.submit(
+                        RenderRequest.Render(
+                          target =
+                            RenderTarget.Spec(
+                              RenderSpec(
+                                className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                                functionName = "SlowSquare",
+                                widthPx = 64,
+                                heightPx = 64,
+                                density = 1.0f,
+                                showBackground = true,
+                                outputBaseName = "slow-square",
+                              ),
+                            ),
+                        ),
+                        timeoutMs = 30_000,
+                      )
+                    resultRef.set(result)
+                  } catch (t: Throwable) {
+                    submitFailure.set(t)
+                  } finally {
+                    submitDone.countDown()
+                  }
+                },
+                "test-submitter",
+              )
+              .apply { isDaemon = true }
 
-      // 5. No exception escaped submit (the render didn't time out, didn't get torn down).
-      assertNull(
-        "host.submit must not throw under concurrent shutdown: ${submitFailure.get()?.message}",
-        submitFailure.get(),
-      )
+          val submitStartMs = System.currentTimeMillis()
+          submitThread.start()
 
-      val result = resultRef.get()
-      assertNotNull("submit must produce a RenderResult", result)
-      val pngPath = result!!.artifact.pathOrNull()
-      assertNotNull(
-        "RenderResult.pngPath must be populated — render must have run to completion",
-        pngPath,
-      )
-      val pngFile = File(pngPath!!)
-      assertTrue("PNG must exist on disk: ${pngFile.absolutePath}", pngFile.exists())
-      assertTrue("PNG must be non-empty", pngFile.length() > 0)
+          // 2. Tiny pause so the submit lands on the queue and the worker picks it up. We need
+          //    shutdown() to fire *while the render is in flight* (not before it starts) to
+          // actually
+          //    exercise the drain semantics.
+          Thread.sleep(50)
 
-      // 6. Shutdown returned cleanly.
-      assertNull(
-        "host.shutdown must not throw under concurrent in-flight render: " +
-          shutdownFailure?.message,
-        shutdownFailure,
-      )
+          // 3. Issue shutdown from this thread — concurrent with the in-flight render. The poison
+          //    pill lands behind the render in the queue; per DESIGN § 9 the worker drains the
+          //    in-flight render before observing the pill. We allow up to 5s for shutdown to return
+          //    (well over the ~500ms the slow render takes).
+          val shutdownStartMs = System.currentTimeMillis()
+          val shutdownFailure: Throwable? =
+            try {
+              host.shutdown(timeoutMs = 5_000)
+              null
+            } catch (t: Throwable) {
+              t
+            }
+          val shutdownReturnedAtMs = System.currentTimeMillis()
 
-      // 7. The render thread must NOT have observed an InterruptedException — DESIGN § 9. If a
-      //    future regression introduces a stray Thread.interrupt() on the render thread, this
-      //    flag flips.
-      assertFalse(
-        "render thread observed an InterruptedException — DESIGN § 9 invariant violated",
-        host.renderThreadInterrupted,
-      )
+          // 4. Submit must complete (with a real PNG) — *before* shutdown returns, since shutdown
+          //    drains by joining the worker thread. submitDone is then guaranteed within a tiny
+          //    additional window for the test thread that owns the queue post-poll.
+          assertTrue(
+            submitDone.await(2_000, TimeUnit.MILLISECONDS),
+            "submit must complete within shutdown drain window",
+          )
 
-      // 8. No uncaught throwable bubbled out of the render thread.
-      val uncaught = uncaughtOnRenderThread.get()
-      assertNull(
-        "uncaught throwable surfaced from render thread: ${uncaught?.javaClass?.name}: " +
-          uncaught?.message,
-        uncaught,
-      )
+          // 5. No exception escaped submit (the render didn't time out, didn't get torn down).
+          assertNull(
+            submitFailure.get(),
+            "host.submit must not throw under concurrent shutdown: ${submitFailure.get()?.message}",
+          )
 
-      // Free-form report so a reviewer can eyeball the timing — the assertion above already
-      // implicitly checks "shutdown didn't return until the render drained" via the pngPath
-      // existence.
-      println(
-        "CancellationInvariantTest: submit=${submitStartMs - submitStartMs}ms " +
-          "shutdownIssued=+${shutdownStartMs - submitStartMs}ms " +
-          "shutdownReturned=+${shutdownReturnedAtMs - submitStartMs}ms (≥ ~500ms expected " +
-          "given SlowSquare's Thread.sleep(500)) drainOk=true",
-      )
-    } finally {
-      // Belt-and-braces: if we threw before shutdown, drain on the way out so this test can't
-      // wedge subsequent tests in the same JVM. Idempotent.
-      try {
-        host.shutdown(timeoutMs = 5_000)
-      } catch (_: Throwable) {
-        // ignore — already shut down or already failed
+          val result = resultRef.get()
+          assertNotNull(result, "submit must produce a RenderResult")
+          val pngPath = result!!.artifact.pathOrNull()
+          assertNotNull(
+            pngPath,
+            "RenderResult.pngPath must be populated — render must have run to completion",
+          )
+          val pngFile = File(pngPath!!)
+          assertTrue(pngFile.exists(), "PNG must exist on disk: ${pngFile.absolutePath}")
+          assertTrue(pngFile.length() > 0, "PNG must be non-empty")
+
+          // 6. Shutdown returned cleanly.
+          assertNull(
+            shutdownFailure,
+            "host.shutdown must not throw under concurrent in-flight render: " +
+              shutdownFailure?.message,
+          )
+
+          // 7. The render thread must NOT have observed an InterruptedException — DESIGN § 9. If a
+          //    future regression introduces a stray Thread.interrupt() on the render thread, this
+          //    flag flips.
+          assertFalse(
+            host.renderThreadInterrupted,
+            "render thread observed an InterruptedException — DESIGN § 9 invariant violated",
+          )
+
+          // 8. No uncaught throwable bubbled out of the render thread.
+          val uncaught = uncaughtOnRenderThread.get()
+          assertNull(
+            uncaught,
+            "uncaught throwable surfaced from render thread: ${uncaught?.javaClass?.name}: " +
+              uncaught?.message,
+          )
+
+          // Free-form report so a reviewer can eyeball the timing — the assertion above already
+          // implicitly checks "shutdown didn't return until the render drained" via the pngPath
+          // existence.
+          println(
+            "CancellationInvariantTest: submit=${submitStartMs - submitStartMs}ms " +
+              "shutdownIssued=+${shutdownStartMs - submitStartMs}ms " +
+              "shutdownReturned=+${shutdownReturnedAtMs - submitStartMs}ms (≥ ~500ms expected " +
+              "given SlowSquare's Thread.sleep(500)) drainOk=true",
+          )
+        } finally {
+          // Belt-and-braces: if we threw before shutdown, drain on the way out so this test can't
+          // wedge subsequent tests in the same JVM. Idempotent.
+          try {
+            host.shutdown(timeoutMs = 5_000)
+          } catch (_: Throwable) {
+            // ignore — already shut down or already failed
+          }
+          // Restore the default handler so subsequent tests in this JVM aren't affected.
+          Thread.setDefaultUncaughtExceptionHandler(previousDefaultHandler)
+        }
       }
-      // Restore the default handler so subsequent tests in this JVM aren't affected.
-      Thread.setDefaultUncaughtExceptionHandler(previousDefaultHandler)
+
+      /**
+       * Belt-and-braces sanity-check on a constant we depend on for the assertion math above — if
+       * `DesktopHost.shutdown` ever loses its idempotency we want a clear failure here rather than
+       * an opaque hang in the main test.
+       */
+      test("shutdown is idempotent") {
+        val host = DesktopHost()
+        host.start()
+        host.shutdown(timeoutMs = 1_000)
+        // Second call must not throw.
+        host.shutdown(timeoutMs = 1_000)
+        assertEquals(false, host.renderThreadInterrupted)
+      }
     }
-  }
-
-  /**
-   * Belt-and-braces sanity-check on a constant we depend on for the assertion math above — if
-   * `DesktopHost.shutdown` ever loses its idempotency we want a clear failure here rather than an
-   * opaque hang in the main test.
-   */
-  @Test
-  fun shutdownIsIdempotent() {
-    val host = DesktopHost()
-    host.start()
-    host.shutdown(timeoutMs = 1_000)
-    // Second call must not throw.
-    host.shutdown(timeoutMs = 1_000)
-    assertEquals(false, host.renderThreadInterrupted)
-  }
-
-  /**
-   * Belt-and-braces marker — referenced from KDoc above to make the rationale findable. Holds no
-   * state; the comment is the artefact.
-   */
-  @Suppress("unused") private class InterruptCountingThreadGroup
 }
+
+/**
+ * Belt-and-braces marker — referenced from KDoc above to make the rationale findable. Holds no
+ * state; the comment is the artefact.
+ */
+@Suppress("unused") private class InterruptCountingThreadGroup

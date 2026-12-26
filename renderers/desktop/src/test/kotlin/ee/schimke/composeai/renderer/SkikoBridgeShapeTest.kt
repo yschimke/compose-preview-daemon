@@ -1,10 +1,10 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.net.URLClassLoader
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Bind against the `Image.encodeToData` of a skiko this repo does not otherwise resolve.
@@ -26,27 +26,8 @@ import org.junit.Test
  * `org.jetbrains.skia.Image` straight back to the 0.144 copy already on this test's classpath, and
  * the test would silently measure the wrong jar.
  */
-class SkikoBridgeShapeTest {
-
-  private fun probeJars(): List<File> {
-    val path = System.getProperty("composeai.test.skikoEncodeProbe").orEmpty()
-    assertTrue(
-      "composeai.test.skikoEncodeProbe was not set — run this through Gradle, which resolves the " +
-        "skikoEncodeProbe configuration and passes it in",
-      path.isNotBlank(),
-    )
-    return path.split(File.pathSeparator).filter { it.isNotBlank() }.map(::File)
-  }
-
-  private fun probeImageClass(): Class<*> {
-    val urls = probeJars().map { it.toURI().toURL() }.toTypedArray()
-    // Null parent: bootstrap only, so nothing resolves back to this module's own skiko.
-    val isolated = URLClassLoader(urls, null)
-    return Class.forName("org.jetbrains.skia.Image", false, isolated)
-  }
-
-  @Test
-  fun `the probe jar and compiled skiko both expose the three-parameter encodeToData shape`() {
+val SkikoBridgeShapeTest by testSuite {
+  test("the probe jar and compiled skiko both expose the three-parameter encodeToData shape") {
     val probeMethod =
       probeImageClass().methods.single { it.name == "encodeToData" }.parameterTypes.size
     val compiledMethod =
@@ -56,23 +37,38 @@ class SkikoBridgeShapeTest {
         .single { it.name == "encodeToData" }
         .parameterTypes
         .size
-    assertEquals("the probe jar should carry the three-parameter form", 3, probeMethod)
+    assertEquals(3, probeMethod, "the probe jar should carry the three-parameter form")
     assertEquals(
-      "this module compiles against CMP 1.12+ (skiko 0.150+) three-parameter form",
       3,
       compiledMethod,
+      "this module compiles against CMP 1.12+ (skiko 0.150+) three-parameter form",
     )
   }
 
-  @Test
-  fun `binds the real three-parameter bridge, not just the stand-in modelled on it`() {
+  test("binds the real three-parameter bridge, not just the stand-in modelled on it") {
     val binding = SkiaPngEncoder.bind(probeImageClass())
     assertEquals("Image.encodeToData(EncodedImageFormat, int, int)", binding.description)
   }
 
-  @Test
-  fun `binds the shape this module compiles against too, from the same rule`() {
+  test("binds the shape this module compiles against too, from the same rule") {
     val binding = SkiaPngEncoder.bind(org.jetbrains.skia.Image::class.java)
     assertEquals("Image.encodeToData(EncodedImageFormat, int, int)", binding.description)
   }
+}
+
+private fun probeJars(): List<File> {
+  val path = System.getProperty("composeai.test.skikoEncodeProbe").orEmpty()
+  assertTrue(
+    path.isNotBlank(),
+    "composeai.test.skikoEncodeProbe was not set — run this through Gradle, which resolves the " +
+      "skikoEncodeProbe configuration and passes it in",
+  )
+  return path.split(File.pathSeparator).filter { it.isNotBlank() }.map(::File)
+}
+
+private fun probeImageClass(): Class<*> {
+  val urls = probeJars().map { it.toURI().toURL() }.toTypedArray()
+  // Null parent: bootstrap only, so nothing resolves back to this module's own skiko.
+  val isolated = URLClassLoader(urls, null)
+  return Class.forName("org.jetbrains.skia.Image", false, isolated)
 }

@@ -1,16 +1,16 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RecordingScriptEvent
 import ee.schimke.composeai.daemon.protocol.RecordingScriptEventStatus
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Scenario **SRecordingKeyDispatch (real mode, desktop)** — closes the deferred real-mode harness
@@ -39,17 +39,15 @@ import org.junit.Test
  * real-mode version proves the wire framing for `recording/script` + `recording/stop` round-trips
  * the per-event evidence correctly.
  */
-class SRecordingKeyDispatchRealModeTest {
-
-  @Test
-  fun real_mode_scripted_keyDown_emits_green_frame_and_applied_evidence() {
-    Assume.assumeTrue(
-      "Skipping SRecordingKeyDispatchRealModeTest — set -Pharness.host=real to enable.",
+val SRecordingKeyDispatchRealModeTest by testSuite {
+  test("real mode scripted key down emits green frame and applied evidence") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping SRecordingKeyDispatchRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping SRecordingKeyDispatchRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping SRecordingKeyDispatchRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val moduleBuildDir = File("build")
@@ -124,17 +122,17 @@ class SRecordingKeyDispatchRealModeTest {
 
       // 3. Stop — daemon flushes frames + returns evidence.
       val stopResult = client.recordingStop(recordingId)
-      assertTrue("recording must emit ≥ 1 frame", stopResult.frameCount >= 1)
+      assertTrue(stopResult.frameCount >= 1, "recording must emit ≥ 1 frame")
 
       val frame0 = File(stopResult.framesDir, "frame-00000.png")
-      assertTrue("frame-00000.png must exist: ${frame0.absolutePath}", frame0.isFile)
+      assertTrue(frame0.isFile, "frame-00000.png must exist: ${frame0.absolutePath}")
       val frame0Img = ImageIO.read(frame0)
-      assertNotNull("frame-00000.png must decode", frame0Img)
+      assertNotNull(frame0Img, "frame-00000.png must decode")
       assertTrue(
+        dominantFraction(frame0Img, 0x66BB6A) > 0.9,
         "frame 0 must be mostly green (pressed = true after input.keyDown@0); got " +
           "dominantGreen=${dominantFraction(frame0Img!!, 0x66BB6A)}. Load-bearing #1203 assertion " +
           "for the recording wire: the desktop script registry must dispatch keyDown.",
-        dominantFraction(frame0Img, 0x66BB6A) > 0.9,
       )
 
       // 4. Per-event evidence must report APPLIED. This is the contract clients (MCP, VS Code
@@ -142,18 +140,18 @@ class SRecordingKeyDispatchRealModeTest {
       // it back to UNSUPPORTED would silently break agent-authored playback scripts.
       val keyEvidence = stopResult.scriptEvents.find { it.kind == "input.keyDown" }
       assertNotNull(
-        "every scripted event must have evidence; got ${stopResult.scriptEvents}",
         keyEvidence,
+        "every scripted event must have evidence; got ${stopResult.scriptEvents}",
       )
       assertEquals(
-        "input.keyDown evidence must be APPLIED on desktop post-#1203 — got " +
-          "${keyEvidence!!.status} (message=${keyEvidence.message})",
         RecordingScriptEventStatus.APPLIED,
         keyEvidence.status,
+        "input.keyDown evidence must be APPLIED on desktop post-#1203 — got " +
+          "${keyEvidence!!.status} (message=${keyEvidence.message})",
       )
 
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "SRecordingKeyDispatchRealModeTest failed; stderr from daemon:\n" + client.dumpStderr(),
@@ -165,26 +163,24 @@ class SRecordingKeyDispatchRealModeTest {
       } catch (_: Throwable) {}
     }
   }
+}
 
-  private fun dominantFraction(img: java.awt.image.BufferedImage, expectedRgb: Int): Double {
-    val expR = (expectedRgb shr 16) and 0xFF
-    val expG = (expectedRgb shr 8) and 0xFF
-    val expB = expectedRgb and 0xFF
-    var matching = 0
-    val total = img.width.toLong() * img.height.toLong()
-    for (y in 0 until img.height) {
-      for (x in 0 until img.width) {
-        val argb = img.getRGB(x, y)
-        val r = (argb shr 16) and 0xFF
-        val g = (argb shr 8) and 0xFF
-        val b = argb and 0xFF
-        if (abs(r - expR) <= 16 && abs(g - expG) <= 16 && abs(b - expB) <= 16) matching++
-      }
+private const val PREVIEW_ID = "key-press-color-square"
+
+private fun dominantFraction(img: java.awt.image.BufferedImage, expectedRgb: Int): Double {
+  val expR = (expectedRgb shr 16) and 0xFF
+  val expG = (expectedRgb shr 8) and 0xFF
+  val expB = expectedRgb and 0xFF
+  var matching = 0
+  val total = img.width.toLong() * img.height.toLong()
+  for (y in 0 until img.height) {
+    for (x in 0 until img.width) {
+      val argb = img.getRGB(x, y)
+      val r = (argb shr 16) and 0xFF
+      val g = (argb shr 8) and 0xFF
+      val b = argb and 0xFF
+      if (abs(r - expR) <= 16 && abs(g - expG) <= 16 && abs(b - expB) <= 16) matching++
     }
-    return matching.toDouble() / total.toDouble()
   }
-
-  companion object {
-    private const val PREVIEW_ID = "key-press-color-square"
-  }
+  return matching.toDouble() / total.toDouble()
 }

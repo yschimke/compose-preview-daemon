@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.InteractiveInputKind
 import ee.schimke.composeai.daemon.protocol.RecordingScriptEvent
 import ee.schimke.composeai.daemon.protocol.RecordingScriptEventStatus
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Unit tests for [RecordingScriptHandlerRegistry] — the renderer-agnostic dispatch hub the desktop
@@ -19,10 +19,8 @@ import org.junit.Test
  * - `appliedEvidence` / `unsupportedEvidence` copy the agent's `label`, `checkpointId`,
  *   `lifecycleEvent`, and `tags` onto the evidence so trace context survives.
  */
-class RecordingScriptHandlerRegistryTest {
-
-  @Test
-  fun `dispatch routes to the registered handler and forwards context`() {
+val RecordingScriptHandlerRegistryTest by testSuite {
+  test("dispatch routes to the registered handler and forwards context") {
     var observedTNanos = -1L
     var observedTMs = -1L
     val registry =
@@ -49,8 +47,7 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals(33L, evidence.tMs)
   }
 
-  @Test
-  fun `dispatch returns unsupported for unregistered kinds`() {
+  test("dispatch returns unsupported for unregistered kinds") {
     val registry = RecordingScriptHandlerRegistry(emptyMap())
     val event = RecordingScriptEvent(tMs = 0L, kind = "unknown.kind", label = "L")
 
@@ -60,14 +57,13 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals("unknown.kind", evidence.kind)
     assertEquals("L", evidence.label)
     assertTrue(
+      evidence.message?.contains("unknown.kind") == true,
       "diagnostic must mention the kind so an agent can locate the offending event; " +
         "got '${evidence.message}'",
-      evidence.message?.contains("unknown.kind") == true,
     )
   }
 
-  @Test
-  fun `appliedEvidence copies the agent's trace metadata onto the evidence`() {
+  test("appliedEvidence copies the agent's trace metadata onto the evidence") {
     val event =
       RecordingScriptEvent(
         tMs = 7L,
@@ -88,8 +84,7 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals(RecordingScriptEventStatus.APPLIED, evidence.status)
   }
 
-  @Test
-  fun `unsupportedEvidence copies trace metadata and forces a message`() {
+  test("unsupportedEvidence copies trace metadata and forces a message") {
     val event = RecordingScriptEvent(tMs = 12L, kind = "keyDown", keyCode = "Enter", label = "L")
 
     val evidence = unsupportedEvidence(event, "key dispatch is not implemented")
@@ -100,8 +95,7 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals("keyDown", evidence.kind)
   }
 
-  @Test
-  fun `knownKinds reflects the registered handler set`() {
+  test("knownKinds reflects the registered handler set") {
     val sentinel = RecordingScriptEventHandler { event, _ -> appliedEvidence(event, "noop") }
     val registry =
       RecordingScriptHandlerRegistry(mapOf("click" to sentinel, "recording.probe" to sentinel))
@@ -109,25 +103,18 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals(setOf("click", "recording.probe"), registry.knownKinds())
   }
 
-  @Test
-  fun `wireName round-trips with toInteractiveInputKindOrNull for every enum value`() {
-    // Live mode synthesises a RecordingScriptEvent from a typed RecordingInputParams via
-    // `kind.wireName()`; the scripted path resolves the same wire name back to the enum via
-    // `toInteractiveInputKindOrNull`. Pin that the round-trip is bijective for every enum value
-    // so adding a new InteractiveInputKind keeps both directions wired (the reverse map is
-    // derived, so this test catches "added the enum, forgot the wire-name entry").
-    for (kind in InteractiveInputKind.entries) {
+  for (kind in InteractiveInputKind.entries) {
+    test("wireName round-trips with toInteractiveInputKindOrNull for every enum value: $kind") {
       val wire = kind.wireName()
       assertEquals(
-        "wireName -> toInteractiveInputKindOrNull must be the identity on enum '$kind'",
         kind,
         wire.toInteractiveInputKindOrNull(),
+        "wireName -> toInteractiveInputKindOrNull must be the identity on enum '$kind'",
       )
     }
   }
 
-  @Test
-  fun `dispatch fires observers before the handler runs`() {
+  test("dispatch fires observers before the handler runs") {
     val seen = mutableListOf<String>()
     val observer = RecordingScriptDispatchObserver { event, _ -> seen += "observer:${event.kind}" }
     val handler = RecordingScriptEventHandler { event, _ ->
@@ -148,8 +135,7 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals(listOf("observer:input.click", "handler:input.click"), seen)
   }
 
-  @Test
-  fun `observer faults are isolated and do not poison dispatch`() {
+  test("observer faults are isolated and do not poison dispatch") {
     val faulty = RecordingScriptDispatchObserver { _, _ -> throw RuntimeException("boom") }
     val handler = RecordingScriptEventHandler { event, _ -> appliedEvidence(event, "ok") }
     val registry =
@@ -168,8 +154,7 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals("ok", evidence.message)
   }
 
-  @Test
-  fun `observers fire even when no handler is registered`() {
+  test("observers fire even when no handler is registered") {
     var observerSaw: String? = null
     val observer = RecordingScriptDispatchObserver { event, _ -> observerSaw = event.kind }
     val registry =
@@ -183,8 +168,7 @@ class RecordingScriptHandlerRegistryTest {
     assertEquals("input.click", observerSaw)
   }
 
-  @Test
-  fun `dispatch returns the handler's own evidence object verbatim`() {
+  test("dispatch returns the handler's own evidence object verbatim") {
     val sentinelEvidence = appliedEvidence(RecordingScriptEvent(tMs = 0L, kind = "click"))
     val registry =
       RecordingScriptHandlerRegistry(
@@ -197,6 +181,6 @@ class RecordingScriptHandlerRegistryTest {
         SimpleRecordingDispatchContext(0L, 0L),
       )
 
-    assertSame("registry must not re-wrap the handler's evidence", sentinelEvidence, returned)
+    assertSame(sentinelEvidence, returned, "registry must not re-wrap the handler's evidence")
   }
 }

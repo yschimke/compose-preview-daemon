@@ -13,6 +13,7 @@ plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.a11y.connector" }
@@ -28,7 +29,6 @@ dependencies {
   // re-exported via `api` for the same reason.
   api(project(":daemon-connector-api"))
 
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

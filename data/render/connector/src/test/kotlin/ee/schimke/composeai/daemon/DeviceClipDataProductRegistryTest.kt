@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
 import ee.schimke.composeai.data.render.PreviewContext
@@ -8,17 +9,15 @@ import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.compose.AroundComposableHook
 import ee.schimke.composeai.data.render.extensions.compose.hasAroundComposableHook
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class DeviceClipDataProductRegistryTest {
-  @Test
-  fun `device clip extension declares around composable hook before background`() {
+val DeviceClipDataProductRegistryTest by testSuite {
+  test("device clip extension declares around composable hook before background") {
     val extension = DeviceClipExtension(DeviceClipShape.Circle(50.0, 50.0, 50.0))
     val hook: AroundComposableHook = extension
 
@@ -33,8 +32,7 @@ class DeviceClipDataProductRegistryTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun `capability advertises inline fetchable attachable device clip`() {
+  test("capability advertises inline fetchable attachable device clip") {
     val registry = DeviceClipDataProductRegistry(PreviewIndex.empty())
 
     val cap = registry.capabilities.single()
@@ -46,8 +44,7 @@ class DeviceClipDataProductRegistryTest {
     assertTrue(!cap.requiresRerender)
   }
 
-  @Test
-  fun `fetch returns circle for round wear device`() {
+  test("fetch returns circle for round wear device") {
     val registry =
       DeviceClipDataProductRegistry(
         PreviewIndex.fromMap(
@@ -82,8 +79,7 @@ class DeviceClipDataProductRegistryTest {
     assertEquals("113.5", clip["radiusDp"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `fetch returns null clip for rectangular device`() {
+  test("fetch returns null clip for rectangular device") {
     val registry =
       DeviceClipDataProductRegistry(
         PreviewIndex.fromMap(
@@ -114,8 +110,7 @@ class DeviceClipDataProductRegistryTest {
     assertEquals(JsonNull, payload["clip"])
   }
 
-  @Test
-  fun `fetch returns null clip for indexed preview with no params`() {
+  test("fetch returns null clip for indexed preview with no params") {
     val registry =
       DeviceClipDataProductRegistry(
         PreviewIndex.fromMap(
@@ -145,8 +140,7 @@ class DeviceClipDataProductRegistryTest {
     assertEquals(JsonNull, payload["clip"])
   }
 
-  @Test
-  fun `attachments mirror fetch payload when subscribed`() {
+  test("attachments mirror fetch payload when subscribed") {
     val registry =
       DeviceClipDataProductRegistry(
         PreviewIndex.fromMap(
@@ -177,8 +171,7 @@ class DeviceClipDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `render context replaces discovery seed`() {
+  test("render context replaces discovery seed") {
     val registry =
       DeviceClipDataProductRegistry(
         PreviewIndex.fromMap(
@@ -236,8 +229,7 @@ class DeviceClipDataProductRegistryTest {
     assertEquals("150.0", clip["radiusDp"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `unknown preview is not available`() {
+  test("unknown preview is not available") {
     val registry = DeviceClipDataProductRegistry(PreviewIndex.empty())
 
     assertEquals(

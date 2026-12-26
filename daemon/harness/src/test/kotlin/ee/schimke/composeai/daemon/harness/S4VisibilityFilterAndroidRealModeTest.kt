@@ -1,14 +1,14 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * D-harness.v2 Android counterpart of [S4VisibilityFilterRealModeTest] — drives
@@ -20,17 +20,15 @@ import org.junit.Test
  *
  * Three baselines under `daemon/harness/baselines/android/s4/`.
  */
-class S4VisibilityFilterAndroidRealModeTest {
-
-  @Test
-  fun s4_visibility_filter_real_mode_android() {
-    Assume.assumeTrue(
-      "Skipping S4VisibilityFilterAndroidRealModeTest — set -Pharness.host=real to enable.",
+val S4VisibilityFilterAndroidRealModeTest by testSuite {
+  test("s4 visibility filter real mode android") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S4VisibilityFilterAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S4VisibilityFilterAndroidRealModeTest — android variant; set -Ptarget=android.",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "android",
+      "Skipping S4VisibilityFilterAndroidRealModeTest — android variant; set -Ptarget=android.",
     )
 
     val previews =
@@ -67,7 +65,7 @@ class S4VisibilityFilterAndroidRealModeTest {
       val renderNowStart = System.currentTimeMillis()
       val rn = client.renderNow(previews = ids, tier = RenderTier.FAST)
       assertEquals(ids, rn.queued)
-      assertTrue("rejected must be empty: ${rn.rejected}", rn.rejected.isEmpty())
+      assertTrue(rn.rejected.isEmpty(), "rejected must be empty: ${rn.rejected}")
 
       // 3. Collect each renderFinished by id with a generous deadline. First render carries
       //    Robolectric bootstrap (~3-10s); the subsequent two land much faster.
@@ -85,14 +83,14 @@ class S4VisibilityFilterAndroidRealModeTest {
           arrivalLatencyMs[id] = System.currentTimeMillis() - renderNowStart
         }
       }
-      assertEquals("all three previews must complete; saw=$arrivalOrder", ids.toSet(), seen.keys)
+      assertEquals(ids.toSet(), seen.keys, "all three previews must complete; saw=$arrivalOrder")
 
       // 4. Pixel-diff each rendered PNG against its baseline.
       for (id in ids) {
         val params = seen.getValue(id)["params"] as JsonObject
         val pngPath = (params["pngPath"] as JsonPrimitive).content
         val pngFile = File(pngPath)
-        assertTrue("renderFinished.pngPath must exist for $id: $pngPath", pngFile.exists())
+        assertTrue(pngFile.exists(), "renderFinished.pngPath must exist for $id: $pngPath")
         diffOrCaptureBaseline(
           actualBytes = pngFile.readBytes(),
           baseline = HarnessTestSupport.baselineFile("s4", "$id.png"),
@@ -120,7 +118,7 @@ class S4VisibilityFilterAndroidRealModeTest {
       }
 
       val exitCode = client.shutdownAndExit(timeout = 60.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S4VisibilityFilterAndroidRealModeTest failed; daemon stderr:\n${client.dumpStderr()}",

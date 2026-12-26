@@ -20,6 +20,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.focus.connector" }
@@ -44,7 +45,6 @@ dependencies {
   // `:data-render-compose`-shipped APIs work at this layer; richer foundation widgets that need
   // `compose-foundation` (e.g. `Box`) belong in the renderer / consumer modules.
 
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

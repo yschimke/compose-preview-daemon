@@ -33,6 +33,7 @@ plugins {
   id("composeai.maven-publishing")
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -45,7 +46,6 @@ dependencies {
   // `api`, not `implementation` — see the header. These types are in public signatures.
   api("org.jetbrains.kotlin:kotlin-build-tools-api:${libs.versions.kotlin.get()}")
 
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
 }
 

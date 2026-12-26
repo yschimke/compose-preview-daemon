@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.DataExtensionTarget
@@ -8,9 +9,8 @@ import ee.schimke.composeai.data.render.extensions.ExtensionPostCaptureContext
 import ee.schimke.composeai.data.render.extensions.RecordingDataProductStore
 import ee.schimke.composeai.data.render.extensions.provides
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  * Pins the shared [ComposeSemanticsWireframeExtension]: an after-capture, capture-phase processor
@@ -20,13 +20,8 @@ import org.junit.Test
  * `DesktopSemanticsTokensTest.circle_shape_corner_radius_resolves_to_density_independent_dp`. Lives
  * here next to the moved class; replaces the former `:daemon:android` copy.
  */
-class ComposeSemanticsWireframeExtensionTest {
-
-  private fun extension() =
-    ComposeSemanticsWireframeExtension(pngGenerator = { _, _ -> }, densityAware = true)
-
-  @Test
-  fun `is an after-capture capture-phase processor targeting both backends`() {
+val ComposeSemanticsWireframeExtensionTest by testSuite {
+  test("is an after-capture capture-phase processor targeting both backends") {
     val ext = extension()
     assertEquals(ComposeSemanticsWireframeDataProducer.KIND, ext.id.value)
     assertEquals(setOf(DataExtensionHookKind.AfterCapture), ext.hooks)
@@ -34,8 +29,7 @@ class ComposeSemanticsWireframeExtensionTest {
     assertEquals(setOf(DataExtensionTarget.Android, DataExtensionTarget.Desktop), ext.targets)
   }
 
-  @Test
-  fun `process fails fast when the captured semantics root is missing`() {
+  test("process fails fast when the captured semantics root is missing") {
     val ext = extension()
     val rootDir = Files.createTempDirectory("compose-semantics-wireframe-extension-test").toFile()
     try {
@@ -52,9 +46,12 @@ class ComposeSemanticsWireframeExtensionTest {
               RenderArtifactContextKeys.OutputBaseName provides "preview-base",
             ),
         )
-      assertThrows(IllegalStateException::class.java) { ext.process(context) }
+      assertFailsWith<IllegalStateException> { ext.process(context) }
     } finally {
       rootDir.deleteRecursively()
     }
   }
 }
+
+private fun extension() =
+  ComposeSemanticsWireframeExtension(pngGenerator = { _, _ -> }, densityAware = true)

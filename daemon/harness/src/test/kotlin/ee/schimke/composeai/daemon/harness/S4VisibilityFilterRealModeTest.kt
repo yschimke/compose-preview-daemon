@@ -1,14 +1,14 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Real-mode counterpart to [S4VisibilityFilterTest] — drives `setVisible([a,b,c]) → setFocus([b]) →
@@ -25,17 +25,15 @@ import org.junit.Test
  * `daemon/harness/baselines/desktop/s4/`. The diff catches a wire-level mix-up (e.g. the daemon
  * dispatching the wrong composable for a previewId).
  */
-class S4VisibilityFilterRealModeTest {
-
-  @Test
-  fun s4_visibility_filter_real_mode() {
-    Assume.assumeTrue(
-      "Skipping S4VisibilityFilterRealModeTest — set -Pharness.host=real to enable.",
+val S4VisibilityFilterRealModeTest by testSuite {
+  test("s4 visibility filter real mode") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S4VisibilityFilterRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S4VisibilityFilterRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping S4VisibilityFilterRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val previews =
@@ -72,7 +70,7 @@ class S4VisibilityFilterRealModeTest {
       val renderNowStart = System.currentTimeMillis()
       val rn = client.renderNow(previews = ids, tier = RenderTier.FAST)
       assertEquals(ids, rn.queued)
-      assertTrue("rejected must be empty: ${rn.rejected}", rn.rejected.isEmpty())
+      assertTrue(rn.rejected.isEmpty(), "rejected must be empty: ${rn.rejected}")
 
       // 3. Collect each renderFinished by id with a generous deadline. Real-mode pays Compose +
       //    Skiko cold-start; the first render typically dominates (~2-3s) and the rest land
@@ -91,14 +89,14 @@ class S4VisibilityFilterRealModeTest {
           arrivalLatencyMs[id] = System.currentTimeMillis() - renderNowStart
         }
       }
-      assertEquals("all three previews must complete; saw=$arrivalOrder", ids.toSet(), seen.keys)
+      assertEquals(ids.toSet(), seen.keys, "all three previews must complete; saw=$arrivalOrder")
 
       // 4. Pixel-diff each rendered PNG against its baseline.
       for (id in ids) {
         val params = seen.getValue(id)["params"] as JsonObject
         val pngPath = (params["pngPath"] as JsonPrimitive).content
         val pngFile = File(pngPath)
-        assertTrue("renderFinished.pngPath must exist for $id: $pngPath", pngFile.exists())
+        assertTrue(pngFile.exists(), "renderFinished.pngPath must exist for $id: $pngPath")
         diffOrCaptureBaseline(
           actualBytes = pngFile.readBytes(),
           baseline = HarnessTestSupport.baselineFile("s4", "$id.png"),
@@ -125,7 +123,7 @@ class S4VisibilityFilterRealModeTest {
       }
 
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S4VisibilityFilterRealModeTest failed; daemon stderr:\n${client.dumpStderr()}",

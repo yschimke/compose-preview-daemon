@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.AmbientOverride
 import ee.schimke.composeai.daemon.protocol.AmbientStateOverride
 import ee.schimke.composeai.daemon.protocol.FocusDirection
@@ -21,17 +22,15 @@ import ee.schimke.composeai.daemon.protocol.RemoteComposeProfile
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
 import ee.schimke.composeai.daemon.protocol.UiMode
 import ee.schimke.composeai.daemon.protocol.WallpaperOverride
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
-class PreviewOverrideMergeTest {
-  @Test
-  fun `null overrides preserve base spec`() {
+val PreviewOverrideMergeTest by testSuite {
+  test("null overrides preserve base spec") {
     val base =
       spec(
         widthPx = 100,
@@ -58,8 +57,7 @@ class PreviewOverrideMergeTest {
     assertEquals(false, merged.inspectionMode)
   }
 
-  @Test
-  fun `device override resolves dimensions and explicit fields win`() {
+  test("device override resolves dimensions and explicit fields win") {
     val base =
       spec(
         widthPx = 100,
@@ -98,8 +96,7 @@ class PreviewOverrideMergeTest {
     assertEquals(true, merged.inspectionMode)
   }
 
-  @Test
-  fun `focus override merges into the bag and clears via toExtensionOverrides`() {
+  test("focus override merges into the bag and clears via toExtensionOverrides") {
     val base =
       spec(
         widthPx = 320,
@@ -148,11 +145,10 @@ class PreviewOverrideMergeTest {
     )
 
     val empty = mergePreviewOverrides(base, PreviewOverrides()).toExtensionOverrides()
-    assertNull("merged extension bag should be null when no extension fields are set", empty)
+    assertNull(empty, "merged extension bag should be null when no extension fields are set")
   }
 
-  @Test
-  fun `permissions override merges into the bag and flows through toExtensionOverrides`() {
+  test("permissions override merges into the bag and flows through toExtensionOverrides") {
     val base =
       spec(
         widthPx = 320,
@@ -176,8 +172,7 @@ class PreviewOverrideMergeTest {
     assertEquals(override, merged.toExtensionOverrides()?.permissions)
   }
 
-  @Test
-  fun `gestures override merges into the bag and flows through toExtensionOverrides`() {
+  test("gestures override merges into the bag and flows through toExtensionOverrides") {
     val base =
       spec(
         widthPx = 320,
@@ -207,8 +202,7 @@ class PreviewOverrideMergeTest {
     assertNull(mergePreviewOverrides(base, PreviewOverrides()).toExtensionOverrides())
   }
 
-  @Test
-  fun `talkBack override merges into the bag and flows through toExtensionOverrides`() {
+  test("talkBack override merges into the bag and flows through toExtensionOverrides") {
     // Issue #1956 — the TalkBack focus overlay is opt-in via overrides.talkBack; it must survive
     // the
     // merge → toExtensionOverrides projection so DesktopRecordingSession can read it off the spec.
@@ -233,8 +227,7 @@ class PreviewOverrideMergeTest {
     assertNull(mergePreviewOverrides(base, PreviewOverrides()).toExtensionOverrides())
   }
 
-  @Test
-  fun `remoteCompose override merges into the bag and flows through toExtensionOverrides`() {
+  test("remoteCompose override merges into the bag and flows through toExtensionOverrides") {
     val base =
       spec(
         widthPx = 320,
@@ -261,8 +254,7 @@ class PreviewOverrideMergeTest {
     assertEquals(override, merged.toExtensionOverrides()?.remoteCompose)
   }
 
-  @Test
-  fun `pseudolocale localeTag flows through toExtensionOverrides so the planner runs`() {
+  test("pseudolocale localeTag flows through toExtensionOverrides so the planner runs") {
     val base =
       spec(
         widthPx = 400,
@@ -279,8 +271,8 @@ class PreviewOverrideMergeTest {
     val accent =
       mergePreviewOverrides(base, PreviewOverrides(localeTag = "en-XA")).toExtensionOverrides()
     assertNotNull(
-      "locale-only en-XA must produce a non-null extension bag so PseudolocalePreviewOverrideExtension plans the around-composable",
       accent,
+      "locale-only en-XA must produce a non-null extension bag so PseudolocalePreviewOverrideExtension plans the around-composable",
     )
     assertEquals("en-XA", accent?.localeTag)
 
@@ -292,8 +284,8 @@ class PreviewOverrideMergeTest {
     val realLocale =
       mergePreviewOverrides(base, PreviewOverrides(localeTag = "fr-FR")).toExtensionOverrides()
     assertNull(
-      "non-pseudo locales must not project into the extension bag — the renderer applies them via qualifiers / LocaleList directly",
       realLocale,
+      "non-pseudo locales must not project into the extension bag — the renderer applies them via qualifiers / LocaleList directly",
     )
   }
 
@@ -303,8 +295,7 @@ class PreviewOverrideMergeTest {
    * the engines rehydrate it with `withPseudolocaleFrom(spec.localeTag)` before planning. Only
    * pseudolocales fold back — a real locale has no bag-consuming planner.
    */
-  @Test
-  fun `withPseudolocaleFrom rehydrates only pseudolocale tags`() {
+  test("withPseudolocaleFrom rehydrates only pseudolocale tags") {
     val none: PreviewOverrides? = null
     assertEquals("en-XA", none.withPseudolocaleFrom("en-XA")?.localeTag)
     assertEquals("ar-XB", none.withPseudolocaleFrom("ar-XB")?.localeTag)
@@ -330,8 +321,7 @@ class PreviewOverrideMergeTest {
     assertEquals(held, held.withPseudolocaleFrom("ar-XB"))
   }
 
-  @Test
-  fun `namedOverrides per-key merge over base and flow through toExtensionOverrides`() {
+  test("namedOverrides per-key merge over base and flow through toExtensionOverrides") {
     val base =
       spec(
         widthPx = 320,
@@ -367,8 +357,7 @@ class PreviewOverrideMergeTest {
     assertEquals(merged.namedOverrides, merged.toExtensionOverrides()?.namedOverrides)
   }
 
-  @Test
-  fun `withThemeProvider folds the FQN onto a null or existing held-session bag`() {
+  test("withThemeProvider folds the FQN onto a null or existing held-session bag") {
     // toExtensionOverrides() drops themeProvider, so the held/live path folds it back on. A null
     // bag
     // (no other extension override) still gains one carrying only the theme.
@@ -388,8 +377,7 @@ class PreviewOverrideMergeTest {
     assertEquals(existing, existing.withThemeProvider(null))
   }
 
-  @Test
-  fun `withSizeBounds carries the wrapped-axis bounds onto a null or existing held-session bag`() {
+  test("withSizeBounds carries the wrapped-axis bounds onto a null or existing held-session bag") {
     // toExtensionOverrides() drops the renderer-read size bounds, so the held/live path folds them
     // back on. A null bag gains one carrying only the bounds.
     val source = PreviewOverrides(minWidthPx = 120, maxWidthPx = 400, maxHeightPx = 800)
@@ -424,8 +412,7 @@ class PreviewOverrideMergeTest {
    * composed as its un-split primary (yschimke/wear-m3-catalog#33). Whole-object [assertEquals]
    * against the expected projection, so a field the carry forgets fails here.
    */
-  @Test
-  fun `the carried bag keeps every extension field on a held session with no overlay`() {
+  test("the carried bag keeps every extension field on a held session with no overlay") {
     val carried = fullyPopulatedOverrides()
     val base = spec(widthPx = 320, heightPx = 480, density = 2.0f, carried = carried)
 
@@ -456,8 +443,9 @@ class PreviewOverrideMergeTest {
     )
   }
 
-  @Test
-  fun `remoteCompose namedValues overlay preserves carried documentBase64, playerId, and clockEpochMillis`() {
+  test(
+    "remoteCompose namedValues overlay preserves carried documentBase64, playerId, and clockEpochMillis",
+  ) {
     val baseRemote =
       RemoteComposeOverride.Builder()
         .also { b ->
@@ -516,8 +504,7 @@ class PreviewOverrideMergeTest {
     assertEquals("ZHdmLXJj", clockOnlySpec.overrides?.remoteCompose?.documentBase64)
   }
 
-  @Test
-  fun `a live overlay wins per key over the carried variant seed`() {
+  test("a live overlay wins per key over the carried variant seed") {
     // The floor is the baked `@OverrideVariant` seed; a knob the viewer actually edited still wins,
     // and the seeds it did not touch survive.
     val base =
@@ -556,8 +543,7 @@ class PreviewOverrideMergeTest {
    * "carrying nothing" is no longer an operation that could get it wrong. What still needs guarding
    * is the projection, which is what remains here.
    */
-  @Test
-  fun `a spec with no carried bag projects no extension overrides`() {
+  test("a spec with no carried bag projects no extension overrides") {
     val base = spec(widthPx = 320, heightPx = 480, density = 2.0f)
 
     assertNull(mergePreviewOverrides(base, null).toExtensionOverrides())
@@ -569,14 +555,12 @@ class PreviewOverrideMergeTest {
    * the merge forgot to carry would come back null and fail the whole-object [assertEquals] — the
    * canary that keeps the hand-written field list in sync as the protocol grows.
    */
-  @Test
-  fun `layeredOver with an empty overlay preserves every base field`() {
+  test("layeredOver with an empty overlay preserves every base field") {
     val base = fullyPopulatedOverrides()
     assertEquals(base, PreviewOverrides().layeredOver(base))
   }
 
-  @Test
-  fun `layeredOver lets the overlay win per-field and merges namedOverrides per-key`() {
+  test("layeredOver lets the overlay win per-field and merges namedOverrides per-key") {
     val base =
       PreviewOverrides(
         fontScale = 1.0f,
@@ -601,59 +585,14 @@ class PreviewOverrideMergeTest {
     assertEquals(PreviewOverrideValue.IntValue(3), merged.namedOverrides?.get("rowCount"))
   }
 
-  @Test
-  fun `layeredOver degenerates to the other side when one bag is null`() {
+  test("layeredOver degenerates to the other side when one bag is null") {
     val bag = PreviewOverrides(fontScale = 1.5f)
     assertEquals(bag, bag.layeredOver(null))
     assertEquals(bag, (null as PreviewOverrides?).layeredOver(bag))
     assertNull((null as PreviewOverrides?).layeredOver(null))
   }
 
-  /**
-   * Every [PreviewOverrides] field set to a distinct non-null value — the exhaustiveness fixture.
-   */
-  private fun fullyPopulatedOverrides() =
-    PreviewOverrides(
-      widthPx = 111,
-      heightPx = 222,
-      minWidthPx = 33,
-      minHeightPx = 44,
-      maxWidthPx = 555,
-      maxHeightPx = 666,
-      density = 3.0f,
-      localeTag = "fr-FR",
-      fontScale = 1.4f,
-      uiMode = UiMode.DARK,
-      orientation = Orientation.LANDSCAPE,
-      device = "id:pixel_7",
-      captureAdvanceMs = 64L,
-      clockEpochMillis = 1_700_000_000_000L,
-      inspectionMode = true,
-      slotMode = true,
-      placeholderActive = true,
-      clearBackground = true,
-      material3Theme = Material3ThemeOverrides(colorScheme = mapOf("primary" to "#FFFF0000")),
-      themeProvider = "com.example.BrandDark",
-      wallpaper = WallpaperOverride(seedColor = "#3366FF"),
-      ambient = AmbientOverride(state = AmbientStateOverride.AMBIENT),
-      gestures = GestureOverride.Builder().also { it.enabled = true }.build(),
-      focus = FocusOverride.Builder().also { it.tabIndex = 2 }.build(),
-      touchOverlay = true,
-      talkBack = true,
-      keyboard = KeyboardOverride(visible = true),
-      permissions =
-        PermissionsOverride(
-          grants = mapOf("android.permission.CAMERA" to PermissionGrantStateOverride.GRANTED),
-        ),
-      remoteCompose =
-        RemoteComposeOverride.Builder().also { it.profile = RemoteComposeProfile.ANDROIDX }.build(),
-      launcherWidget = LauncherWidgetOverride(cells = LauncherWidgetSize(width = 4, height = 2)),
-      lottie = LottieOverride(progress = 0.5f),
-      namedOverrides = mapOf("label" to PreviewOverrideValue.StringValue("base")),
-    )
-
-  @Test
-  fun `orientation rotates a device-derived frame on the live-session lane`() {
+  test("orientation rotates a device-derived frame on the live-session lane") {
     // #3547 — the viewer's Orientation control has to mean the same thing on `stream/start` /
     // `setOverrides` as it does on `renderNow`. Pixel Tablet is 1280x800dp at density 2.0, i.e.
     // 2560x1600px landscape; portrait trades the axes.
@@ -668,8 +607,7 @@ class PreviewOverrideMergeTest {
     assertEquals(Orientation.PORTRAIT, merged.orientation)
   }
 
-  @Test
-  fun `orientation matching the device frame leaves it alone`() {
+  test("orientation matching the device frame leaves it alone") {
     val merged =
       mergePreviewOverrides(
         baseSpec(),
@@ -680,8 +618,7 @@ class PreviewOverrideMergeTest {
     assertEquals(1600, merged.heightPx)
   }
 
-  @Test
-  fun `explicit pixels outrank the orientation request`() {
+  test("explicit pixels outrank the orientation request") {
     val merged =
       mergePreviewOverrides(
         baseSpec(),
@@ -698,8 +635,7 @@ class PreviewOverrideMergeTest {
     assertEquals(1600, merged.heightPx)
   }
 
-  @Test
-  fun `an orientation inherited from the base rotates the frame too`() {
+  test("an orientation inherited from the base rotates the frame too") {
     // The base carries the discovery-time orientation; a per-call override that doesn't mention
     // orientation must not quietly un-rotate the frame.
     val merged =
@@ -712,8 +648,7 @@ class PreviewOverrideMergeTest {
     assertEquals(2560, merged.heightPx)
   }
 
-  @Test
-  fun `merging twice does not oscillate the frame`() {
+  test("merging twice does not oscillate the frame") {
     // Idempotence: the merge output fed back in as a base must stay put. Without it, a live
     // session that re-merges on every override edit would flip orientation on alternate edits.
     val once =
@@ -731,22 +666,21 @@ class PreviewOverrideMergeTest {
     assertEquals(once.heightPx, twice.heightPx)
   }
 
-  @Test
-  fun `reports rotation so per-axis state can follow the frame`() {
+  test("reports rotation so per-axis state can follow the frame") {
     // `DesktopHost` swaps wrapWidth/wrapHeight off this flag. It cannot re-derive the answer from
     // the returned dimensions — those are already rotated, so re-asking "does the orientation
     // contradict this frame?" always says no, and a one-wrapped-axis preview would keep wrapping
     // the axis that is no longer free (#3552 review).
     val rotated =
       mergePreviewOverrides(baseSpec(), PreviewOverrides(orientation = Orientation.LANDSCAPE))
-    assertTrue("100x200 asked for landscape should report rotated", rotated.rotated)
+    assertTrue(rotated.rotated, "100x200 asked for landscape should report rotated")
     assertEquals(200, rotated.widthPx)
     assertEquals(100, rotated.heightPx)
 
     // Already satisfied: no swap, so nothing downstream should trade its axes either.
     val untouched =
       mergePreviewOverrides(baseSpec(), PreviewOverrides(orientation = Orientation.PORTRAIT))
-    assertFalse("100x200 is already portrait", untouched.rotated)
+    assertFalse(untouched.rotated, "100x200 is already portrait")
 
     // Explicit pixels outrank the request, so the frame is the caller's and never rotates.
     val explicit =
@@ -754,70 +688,110 @@ class PreviewOverrideMergeTest {
         baseSpec(),
         PreviewOverrides(widthPx = 300, heightPx = 400, orientation = Orientation.LANDSCAPE),
       )
-    assertFalse("explicit pixels outrank the rotation", explicit.rotated)
+    assertFalse(explicit.rotated, "explicit pixels outrank the rotation")
     assertEquals(300, explicit.widthPx)
   }
-
-  /**
-   * A minimal [RenderSpec] to merge onto, in the vocabulary these tests actually care about.
-   *
-   * This is a test factory, not the `PreviewOverrideBaseSpec` DTO under another name: it exists so
-   * a merge case does not have to spell out a className and a functionName it never looks at, and
-   * nothing in production builds one. [carried] lands on [RenderSpec.overrides] — the
-   * discovery-time bag the merge now reads directly, where it used to be hand-copied field by
-   * field.
-   */
-  private fun spec(
-    widthPx: Int = 100,
-    heightPx: Int = 200,
-    density: Float = 1.0f,
-    device: String? = null,
-    localeTag: String? = null,
-    fontScale: Float? = null,
-    uiMode: UiMode? = null,
-    orientation: Orientation? = null,
-    inspectionMode: Boolean? = null,
-    carried: PreviewOverrides? = null,
-  ): RenderSpec =
-    RenderSpec(
-      className = "ee.schimke.composeai.fixtures.MergeFixturesKt",
-      functionName = "MergeFixture",
-      widthPx = widthPx,
-      heightPx = heightPx,
-      density = density,
-      device = device,
-      localeTag = localeTag,
-      fontScale = fontScale,
-      uiMode =
-        when (uiMode) {
-          UiMode.LIGHT -> RenderSpec.SpecUiMode.LIGHT
-          UiMode.DARK -> RenderSpec.SpecUiMode.DARK
-          null -> null
-        },
-      orientation =
-        when (orientation) {
-          Orientation.PORTRAIT -> RenderSpec.SpecOrientation.PORTRAIT
-          Orientation.LANDSCAPE -> RenderSpec.SpecOrientation.LANDSCAPE
-          null -> null
-        },
-      inspectionMode = inspectionMode,
-      overrides = carried,
-    )
-
-  private fun baseSpec(
-    widthPx: Int = 100,
-    heightPx: Int = 200,
-    orientation: Orientation? = null,
-  ): RenderSpec =
-    spec(
-      widthPx = widthPx,
-      heightPx = heightPx,
-      density = 1.0f,
-      device = null,
-      localeTag = null,
-      fontScale = null,
-      uiMode = null,
-      orientation = orientation,
-      inspectionMode = null,
-    )
 }
+
+/** Every [PreviewOverrides] field set to a distinct non-null value — the exhaustiveness fixture. */
+private fun fullyPopulatedOverrides() =
+  PreviewOverrides(
+    widthPx = 111,
+    heightPx = 222,
+    minWidthPx = 33,
+    minHeightPx = 44,
+    maxWidthPx = 555,
+    maxHeightPx = 666,
+    density = 3.0f,
+    localeTag = "fr-FR",
+    fontScale = 1.4f,
+    uiMode = UiMode.DARK,
+    orientation = Orientation.LANDSCAPE,
+    device = "id:pixel_7",
+    captureAdvanceMs = 64L,
+    clockEpochMillis = 1_700_000_000_000L,
+    inspectionMode = true,
+    slotMode = true,
+    placeholderActive = true,
+    clearBackground = true,
+    material3Theme = Material3ThemeOverrides(colorScheme = mapOf("primary" to "#FFFF0000")),
+    themeProvider = "com.example.BrandDark",
+    wallpaper = WallpaperOverride(seedColor = "#3366FF"),
+    ambient = AmbientOverride(state = AmbientStateOverride.AMBIENT),
+    gestures = GestureOverride.Builder().also { it.enabled = true }.build(),
+    focus = FocusOverride.Builder().also { it.tabIndex = 2 }.build(),
+    touchOverlay = true,
+    talkBack = true,
+    keyboard = KeyboardOverride(visible = true),
+    permissions =
+      PermissionsOverride(
+        grants = mapOf("android.permission.CAMERA" to PermissionGrantStateOverride.GRANTED),
+      ),
+    remoteCompose =
+      RemoteComposeOverride.Builder().also { it.profile = RemoteComposeProfile.ANDROIDX }.build(),
+    launcherWidget = LauncherWidgetOverride(cells = LauncherWidgetSize(width = 4, height = 2)),
+    lottie = LottieOverride(progress = 0.5f),
+    namedOverrides = mapOf("label" to PreviewOverrideValue.StringValue("base")),
+  )
+
+/**
+ * A minimal [RenderSpec] to merge onto, in the vocabulary these tests actually care about.
+ *
+ * This is a test factory, not the `PreviewOverrideBaseSpec` DTO under another name: it exists so a
+ * merge case does not have to spell out a className and a functionName it never looks at, and
+ * nothing in production builds one. [carried] lands on [RenderSpec.overrides] — the discovery-time
+ * bag the merge now reads directly, where it used to be hand-copied field by field.
+ */
+private fun spec(
+  widthPx: Int = 100,
+  heightPx: Int = 200,
+  density: Float = 1.0f,
+  device: String? = null,
+  localeTag: String? = null,
+  fontScale: Float? = null,
+  uiMode: UiMode? = null,
+  orientation: Orientation? = null,
+  inspectionMode: Boolean? = null,
+  carried: PreviewOverrides? = null,
+): RenderSpec =
+  RenderSpec(
+    className = "ee.schimke.composeai.fixtures.MergeFixturesKt",
+    functionName = "MergeFixture",
+    widthPx = widthPx,
+    heightPx = heightPx,
+    density = density,
+    device = device,
+    localeTag = localeTag,
+    fontScale = fontScale,
+    uiMode =
+      when (uiMode) {
+        UiMode.LIGHT -> RenderSpec.SpecUiMode.LIGHT
+        UiMode.DARK -> RenderSpec.SpecUiMode.DARK
+        null -> null
+      },
+    orientation =
+      when (orientation) {
+        Orientation.PORTRAIT -> RenderSpec.SpecOrientation.PORTRAIT
+        Orientation.LANDSCAPE -> RenderSpec.SpecOrientation.LANDSCAPE
+        null -> null
+      },
+    inspectionMode = inspectionMode,
+    overrides = carried,
+  )
+
+private fun baseSpec(
+  widthPx: Int = 100,
+  heightPx: Int = 200,
+  orientation: Orientation? = null,
+): RenderSpec =
+  spec(
+    widthPx = widthPx,
+    heightPx = heightPx,
+    density = 1.0f,
+    device = null,
+    localeTag = null,
+    fontScale = null,
+    uiMode = null,
+    orientation = orientation,
+    inspectionMode = null,
+  )

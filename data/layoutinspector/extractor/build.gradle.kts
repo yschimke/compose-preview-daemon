@@ -11,6 +11,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -25,7 +26,6 @@ dependencies {
   testImplementation(libs.jetbrains.compose.foundation)
   // `LayoutInspectorDataExtractorTest` lays out a real `ImageComposeScene`.
   testImplementation(compose.desktop.currentOs)
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

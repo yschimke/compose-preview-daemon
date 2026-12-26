@@ -1,18 +1,18 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.renderer.xr.client.StreamFrame
 import ee.schimke.composeai.renderer.xr.client.XrRenderServerHandle
 import ee.schimke.composeai.renderer.xr.client.XrSessionManager
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * The seam that lets `:daemon:core` stop naming `:renderer-xr-client` in its API: this adapter is
@@ -22,53 +22,8 @@ import org.junit.Test
  * `StreamRpcIntegrationTest`'s; what is left, and what is only testable here, is that the mapping
  * between them is faithful — every frame field carried across, and every call delegated.
  */
-class XrManagerSessionsTest {
-
-  private class FakeHandle : XrRenderServerHandle {
-    private val seq = AtomicInteger(0)
-    @Volatile var closed = false
-    val stopped = mutableListOf<String>()
-    var lastPanels: JsonArray? = null
-    var lastDimensions: Pair<Int?, Int?>? = null
-    override val capabilities = buildJsonObject {}
-
-    // Deliberately distinct values per field so a transposed mapping cannot pass.
-    private fun frame() =
-      seq.incrementAndGet().let { n -> StreamFrame(n.toLong() + 40, 64, 48, "png", "payload-$n") }
-
-    override fun render(
-      sessionId: String,
-      scene: JsonElement,
-      sceneDir: String?,
-      environment: String?,
-      width: Int?,
-      height: Int?,
-    ): StreamFrame {
-      lastDimensions = width to height
-      return frame()
-    }
-
-    override fun updatePanels(sessionId: String, panels: JsonArray): StreamFrame {
-      lastPanels = panels
-      return frame()
-    }
-
-    override fun stop(sessionId: String) {
-      stopped.add(sessionId)
-    }
-
-    override fun close() {
-      closed = true
-    }
-  }
-
-  private fun scene() = buildJsonObject {
-    put("version", 1)
-    put("units", "dp")
-  }
-
-  @Test
-  fun openCarriesEveryFrameFieldAcross() {
+val XrManagerSessionsTest by testSuite {
+  test("open carries every frame field across") {
     val handle = FakeHandle()
     val sessions = XrManagerSessions(XrSessionManager { handle })
 
@@ -78,8 +33,7 @@ class XrManagerSessionsTest {
     assertEquals(320 to 240, handle.lastDimensions)
   }
 
-  @Test
-  fun openReturnsNullWhenTheRendererIsUnavailable() {
+  test("open returns null when the renderer is unavailable") {
     // The factory answering null is how "no native binary" reaches the daemon; the port must
     // preserve it as null rather than throwing, or `xr/start` stops degrading gracefully.
     val sessions = XrManagerSessions(XrSessionManager { null })
@@ -88,8 +42,7 @@ class XrManagerSessionsTest {
     assertFalse(sessions.isOpen("s1"))
   }
 
-  @Test
-  fun updatePanelsDelegatesAndMapsTheFreshFrame() {
+  test("update panels delegates and maps the fresh frame") {
     val handle = FakeHandle()
     val sessions = XrManagerSessions(XrSessionManager { handle })
     sessions.open("s1", scene())
@@ -101,8 +54,7 @@ class XrManagerSessionsTest {
     assertEquals(XrFrame(seq = 42L, width = 64, height = 48, "png", "payload-2"), frame)
   }
 
-  @Test
-  fun structureAndIsOpenTrackTheSession() {
+  test("structure and is open track the session") {
     val sessions = XrManagerSessions(XrSessionManager { FakeHandle() })
     val scene = scene()
     sessions.open("s1", scene)
@@ -116,8 +68,7 @@ class XrManagerSessionsTest {
     assertNull(sessions.structure("s1"))
   }
 
-  @Test
-  fun closingThePortTearsDownTheSharedProcess() {
+  test("closing the port tears down the shared process") {
     // `JsonRpcServer` calls close() on shutdown and never touches the manager, so if the adapter
     // did not delegate this the native child would outlive the daemon.
     val handle = FakeHandle()
@@ -128,4 +79,47 @@ class XrManagerSessionsTest {
 
     assertTrue(handle.closed)
   }
+}
+
+private class FakeHandle : XrRenderServerHandle {
+  private val seq = AtomicInteger(0)
+  @Volatile var closed = false
+  val stopped = mutableListOf<String>()
+  var lastPanels: JsonArray? = null
+  var lastDimensions: Pair<Int?, Int?>? = null
+  override val capabilities = buildJsonObject {}
+
+  // Deliberately distinct values per field so a transposed mapping cannot pass.
+  private fun frame() =
+    seq.incrementAndGet().let { n -> StreamFrame(n.toLong() + 40, 64, 48, "png", "payload-$n") }
+
+  override fun render(
+    sessionId: String,
+    scene: JsonElement,
+    sceneDir: String?,
+    environment: String?,
+    width: Int?,
+    height: Int?,
+  ): StreamFrame {
+    lastDimensions = width to height
+    return frame()
+  }
+
+  override fun updatePanels(sessionId: String, panels: JsonArray): StreamFrame {
+    lastPanels = panels
+    return frame()
+  }
+
+  override fun stop(sessionId: String) {
+    stopped.add(sessionId)
+  }
+
+  override fun close() {
+    closed = true
+  }
+}
+
+private fun scene() = buildJsonObject {
+  put("version", 1)
+  put("units", "dp")
 }

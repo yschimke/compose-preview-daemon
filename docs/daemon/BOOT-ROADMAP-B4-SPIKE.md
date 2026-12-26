@@ -103,7 +103,7 @@ all **72 full hierarchy artifacts** agreed between the matched hosts.
 ```sh
 COMPOSEAI_ACTIVITY_FREE_SPIKE=true COMPOSEAI_ACTIVITY_FREE_TRIALS=3 \
   ./gradlew :daemon:android:testDebugUnitTest --rerun \
-  --tests '*ActivityFreeCaptureSpikeTest'
+  --tests '*ActivityFreeCaptureSpikeTest*'
 ```
 
 The default is one trial when opted in; otherwise the test is skipped. Logs and PNG/JSON artifacts
@@ -168,7 +168,7 @@ readiness to claim a combined result. The smaller first-frame gain than the earl
 COMPOSEAI_ACTIVITY_FREE_SPIKE=true COMPOSEAI_ACTIVITY_FREE_BROAD=true \
   COMPOSEAI_ACTIVITY_FREE_TRIALS=3 \
   ./gradlew :daemon:android:testDebugUnitTest --rerun \
-  --tests '*ActivityFreeCaptureSpikeTest' --max-workers=4
+  --tests '*ActivityFreeCaptureSpikeTest*' --max-workers=4
 ```
 
 This expands static capture coverage and fixes one focus defect. It does not yet
@@ -202,7 +202,7 @@ hierarchies, and the independent green-state assertions.
 COMPOSEAI_ACTIVITY_FREE_SPIKE=true COMPOSEAI_ACTIVITY_FREE_INPUT=true \
   COMPOSEAI_ACTIVITY_FREE_TRIALS=3 \
   ./gradlew :daemon:android:testDebugUnitTest --rerun \
-  --tests '*ActivityFreeCaptureSpikeTest' --max-workers=4
+  --tests '*ActivityFreeCaptureSpikeTest*' --max-workers=4
 ```
 
 Artifacts are under `daemon/android/build/activity-free-input-spike/`, separate
@@ -282,7 +282,7 @@ trial over cycles 1–2, then across the three trials.
 COMPOSEAI_ACTIVITY_FREE_SPIKE=true COMPOSEAI_ACTIVITY_FREE_BROAD=true \
   COMPOSEAI_ACTIVITY_FREE_C1=true COMPOSEAI_ACTIVITY_FREE_TRIALS=3 \
   ./gradlew :daemon:android:testDebugUnitTest --rerun \
-  --tests '*ActivityFreeCaptureSpikeTest' --max-workers=4
+  --tests '*ActivityFreeCaptureSpikeTest*' --max-workers=4
 ```
 
 This remains a fixture-process host comparison, not worker readiness. In

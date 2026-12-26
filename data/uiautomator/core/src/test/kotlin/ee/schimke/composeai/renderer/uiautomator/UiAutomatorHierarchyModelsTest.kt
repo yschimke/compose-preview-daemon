@@ -1,14 +1,13 @@
 package ee.schimke.composeai.renderer.uiautomator
 
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertTrue
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class UiAutomatorHierarchyModelsTest {
-  @Suppress("DEPRECATION")
-  @Test
-  fun `schema v2 writes canonical bounds and compatibility alias`() {
+@Suppress("DEPRECATION")
+val UiAutomatorHierarchyModelsTest by testSuite {
+  test("schema v2 writes canonical bounds and compatibility alias") {
     val node =
       UiAutomatorHierarchyNode(
         testTag = "submit",
@@ -23,7 +22,7 @@ class UiAutomatorHierarchyModelsTest {
 
     val json = Json.encodeToString(node)
 
-    assertTrue(json, json.contains("\"boundsInScreen\":\"10,20,30,40\""))
-    assertTrue(json, json.contains("\"boundsInRoot\":\"10,20,30,40\""))
+    assertTrue(json.contains("\"boundsInScreen\":\"10,20,30,40\""), json)
+    assertTrue(json.contains("\"boundsInRoot\":\"10,20,30,40\""), json)
   }
 }

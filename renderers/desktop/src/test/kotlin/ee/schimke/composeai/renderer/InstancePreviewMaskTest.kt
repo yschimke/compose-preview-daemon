@@ -5,18 +5,17 @@ import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.reflect.getDeclaredComposableMethod
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.use
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * A preview declared in an `object` (compose-preview-daemon#343) is an instance method; with a
  * partial knob seed it still has to go through the defaults mask, on its receiver, so the unseeded
  * primitive takes its author default instead of a null that `Method.invoke` rejects.
  */
-class InstancePreviewMaskTest {
-  @Test
-  fun `a partial seed on an object preview fills the unseeded default on its receiver`() {
+val InstancePreviewMaskTest by testSuite {
+  test("a partial seed on an object preview fills the unseeded default on its receiver") {
     val method =
       InstanceMaskFixtures::class
         .java
@@ -32,7 +31,7 @@ class InstancePreviewMaskTest {
           )
       }
       .use { it.render() }
-    assertTrue("the masked path must drive an instance method given its receiver", driven)
+    assertTrue(driven, "the masked path must drive an instance method given its receiver")
     assertEquals(40, InstanceMaskFixtures.lastSize)
     assertEquals("seeded", InstanceMaskFixtures.lastLabel)
   }

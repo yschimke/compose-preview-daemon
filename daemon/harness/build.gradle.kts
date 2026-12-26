@@ -20,6 +20,7 @@ plugins {
   id("composeai.jvm-conventions")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 group = "ee.schimke.composeai"
@@ -40,7 +41,6 @@ dependencies {
   implementation(project(":daemon:core"))
   implementation(libs.composeai.common.io)
 
-  testImplementation(libs.junit)
   // B2.0 — ASM is used only by `S3_5RecompileSaveLoopRealModeTest` to mint two `.class` files
   // with the same FQN (`ee.schimke.composeai.daemon.MutableSquare`) but different colour
   // constants. Lets the test exercise the daemon's disposable user-classloader without a
@@ -230,11 +230,11 @@ val dumpClassloaderDiff =
       val standalone = standaloneJson.asFile
       val daemon = daemonJson.asFile
       require(standalone.exists()) {
-        "Configuration A dump missing — run :renderer-android:test --tests \"*ClassloaderForensicsTest\" first.\n" +
+        "Configuration A dump missing — run :renderer-android:test --tests \"*ClassloaderForensicsTest*\" first.\n" +
           "Expected: ${standalone.absolutePath}"
       }
       require(daemon.exists()) {
-        "Configuration B dump missing — run :daemon:android:test --tests \"*ClassloaderForensicsDaemonTest\" first.\n" +
+        "Configuration B dump missing — run :daemon:android:test --tests \"*ClassloaderForensicsDaemonTest*\" first.\n" +
           "Expected: ${daemon.absolutePath}"
       }
       val urls = libFiles.get().map { it.asFile.toURI().toURL() }.toTypedArray()
@@ -278,7 +278,7 @@ val regenerateBaselines =
     testClassesDirs = baseTest.testClassesDirs
     // Real-mode-only — fake-mode tests don't drive baselines (they pixel-diff against in-fixture
     // PNGs, not the in-repo ones).
-    filter { includeTestsMatching("*RealModeTest") }
+    filter { includeTestsMatching("*RealModeTest*") }
     outputs.upToDateWhen { false }
   }
 

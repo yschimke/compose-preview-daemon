@@ -1,20 +1,20 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.PixelDiff
 import ee.schimke.composeai.daemon.protocol.ChangeType
 import ee.schimke.composeai.daemon.protocol.FileKind
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S3 — Render-after-edit** from
@@ -34,10 +34,8 @@ import org.junit.Test
  *    this assertion was inverted: we polled with a 250ms timeout that was expected to expire.
  * 5. `renderNow` again → asserts v2 is what comes back.
  */
-class S3RenderAfterEditTest {
-
-  @Test
-  fun s3_render_after_edit() {
+val S3RenderAfterEditTest by testSuite {
+  test("s3 render after edit") {
     val paths = HarnessTestSupport.scenario("s3")
     val previewId = "preview-1"
 
@@ -77,8 +75,8 @@ class S3RenderAfterEditTest {
       val initResult = client.initialize()
       assertEquals(2, initResult.protocolVersion)
       assertTrue(
-        "B2.2 phase 2 — IncrementalDiscovery wired in fake-mode, capability must flip true",
         initResult.capabilities.incrementalDiscovery,
+        "B2.2 phase 2 — IncrementalDiscovery wired in fake-mode, capability must flip true",
       )
       client.sendInitialized()
 
@@ -93,7 +91,7 @@ class S3RenderAfterEditTest {
           ?: error("renderFinished missing pngPath: $finished1")
       val v1Actual = File(v1ReportedPath).readBytes()
       val diffV1 = PixelDiff.compare(actual = v1Actual, expected = v1Bytes)
-      assertTrue("v1 render must match v1 fixture: ${diffV1.message}", diffV1.ok)
+      assertTrue(diffV1.ok, "v1 render must match v1 fixture: ${diffV1.message}")
 
       paths.latency.record(
         scenario = paths.name,
@@ -136,8 +134,8 @@ class S3RenderAfterEditTest {
         val removedIds =
           params["removed"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
         assertTrue(
-          "discoveryUpdated.removed must contain $previewId; got $removedIds",
           previewId in removedIds,
+          "discoveryUpdated.removed must contain $previewId; got $removedIds",
         )
         // The fake-mode scan returns no @Preview classes; nothing else changes.
         assertEquals(emptyList<Any?>(), params["added"]?.jsonArray?.toList() ?: emptyList<Any?>())
@@ -160,8 +158,8 @@ class S3RenderAfterEditTest {
         // Sanity: v1 and v2 must actually differ (otherwise the swap was a no-op).
         val diffSwap = PixelDiff.compare(actual = v1Bytes, expected = v2Bytes)
         assertFalse(
-          "S3 sanity: v1 and v2 fixtures must differ — otherwise editSource was a no-op",
           diffSwap.ok,
+          "S3 sanity: v1 and v2 fixtures must differ — otherwise editSource was a no-op",
         )
 
         paths.latency.record(
@@ -173,7 +171,7 @@ class S3RenderAfterEditTest {
 
       // 6. Clean shutdown.
       val exitCode = client.shutdownAndExit()
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } finally {
       try {
         client.close()

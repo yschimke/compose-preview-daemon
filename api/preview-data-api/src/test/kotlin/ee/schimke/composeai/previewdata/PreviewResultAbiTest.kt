@@ -1,12 +1,11 @@
 package ee.schimke.composeai.previewdata
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertTrue
 
 @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-class PreviewResultAbiTest {
-  @Test
-  fun `retains the constructor descriptor from before project directory`() {
+val PreviewResultAbiTest by testSuite {
+  test("retains the constructor descriptor from before project directory") {
     assertTrue(
       PreviewResult::class.java.constructors.any { constructor ->
         constructor.parameterTypes.toList() ==
@@ -27,8 +26,7 @@ class PreviewResultAbiTest {
     )
   }
 
-  @Test
-  fun `CatalogEntry retains the constructor descriptor from before kitValue`() {
+  test("CatalogEntry retains the constructor descriptor from before kitValue") {
     // Appending a defaulted parameter keeps SOURCE compatibility and changes the JVM descriptor,
     // so a consumer of the published `preview-data-api` compiled against the previous artifact
     // would fail with NoSuchMethodError. `CatalogEntry` is decoded far more often than it is
@@ -56,8 +54,7 @@ class PreviewResultAbiTest {
     )
   }
 
-  @Test
-  fun `Capture retains the constructor descriptor from before settle`() {
+  test("Capture retains the constructor descriptor from before settle") {
     // `@SettledPreview` (issue #4202) appended `settle` to `Capture`. Same break as the two above:
     // source-compatible, descriptor-incompatible. `Capture` is reached through `PreviewInfo`, so a
     // consumer that builds one to drive a render would fail with NoSuchMethodError on upgrade.

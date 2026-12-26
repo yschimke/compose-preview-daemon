@@ -1,6 +1,6 @@
 package ee.schimke.composeai.designpages
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -17,57 +17,14 @@ import kotlinx.serialization.SerializationException
  * fallback fill, washing the whole sheet toward white. So the two features are tested together:
  * carrying the plate once and compositing over it correctly are one requirement, not two.
  */
-class DesignPagesAssetsTest {
-
-  private val plateId = "a".repeat(64)
-  private val otherId = "b".repeat(64)
-
-  private fun asset(id: String = plateId, width: Int = 2048, height: Int = 1024) =
-    PageAsset(
-      id = id,
-      uri = "assets/$id.png",
-      format = PageAsset.PNG,
-      width = width,
-      height = height,
-      bytes = 512L * 1024,
-    )
-
-  private fun placement(asset: String = plateId, blend: PageBlendMode = PageBlendMode.SOURCE_OVER) =
-    PageLayerPlacement(asset = asset, width = 2048.0, height = 1024.0, blend = blend)
-
-  private fun page(
-    background: List<PageLayerPlacement> = listOf(placement()),
-    designBlend: PageBlendMode = PageBlendMode.SOURCE_OVER,
-  ) =
-    DesignPage(
-      id = "buttons",
-      name = "Buttons",
-      nodeId = "1:2",
-      frame = PageFrame(2048.0, 1024.0),
-      image = PageImage(uri = "buttons.svg"),
-      background = background,
-      designBlend = designBlend,
-    )
-
-  private fun manifest(page: DesignPage = page(), assets: List<PageAsset> = listOf(asset())) =
-    DesignPagesManifest(
-      version = DESIGN_PAGES_VERSION,
-      fileKey = "ocdacdEsnHipMJD3egzxKb",
-      pages = listOf(page),
-      assets = assets,
-    )
-
-  private fun parse(text: String): DesignPagesManifest =
-    DesignPagesJson.decodeFromString(DesignPagesManifest.serializer(), text)
+val DesignPagesAssetsTest by testSuite {
 
   // --- the wire format ------------------------------------------------------
-
   /**
    * The whole shape the producer writes, quoted rather than round-tripped: a round trip would pass
    * even if the serial names drifted, and the serial names are the contract.
    */
-  @Test
-  fun `parses a manifest with shared assets and blend modes`() {
+  test("parses a manifest with shared assets and blend modes") {
     val manifest =
       parse(
         """
@@ -123,8 +80,7 @@ class DesignPagesAssetsTest {
    * Every field here defaults to the behaviour that shipped, which is why this is still version 2:
    * a manifest written before any of it existed describes the same stack it always did.
    */
-  @Test
-  fun `a manifest without layers is unchanged`() {
+  test("a manifest without layers is unchanged") {
     val manifest =
       parse(
         """
@@ -151,7 +107,6 @@ class DesignPagesAssetsTest {
   }
 
   // --- the blend allowlist --------------------------------------------------
-
   /**
    * The point of the enum, and the contract's one rule for all of them: an unrecognised value is a
    * parse failure for the WHOLE manifest, exactly as it is for `link`.
@@ -161,9 +116,8 @@ class DesignPagesAssetsTest {
    * `runCatching`, so the failure degrades to "this catalog serves no pages", which is visible,
    * rather than to a sheet that quietly lies about how it was drawn.
    */
-  @Test
-  fun `an unknown blend mode fails the manifest rather than being reinterpreted`() {
-    for (bad in listOf("hue", "url(javascript:alert(1))", "normal")) {
+  for (bad in listOf("hue", "url(javascript:alert(1))", "normal")) {
+    test("an unknown blend mode fails the manifest rather than being reinterpreted: $bad") {
       val json =
         """
         {
@@ -188,8 +142,7 @@ class DesignPagesAssetsTest {
    * thing. A renderer emits [PageBlendMode.css], never the manifest's own bytes — this pins the one
    * mapping where the two spellings differ.
    */
-  @Test
-  fun `css keywords are the vetted spellings`() {
+  test("css keywords are the vetted spellings") {
     assertEquals("normal", PageBlendMode.SOURCE_OVER.css)
     assertEquals("screen", PageBlendMode.SCREEN.css)
     assertEquals("multiply", PageBlendMode.MULTIPLY.css)
@@ -197,9 +150,7 @@ class DesignPagesAssetsTest {
   }
 
   // --- asset validation -----------------------------------------------------
-
-  @Test
-  fun `a well-formed asset is accepted`() {
+  test("a well-formed asset is accepted") {
     assertTrue(asset().isWellFormed)
   }
 
@@ -207,8 +158,7 @@ class DesignPagesAssetsTest {
    * Refused on the **declaration**, before any I/O. A 64 KB file claiming 40000×40000 is a
    * decompression bomb, and learning that from the decoder is learning it too late.
    */
-  @Test
-  fun `a declared decompression bomb is refused before it is opened`() {
+  test("a declared decompression bomb is refused before it is opened") {
     assertFalse(asset(width = 40_000, height = 40_000).isWellFormed)
     // Both sides under the per-side cap, the product far over the pixel budget.
     assertFalse(asset(width = 16_000, height = 16_000).isWellFormed)
@@ -216,8 +166,7 @@ class DesignPagesAssetsTest {
   }
 
   /** An SVG here would be markup no consumer walked, underneath the sanitized layer. */
-  @Test
-  fun `only inert raster formats are accepted`() {
+  test("only inert raster formats are accepted") {
     assertTrue(asset().copy(format = PageAsset.JPEG).isWellFormed)
     assertTrue(asset().copy(format = PageAsset.WEBP).isWellFormed)
     assertFalse(asset().copy(format = "svg").isWellFormed)
@@ -225,15 +174,13 @@ class DesignPagesAssetsTest {
   }
 
   /** The id is the content address; anything that is not a SHA-256 cannot be one. */
-  @Test
-  fun `a non-hash id is refused`() {
+  test("a non-hash id is refused") {
     assertFalse(asset(id = "plate").isWellFormed)
     assertFalse(asset(id = "A".repeat(64)).isWellFormed)
     assertFalse(asset(id = "a".repeat(63)).isWellFormed)
   }
 
-  @Test
-  fun `a placement must describe a drawable box`() {
+  test("a placement must describe a drawable box") {
     assertTrue(placement().isWellFormed)
     assertFalse(placement().copy(width = 0.0).isWellFormed)
     assertFalse(placement().copy(height = Double.NaN).isWellFormed)
@@ -244,16 +191,13 @@ class DesignPagesAssetsTest {
   }
 
   // --- resolution, reachability, and what `--check` reports ------------------
-
   /** A malformed asset is invisible to every consumer at once, so nothing resolves to it. */
-  @Test
-  fun `a placement naming a malformed asset does not draw`() {
+  test("a placement naming a malformed asset does not draw") {
     val manifest = manifest(assets = listOf(asset(width = 40_000, height = 40_000)))
     assertTrue(manifest.backgroundFor(manifest.pages.single()).isEmpty())
   }
 
-  @Test
-  fun `a placement naming nothing stored does not draw and is reported dangling`() {
+  test("a placement naming nothing stored does not draw and is reported dangling") {
     val manifest = manifest(page = page(background = listOf(placement(asset = otherId))))
     assertTrue(manifest.backgroundFor(manifest.pages.single()).isEmpty())
     assertEquals(listOf(otherId), manifest.danglingAssetRefs)
@@ -262,16 +206,14 @@ class DesignPagesAssetsTest {
   /**
    * Ids are content hashes, so two records under one id disagree about bytes that cannot differ.
    */
-  @Test
-  fun `a duplicate id keeps the first record`() {
+  test("a duplicate id keeps the first record") {
     val first = asset()
     val second = asset().copy(uri = "assets/other.png")
     assertEquals(first, manifest(assets = listOf(first, second)).assetsById[plateId])
   }
 
   /** A delivery branch is append-only: a plate that stops being placed is carried forever. */
-  @Test
-  fun `an unplaced asset is reported unreachable`() {
+  test("an unplaced asset is reported unreachable") {
     val orphan = asset(id = otherId)
     val manifest = manifest(assets = listOf(asset(), orphan))
     assertEquals(listOf(otherId), manifest.unreachableAssets.map { it.id })
@@ -283,8 +225,7 @@ class DesignPagesAssetsTest {
    * delete the file a currently-unresolvable placement names, then report that same placement as
    * dangling on the next run.
    */
-  @Test
-  fun `an id named by an unresolvable placement is still reachable`() {
+  test("an id named by an unresolvable placement is still reachable") {
     val manifest =
       manifest(
         page = page(background = listOf(placement().copy(width = 0.0))),
@@ -295,8 +236,7 @@ class DesignPagesAssetsTest {
   }
 
   /** One stored plate, many placements — the property that keeps the Buttons page under its cap. */
-  @Test
-  fun `one asset serves many placements`() {
+  test("one asset serves many placements") {
     val five = (0 until 5).map { placement().copy(x = it * 100.0) }
     val manifest = manifest(page = page(background = five))
     assertEquals(5, manifest.backgroundFor(manifest.pages.single()).size)
@@ -305,3 +245,45 @@ class DesignPagesAssetsTest {
     assertTrue(manifest.danglingAssetRefs.isEmpty())
   }
 }
+
+private val plateId = "a".repeat(64)
+
+private val otherId = "b".repeat(64)
+
+private fun asset(id: String = plateId, width: Int = 2048, height: Int = 1024) =
+  PageAsset(
+    id = id,
+    uri = "assets/$id.png",
+    format = PageAsset.PNG,
+    width = width,
+    height = height,
+    bytes = 512L * 1024,
+  )
+
+private fun placement(asset: String = plateId, blend: PageBlendMode = PageBlendMode.SOURCE_OVER) =
+  PageLayerPlacement(asset = asset, width = 2048.0, height = 1024.0, blend = blend)
+
+private fun page(
+  background: List<PageLayerPlacement> = listOf(placement()),
+  designBlend: PageBlendMode = PageBlendMode.SOURCE_OVER,
+) =
+  DesignPage(
+    id = "buttons",
+    name = "Buttons",
+    nodeId = "1:2",
+    frame = PageFrame(2048.0, 1024.0),
+    image = PageImage(uri = "buttons.svg"),
+    background = background,
+    designBlend = designBlend,
+  )
+
+private fun manifest(page: DesignPage = page(), assets: List<PageAsset> = listOf(asset())) =
+  DesignPagesManifest(
+    version = DESIGN_PAGES_VERSION,
+    fileKey = "ocdacdEsnHipMJD3egzxKb",
+    pages = listOf(page),
+    assets = assets,
+  )
+
+private fun parse(text: String): DesignPagesManifest =
+  DesignPagesJson.decodeFromString(DesignPagesManifest.serializer(), text)

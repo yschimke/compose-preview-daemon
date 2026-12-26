@@ -4,13 +4,13 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
   implementation(libs.composeai.common.io)
   api(project(":daemon:core"))
   api(project(":data-history-core"))
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

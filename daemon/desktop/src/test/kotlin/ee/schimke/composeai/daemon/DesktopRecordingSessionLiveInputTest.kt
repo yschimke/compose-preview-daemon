@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.InteractiveInputKind
 import ee.schimke.composeai.daemon.protocol.RecordingInputParams
 import ee.schimke.composeai.daemon.protocol.SemanticsInputTarget
 import ee.schimke.composeai.data.layoutinspector.SemanticsTarget
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 /**
  * Regression coverage for compose-ai-tools#1360 finding #2: live-mode multi-touch was broken
@@ -22,10 +22,10 @@ import org.junit.Test
  * data shape carries `pointerId`, the same multi-pointer dispatch path the scripted test exercises
  * runs unchanged for live mode.
  */
-class DesktopRecordingSessionLiveInputTest {
-
-  @Test
-  fun `toScriptEvent threads pointerId through from RecordingInputParams to RecordingScriptEvent`() {
+val DesktopRecordingSessionLiveInputTest by testSuite {
+  test(
+    "toScriptEvent threads pointerId through from RecordingInputParams to RecordingScriptEvent",
+  ) {
     val fingerA =
       RecordingInputParams(
         recordingId = "live-rec",
@@ -46,21 +46,20 @@ class DesktopRecordingSessionLiveInputTest {
     val eventA = fingerA.toScriptEvent(tMs = 33L)
     val eventB = fingerB.toScriptEvent(tMs = 33L)
 
-    assertEquals("pointerId must round-trip from RecordingInputParams", 7, eventA.pointerId)
-    assertEquals("pointerId must round-trip from RecordingInputParams", 11, eventB.pointerId)
+    assertEquals(7, eventA.pointerId, "pointerId must round-trip from RecordingInputParams")
+    assertEquals(11, eventB.pointerId, "pointerId must round-trip from RecordingInputParams")
     // The load-bearing assertion: two fingers at the same virtual `tMs` must carry distinct ids so
     // the multi-pointer dispatch in `dispatchMultiPointer` keys them apart. Before the fix, both
     // would have surfaced as `pointerId = null` (→ collapsed to 0) and Compose's gesture pipeline
     // would have treated them as two updates to one finger.
     assertNotEquals(
-      "pinch fingers at the same tMs must NOT collapse to the same pointer id",
       eventA.pointerId,
       eventB.pointerId,
+      "pinch fingers at the same tMs must NOT collapse to the same pointer id",
     )
   }
 
-  @Test
-  fun `toScriptEvent passes through null pointerId for backwards compatibility`() {
+  test("toScriptEvent passes through null pointerId for backwards compatibility") {
     // Pre-fix wire shape (no `pointerId`) still works: `null` carries through, and the dispatch
     // path's `pointerIdOrDefault` falls back to `0` — same behaviour single-pointer scripts get.
     val singleFinger =
@@ -80,8 +79,7 @@ class DesktopRecordingSessionLiveInputTest {
     assertEquals("input.click", event.kind)
   }
 
-  @Test
-  fun `toScriptEvent preserves non-pointer fields for keyDown and rotaryScroll events`() {
+  test("toScriptEvent preserves non-pointer fields for keyDown and rotaryScroll events") {
     val keyDown =
       RecordingInputParams(
         recordingId = "live-rec",
@@ -106,8 +104,7 @@ class DesktopRecordingSessionLiveInputTest {
     assertEquals("input.rotaryScroll", scrollEvent.kind)
   }
 
-  @Test
-  fun `toScriptEvent threads the typed text and the pointer device through`() {
+  test("toScriptEvent threads the typed text and the pointer device through") {
     // Issue #3545 — the same drop this file was written about, one field-pair over. Anything not on
     // the synthesised script event is gone by the time the handler registry dispatches, so a `text`
     // left off here meant a live recording could never type a character, and a `pointerType` left
@@ -136,8 +133,7 @@ class DesktopRecordingSessionLiveInputTest {
     assertEquals("mouse", mouseEvent.pointerType)
   }
 
-  @Test
-  fun `toScriptEvent leaves text and pointerType absent for the pre-3545 wire shape`() {
+  test("toScriptEvent leaves text and pointerType absent for the pre-3545 wire shape") {
     // A client that predates the fields sends neither. Both must stay null so the dispatch falls
     // back to exactly what it did before: no typed character, and a touch pointer.
     val legacy =
@@ -154,8 +150,7 @@ class DesktopRecordingSessionLiveInputTest {
     assertEquals(null, event.pointerType)
   }
 
-  @Test
-  fun `toScriptEvent threads a semantic target through for agent-driven live recordings`() {
+  test("toScriptEvent threads a semantic target through for agent-driven live recordings") {
     // The record-live bridge (issue #2047): an agent driving a live recording by handle posts a
     // target on the wire, which must survive into the captured script verbatim (no pixel math).
     val byHandle =
@@ -172,8 +167,7 @@ class DesktopRecordingSessionLiveInputTest {
     assertEquals("input.click", event.kind)
   }
 
-  @Test
-  fun `toInputTarget projects each resolved handle variant onto the wire target`() {
+  test("toInputTarget projects each resolved handle variant onto the wire target") {
     assertEquals(
       SemanticsInputTarget(testTag = "submit"),
       SemanticsTarget.Tag("submit").toInputTarget(),

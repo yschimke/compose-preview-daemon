@@ -1,7 +1,7 @@
 package ee.schimke.composeai.xr
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -12,26 +12,8 @@ import kotlinx.serialization.json.Json
  * the single committed fixture (`schema/fixtures/spatial-scene/scene.json`) rather than a copy. If
  * the wire shape changes on one side without the other, this fails.
  */
-class SpatialSceneTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  private fun repoRoot(): File {
-    var dir = File(".").absoluteFile
-    while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
-      dir = dir.parentFile
-    }
-    return dir
-  }
-
-  private fun fixtureScene(): SpatialScene {
-    val file = File(repoRoot(), "schema/fixtures/spatial-scene/scene.json")
-    assertTrue(file.exists(), "contract fixture missing at ${file.path}")
-    return json.decodeFromString(SpatialScene.serializer(), file.readText())
-  }
-
-  @Test
-  fun deserializesCommittedFixtureToTheContractShape() {
+val SpatialSceneTest by testSuite {
+  test("deserializes committed fixture to the contract shape") {
     val scene = fixtureScene()
 
     assertEquals(SPATIAL_SCENE_VERSION, scene.version)
@@ -56,16 +38,14 @@ class SpatialSceneTest {
     assertEquals("color", assertNotNull(scene.environment).kind)
   }
 
-  @Test
-  fun roundTripsThroughJson() {
+  test("round trips through json") {
     val scene = fixtureScene()
     val encoded = json.encodeToString(SpatialScene.serializer(), scene)
     val decoded = json.decodeFromString(SpatialScene.serializer(), encoded)
     assertEquals(scene, decoded)
   }
 
-  @Test
-  fun defaultsStampCurrentVersionAndUnits() {
+  test("defaults stamp current version and units") {
     val scene =
       SpatialScene(
         camera =
@@ -80,4 +60,20 @@ class SpatialSceneTest {
     assertEquals(SPATIAL_SCENE_VERSION, scene.version)
     assertEquals("dp", scene.units)
   }
+}
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private fun repoRoot(): File {
+  var dir = File(".").absoluteFile
+  while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+    dir = dir.parentFile
+  }
+  return dir
+}
+
+private fun fixtureScene(): SpatialScene {
+  val file = File(repoRoot(), "schema/fixtures/spatial-scene/scene.json")
+  assertTrue(file.exists(), "contract fixture missing at ${file.path}")
+  return json.decodeFromString(SpatialScene.serializer(), file.readText())
 }

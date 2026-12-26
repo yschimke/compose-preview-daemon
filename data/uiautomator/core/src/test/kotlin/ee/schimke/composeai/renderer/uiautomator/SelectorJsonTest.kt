@@ -1,18 +1,16 @@
 package ee.schimke.composeai.renderer.uiautomator
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * Pure-JVM coverage of the JSON wire format for [Selector]. Exercised standalone (no Robolectric
  * sandbox) because everything here is data-shape conversion.
  */
-class SelectorJsonTest {
-
-  @Test
-  fun `simple selector round-trips`() {
+val SelectorJsonTest by testSuite {
+  test("simple selector round-trips") {
     val original = By.text("Submit").enabled(true)
     val json = original.encodeJson()
     val parsed = decodeSelectorJson(json)
@@ -21,8 +19,7 @@ class SelectorJsonTest {
     assertEquals("""{"text":"Submit","enabled":true}""", json)
   }
 
-  @Test
-  fun `regex variant uses the parallel textMatches key on the wire`() {
+  test("regex variant uses the parallel textMatches key on the wire") {
     val original = By.textMatches("Item \\d+").clickable()
     val json = original.encodeJson()
     val parsed = decodeSelectorJson(json)
@@ -31,8 +28,7 @@ class SelectorJsonTest {
     assertTrue(json.contains("\"clickable\":true"))
   }
 
-  @Test
-  fun `tree predicates serialize as nested arrays`() {
+  test("tree predicates serialize as nested arrays") {
     val original = By.desc("row-2").hasDescendant(By.text("Bob"))
     val json = original.encodeJson()
     val parsed = decodeSelectorJson(json)
@@ -40,23 +36,20 @@ class SelectorJsonTest {
     assertEquals("""{"desc":"row-2","hasDescendant":[{"text":"Bob"}]}""", json)
   }
 
-  @Test
-  fun `unknown JSON keys are tolerated for forward-compat`() {
+  test("unknown JSON keys are tolerated for forward-compat") {
     val parsed = decodeSelectorJson("""{"text":"Submit","futureField":"ignored"}""")
     assertEquals(By.text("Submit"), parsed)
   }
 
-  @Test
-  fun `mutually exclusive text and textMatches are rejected`() {
+  test("mutually exclusive text and textMatches are rejected") {
     val ex =
-      assertThrows(IllegalArgumentException::class.java) {
+      assertFailsWith<IllegalArgumentException> {
         decodeSelectorJson("""{"text":"a","textMatches":"b"}""")
       }
-    assertTrue(ex.message!!, ex.message!!.contains("text"))
+    assertTrue(ex.message!!.contains("text"), ex.message!!)
   }
 
-  @Test
-  fun `every BySelector chain we expose round-trips through JSON`() {
+  test("every BySelector chain we expose round-trips through JSON") {
     val original =
       Selector()
         .text("Submit")

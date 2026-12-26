@@ -1,16 +1,16 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.PixelDiff
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Real-mode counterpart to [S3RenderAfterEditTest] — verifies the daemon serves the *new* preview
@@ -34,17 +34,15 @@ import org.junit.Test
  * Captured baselines: reuses `red-square.png` from v1.5a's S1 (no duplication) and adds
  * `blue-square.png`. Both live under `daemon/harness/baselines/desktop/s3/`.
  */
-class S3RenderAfterEditRealModeTest {
-
-  @Test
-  fun s3_render_after_edit_real_mode() {
-    Assume.assumeTrue(
-      "Skipping S3RenderAfterEditRealModeTest — set -Pharness.host=real to enable.",
+val S3RenderAfterEditRealModeTest by testSuite {
+  test("s3 render after edit real mode") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S3RenderAfterEditRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S3RenderAfterEditRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping S3RenderAfterEditRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val redId = "red-square"
@@ -114,14 +112,14 @@ class S3RenderAfterEditRealModeTest {
       // 3. Sanity: red and blue must actually differ — otherwise the "edit" was a no-op.
       val sanityDiff = PixelDiff.compare(actual = redBytes, expected = blueBytes)
       assertTrue(
+        !sanityDiff.ok,
         "S3 sanity: red and blue renders must differ — otherwise the previewId swap was a no-op " +
           "(maxDelta=${sanityDiff.maxDelta})",
-        !sanityDiff.ok,
       )
 
       // 4. Clean shutdown.
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
 
       val recorder = LatencyRecorder(csvFile = HarnessTestSupport.LATENCY_CSV)
       recorder.record(

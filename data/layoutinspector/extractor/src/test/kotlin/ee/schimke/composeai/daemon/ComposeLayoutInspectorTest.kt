@@ -1,13 +1,12 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-class ComposeLayoutInspectorTest {
-  @Test
-  fun inspectsLayoutTreeThroughDomainApi() {
+val ComposeLayoutInspectorTest by testSuite {
+  test("inspects layout tree through domain api") {
     val child = LayoutNodeLike(id = 7, width = 12, height = 8)
     val root = LayoutNodeLike(id = 42, width = 100, height = 50, children = listOf(child))
     val semanticsRoot = SemanticsNodeLike(layoutNode = root)
@@ -27,8 +26,7 @@ class ComposeLayoutInspectorTest {
     assertEquals(listOf("7"), node.children.map { it.nodeId })
   }
 
-  @Test
-  fun supportsLayoutInfoFallbackThroughDomainApi() {
+  test("supports layout info fallback through domain api") {
     val layout = LayoutNodeLike(id = 9, width = 24, height = 16)
     val semanticsRoot = SemanticsInfoLike(layoutInfo = layout)
 
@@ -40,41 +38,40 @@ class ComposeLayoutInspectorTest {
     assertEquals("9", node?.nodeId)
   }
 
-  @Test
-  fun returnsNullWhenNoLayoutRootIsAvailable() {
+  test("returns null when no layout root is available") {
     val node =
       ComposeLayoutInspector.inspect(LayoutInspectorCaptureContext(rootSemanticsNode = Any()))
 
     assertNull(node)
   }
+}
 
-  @Suppress("unused")
-  private class SemanticsNodeLike(private val layoutNode: LayoutNodeLike) {
-    fun `getLayoutNode$ui_release`(): LayoutNodeLike = layoutNode
-  }
+@Suppress("unused")
+private class SemanticsNodeLike(private val layoutNode: LayoutNodeLike) {
+  fun `getLayoutNode$ui_release`(): LayoutNodeLike = layoutNode
+}
 
-  @Suppress("unused")
-  private class SemanticsInfoLike(private val layoutInfo: LayoutNodeLike) {
-    fun getLayoutInfo(): LayoutNodeLike = layoutInfo
-  }
+@Suppress("unused")
+private class SemanticsInfoLike(private val layoutInfo: LayoutNodeLike) {
+  fun getLayoutInfo(): LayoutNodeLike = layoutInfo
+}
 
-  @Suppress("unused")
-  private class LayoutNodeLike(
-    private val id: Int,
-    private val width: Int,
-    private val height: Int,
-    private val children: List<LayoutNodeLike> = emptyList(),
-  ) {
-    fun getSemanticsId(): Int = id
+@Suppress("unused")
+private class LayoutNodeLike(
+  private val id: Int,
+  private val width: Int,
+  private val height: Int,
+  private val children: List<LayoutNodeLike> = emptyList(),
+) {
+  fun getSemanticsId(): Int = id
 
-    fun getWidth(): Int = width
+  fun getWidth(): Int = width
 
-    fun getHeight(): Int = height
+  fun getHeight(): Int = height
 
-    fun isPlaced(): Boolean = true
+  fun isPlaced(): Boolean = true
 
-    fun isAttached(): Boolean = true
+  fun isAttached(): Boolean = true
 
-    fun getZSortedChildren(): List<LayoutNodeLike> = children
-  }
+  fun getZSortedChildren(): List<LayoutNodeLike> = children
 }

@@ -1,15 +1,15 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.net.URLClassLoader
 import java.nio.file.Files
 import javax.tools.ToolProvider
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Reproduction harness for the bundle-daemon IR-replay classloader gap (Codex review on #1672).
@@ -32,21 +32,8 @@ import org.junit.Test
  * bundle's carried deps onto the daemon launch `-cp` for IR-carrying bundles (guarded by
  * `BundleDaemonClasspathTest`); this test stays as the classloader-topology characterisation.
  */
-class IrReplayClassloaderTopologyTest {
-
-  private val playerFqn = "androidx.fake.Player"
-  private val playerSrc =
-    "package androidx.fake; public class Player { public static String ping() { return \"player-ok\"; } }"
-
-  // Stands in for the parent-loaded replay host (TileIrReplayComposable / RemoteComposeIrReplay);
-  // the `ee.schimke.composeai.daemon.*` package is one the child loader also forces to the parent.
-  private val replayFqn = "ee.schimke.composeai.daemon.FakeReplayHost"
-  private val replaySrc =
-    "package ee.schimke.composeai.daemon; public class FakeReplayHost { " +
-      "public String touch() { return androidx.fake.Player.ping(); } }"
-
-  @Test
-  fun `parent-loaded replay cannot see a player carried only in the child loader`() {
+val IrReplayClassloaderTopologyTest by testSuite {
+  test("parent-loaded replay cannot see a player carried only in the child loader") {
     val playerDir = compile(emptyList(), playerFqn, playerSrc)
     // The replay host knows the player at compile time but is shipped without it on its own dir,
     // mirroring the daemon: the connector/renderer is a sidecar dep, the player is carried.
@@ -64,9 +51,9 @@ class IrReplayClassloaderTopologyTest {
     // `findClass`), so this really does model a lib present in `userClassDirs`. The bug is that the
     // parent-loaded host below resolves against the parent and never consults this child.
     assertEquals(
-      "the carried player must be loadable from the child (else the topology isn't modelled)",
       child,
       child.loadClass(playerFqn).classLoader,
+      "the carried player must be loadable from the child (else the topology isn't modelled)",
     )
 
     val host = parent.loadClass(replayFqn).getDeclaredConstructor().newInstance()
@@ -75,14 +62,13 @@ class IrReplayClassloaderTopologyTest {
       fail("expected the parent-loaded replay host to fail linking the child-only player")
     } catch (e: InvocationTargetException) {
       assertTrue(
-        "expected a linkage failure, got ${e.cause}",
         e.cause is NoClassDefFoundError || e.cause is ClassNotFoundException,
+        "expected a linkage failure, got ${e.cause}",
       )
     }
   }
 
-  @Test
-  fun `carrying the player on the parent classpath links the replay (fix direction)`() {
+  test("carrying the player on the parent classpath links the replay (fix direction)") {
     val playerDir = compile(emptyList(), playerFqn, playerSrc)
     val parentDir = compile(listOf(playerDir), replayFqn, replaySrc)
 
@@ -97,29 +83,42 @@ class IrReplayClassloaderTopologyTest {
     val host = parent.loadClass(replayFqn).getDeclaredConstructor().newInstance()
     assertEquals("player-ok", host.javaClass.getMethod("touch").invoke(host))
   }
-
-  /** Compile [fqn] (with [source]) against [classpath] into a fresh dir and return that dir. */
-  private fun compile(classpath: List<File>, fqn: String, source: String): File {
-    val compiler =
-      ToolProvider.getSystemJavaCompiler()
-        ?: error("test requires a JDK (system Java compiler unavailable)")
-    val srcRoot = newDir("ir-cl-src")
-    val srcFile = File(srcRoot, fqn.replace('.', '/') + ".java")
-    srcFile.parentFile.mkdirs()
-    srcFile.writeText(source)
-    val outDir = newDir("ir-cl-out")
-    val args = mutableListOf("-d", outDir.absolutePath)
-    if (classpath.isNotEmpty()) {
-      args += "-classpath"
-      args += classpath.joinToString(File.pathSeparator) { it.absolutePath }
-    }
-    args += srcFile.absolutePath
-    val err = ByteArrayOutputStream()
-    val rc = compiler.run(null, null, err, *args.toTypedArray())
-    check(rc == 0) { "javac failed for $fqn:\n$err" }
-    return outDir
-  }
-
-  private fun newDir(prefix: String): File =
-    Files.createTempDirectory(prefix).toFile().also { it.deleteOnExit() }
 }
+
+private val playerFqn = "androidx.fake.Player"
+
+private val playerSrc =
+  "package androidx.fake; public class Player { public static String ping() { return \"player-ok\"; } }"
+
+// Stands in for the parent-loaded replay host (TileIrReplayComposable / RemoteComposeIrReplay);
+// the `ee.schimke.composeai.daemon.*` package is one the child loader also forces to the parent.
+private val replayFqn = "ee.schimke.composeai.daemon.FakeReplayHost"
+
+private val replaySrc =
+  "package ee.schimke.composeai.daemon; public class FakeReplayHost { " +
+    "public String touch() { return androidx.fake.Player.ping(); } }"
+
+/** Compile [fqn] (with [source]) against [classpath] into a fresh dir and return that dir. */
+private fun compile(classpath: List<File>, fqn: String, source: String): File {
+  val compiler =
+    ToolProvider.getSystemJavaCompiler()
+      ?: error("test requires a JDK (system Java compiler unavailable)")
+  val srcRoot = newDir("ir-cl-src")
+  val srcFile = File(srcRoot, fqn.replace('.', '/') + ".java")
+  srcFile.parentFile.mkdirs()
+  srcFile.writeText(source)
+  val outDir = newDir("ir-cl-out")
+  val args = mutableListOf("-d", outDir.absolutePath)
+  if (classpath.isNotEmpty()) {
+    args += "-classpath"
+    args += classpath.joinToString(File.pathSeparator) { it.absolutePath }
+  }
+  args += srcFile.absolutePath
+  val err = ByteArrayOutputStream()
+  val rc = compiler.run(null, null, err, *args.toTypedArray())
+  check(rc == 0) { "javac failed for $fqn:\n$err" }
+  return outDir
+}
+
+private fun newDir(prefix: String): File =
+  Files.createTempDirectory(prefix).toFile().also { it.deleteOnExit() }

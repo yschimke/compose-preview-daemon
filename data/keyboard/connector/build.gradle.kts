@@ -23,6 +23,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.keyboard.connector" }
@@ -69,7 +70,6 @@ dependencies {
   testImplementation(libs.compose.foundation)
   testImplementation("androidx.core:core:1.13.1")
 
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
   // Robolectric — `WindowInsetsCompat.Builder.setInsets(...)` wraps the framework `WindowInsets`
   // class internally; against the Android-jar stubs it silently returns the empty inset set, so

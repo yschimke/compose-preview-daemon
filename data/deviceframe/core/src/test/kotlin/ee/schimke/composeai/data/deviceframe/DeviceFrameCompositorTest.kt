@@ -1,34 +1,15 @@
 package ee.schimke.composeai.data.deviceframe
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.Color
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
-class DeviceFrameCompositorTest {
-
-  private fun solid(width: Int, height: Int, color: Color): BufferedImage {
-    val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-    val g = img.createGraphics()
-    g.color = color
-    g.fillRect(0, 0, width, height)
-    g.dispose()
-    return img
-  }
-
-  private fun loadWearRoundBack(): BufferedImage {
-    val stream =
-      requireNotNull(javaClass.getResourceAsStream("/deviceframe/wear_round/back.png")) {
-        "wear_round/back.png fixture missing"
-      }
-    return requireNotNull(ImageIO.read(stream)) { "could not decode wear_round/back.png" }
-  }
-
-  @Test
-  fun outputMatchesFrameCanvasSize() {
+val DeviceFrameCompositorTest by testSuite {
+  test("output matches frame canvas size") {
     val back = loadWearRoundBack()
     val out =
       DeviceFrameCompositor.composite(
@@ -40,8 +21,7 @@ class DeviceFrameCompositorTest {
     assertEquals(back.height, out.height)
   }
 
-  @Test
-  fun screenCentreShowsScreenshotAndCornersStayBezel() {
+  test("screen centre shows screenshot and corners stay bezel") {
     val back = loadWearRoundBack()
     val spec = DeviceArtCatalog.WEAR_ROUND
     val out =
@@ -59,15 +39,14 @@ class DeviceFrameCompositorTest {
     // must NOT be the screenshot colour (the bezel / transparency shows through there).
     val corner = out.getRGB(spec.screenX + 2, spec.screenY + 2)
     assertTrue(
-      "round clip should keep the bounding-box corner free of screenshot pixels",
       Color(corner, true).red != 255 ||
         Color(corner, true).green != 0 ||
         Color(corner, true).blue != 0,
+      "round clip should keep the bounding-box corner free of screenshot pixels",
     )
   }
 
-  @Test
-  fun missingBackLayerFailsLoudly() {
+  test("missing back layer fails loudly") {
     val ex = runCatching {
       DeviceFrameCompositor.composite(
         screenshot = solid(10, 10, Color.BLUE),
@@ -76,11 +55,10 @@ class DeviceFrameCompositorTest {
       )
     }
       .exceptionOrNull()
-    assertNotNull("compositing without a back layer should throw", ex)
+    assertNotNull(ex, "compositing without a back layer should throw")
   }
 
-  @Test
-  fun syntheticRoundedRectFrameClipsScreenshot() {
+  test("synthetic rounded rect frame clips screenshot") {
     // A self-contained frame (no fixture): 100x100 magenta bezel with a 60x60 square screen window.
     val back = solid(100, 100, Color.MAGENTA)
     val spec =
@@ -99,7 +77,24 @@ class DeviceFrameCompositorTest {
         layers = mapOf(DeviceArtCatalog.BACK to back),
         spec = spec,
       )
-    assertEquals("screen centre is the screenshot", Color.GREEN.rgb, out.getRGB(50, 50))
-    assertEquals("outside the screen window stays bezel", Color.MAGENTA.rgb, out.getRGB(5, 5))
+    assertEquals(Color.GREEN.rgb, out.getRGB(50, 50), "screen centre is the screenshot")
+    assertEquals(Color.MAGENTA.rgb, out.getRGB(5, 5), "outside the screen window stays bezel")
   }
+}
+
+private fun solid(width: Int, height: Int, color: Color): BufferedImage {
+  val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+  val g = img.createGraphics()
+  g.color = color
+  g.fillRect(0, 0, width, height)
+  g.dispose()
+  return img
+}
+
+private fun loadWearRoundBack(): BufferedImage {
+  val stream =
+    requireNotNull(object {}.javaClass.getResourceAsStream("/deviceframe/wear_round/back.png")) {
+      "wear_round/back.png fixture missing"
+    }
+  return requireNotNull(ImageIO.read(stream)) { "could not decode wear_round/back.png" }
 }

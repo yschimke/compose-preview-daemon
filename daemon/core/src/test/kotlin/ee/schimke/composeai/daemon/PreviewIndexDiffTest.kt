@@ -1,35 +1,18 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Path
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * B2.2 phase 2 — pins the diff path against the cached [PreviewIndex]. The diff is the producer of
  * the `discoveryUpdated` wire payload, so these cases lock its arithmetic verbatim against the
  * scenarios documented in [DESIGN § 8 Tier 2](../../../../../../docs/daemon/DESIGN.md).
  */
-class PreviewIndexDiffTest {
-
-  private fun preview(
-    id: String,
-    sourceFile: String?,
-    displayName: String? = null,
-    group: String? = null,
-  ): PreviewInfoDto =
-    PreviewInfoDto(
-      id = id,
-      className = "com.example.${id.replaceFirstChar { it.uppercase() }}Kt",
-      methodName = id,
-      sourceFile = sourceFile,
-      displayName = displayName,
-      group = group,
-    )
-
-  @Test
-  fun `pure addition - empty index plus two-preview scan emits two added`() {
+val PreviewIndexDiffTest by testSuite {
+  test("pure addition - empty index plus two-preview scan emits two added") {
     val index = PreviewIndex.empty()
     val scan =
       setOf(preview("Foo", sourceFile = "Foo.kt"), preview("Foo_dark", sourceFile = "Foo.kt"))
@@ -45,8 +28,7 @@ class PreviewIndexDiffTest {
     assertEquals(setOf("Foo", "Foo_dark"), index.ids())
   }
 
-  @Test
-  fun `pure removal - index has two from Foo, scan returns empty, both removed`() {
+  test("pure removal - index has two from Foo, scan returns empty, both removed") {
     val foo1 = preview("Foo", sourceFile = "Foo.kt")
     val foo2 = preview("Foo_dark", sourceFile = "Foo.kt")
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Foo" to foo1, "Foo_dark" to foo2))
@@ -61,8 +43,7 @@ class PreviewIndexDiffTest {
     assertEquals(0, index.size)
   }
 
-  @Test
-  fun `field change - same id with different displayName is changed not added`() {
+  test("field change - same id with different displayName is changed not added") {
     val before = preview("Foo_bar", sourceFile = "Foo.kt", displayName = "X")
     val after = preview("Foo_bar", sourceFile = "Foo.kt", displayName = "Y")
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Foo_bar" to before))
@@ -77,8 +58,7 @@ class PreviewIndexDiffTest {
     assertEquals("Y", index.byId("Foo_bar")?.displayName)
   }
 
-  @Test
-  fun `a params-less rescan of an otherwise-identical preview is not a change`() {
+  test("a params-less rescan of an otherwise-identical preview is not a change") {
     // The incremental source-change scan (IncrementalDiscovery.toDto) rebuilds a DTO from the class
     // file alone, so it always arrives with params == null. That must NOT read as a change on its
     // own — otherwise every save re-reports the preview as `changed` forever (params never come
@@ -98,7 +78,7 @@ class PreviewIndexDiffTest {
     val diff = index.diff(setOf(fresh), Path.of("Sized.kt"))
     assertTrue(diff.added.isEmpty())
     assertTrue(diff.removed.isEmpty())
-    assertTrue("a params-only null rescan must not be reported as changed", diff.changed.isEmpty())
+    assertTrue(diff.changed.isEmpty(), "a params-only null rescan must not be reported as changed")
     assertTrue(discoveryDiffEmpty(diff))
     // And the entry keeps its previously-discovered params (never nulled).
     index.applyDiff(diff)
@@ -106,8 +86,7 @@ class PreviewIndexDiffTest {
     assertEquals("id:pixel_5", index.byId("Sized")?.params?.device)
   }
 
-  @Test
-  fun `a present empty params block is not dropped by a null rescan`() {
+  test("a present empty params block is not dropped by a null rescan") {
     // A no-size sticker carries a present-but-empty params block (it wraps). A params-less rescan
     // is
     // not a change, and the block survives — so renderSpecFromInfo keeps wrapping it.
@@ -127,8 +106,7 @@ class PreviewIndexDiffTest {
     assertEquals(PreviewParamsDto(), index.byId("Sticker")?.params)
   }
 
-  @Test
-  fun `a captures-less rescan keeps the scrolling-preview drive`() {
+  test("a captures-less rescan keeps the scrolling-preview drive") {
     // `captures` is unrecoverable from the class file for the same reason `params` is, and it
     // carries the `@ScrollingPreview(END)` drive. Losing it on a save would silently turn an
     // EdgeButton sticker back into its unscrolled resting frame until the next full rediscovery —
@@ -148,8 +126,8 @@ class PreviewIndexDiffTest {
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Scrolled" to prior))
     val diff = index.diff(setOf(fresh), Path.of("Scrolled.kt"))
     assertTrue(
-      "a captures-only empty rescan must not be reported as changed",
       diff.changed.isEmpty(),
+      "a captures-only empty rescan must not be reported as changed",
     )
     index.applyDiff(diff)
     assertEquals("END", index.staticScrollFor("Scrolled")?.mode)
@@ -163,8 +141,7 @@ class PreviewIndexDiffTest {
     assertEquals("END", index.staticScrollFor("Scrolled")?.mode)
   }
 
-  @Test
-  fun `a knobs-less rescan keeps the preview's parameter knobs`() {
+  test("a knobs-less rescan keeps the preview's parameter knobs") {
     // `knobs` is read off the *signature*, which the annotation-only incremental rescan never
     // looks at, so it always comes back empty. Dropping it on a save would leave every seeded
     // parameter knob rendering its author default — silently, with nothing anywhere saying why —
@@ -183,7 +160,7 @@ class PreviewIndexDiffTest {
     val fresh = prior.copy(knobs = emptyList())
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Knobbed" to prior))
     val diff = index.diff(setOf(fresh), Path.of("Knobbed.kt"))
-    assertTrue("a knobs-only empty rescan must not be reported as changed", diff.changed.isEmpty())
+    assertTrue(diff.changed.isEmpty(), "a knobs-only empty rescan must not be reported as changed")
     index.applyDiff(diff)
     assertEquals(prior.knobs, index.byId("Knobbed")?.knobs)
 
@@ -196,8 +173,7 @@ class PreviewIndexDiffTest {
     assertEquals(prior.knobs, index.byId("Knobbed")?.knobs)
   }
 
-  @Test
-  fun `a real field change with null params is still reported and preserves params`() {
+  test("a real field change with null params is still reported and preserves params") {
     // A genuine change (displayName) alongside the incremental scan's null params IS a change — and
     // applyDiff still carries the prior params forward, so the real edit lands without losing size.
     val prior =
@@ -218,8 +194,7 @@ class PreviewIndexDiffTest {
     assertEquals(200, index.byId("Sized")?.params?.widthDp)
   }
 
-  @Test
-  fun `no-op - scan matches index exactly, diff is empty`() {
+  test("no-op - scan matches index exactly, diff is empty") {
     val foo = preview("Foo", sourceFile = "Foo.kt", displayName = "Foo!")
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Foo" to foo))
     val diff = index.diff(setOf(foo), Path.of("Foo.kt"))
@@ -230,8 +205,7 @@ class PreviewIndexDiffTest {
     assertTrue(discoveryDiffEmpty(diff))
   }
 
-  @Test
-  fun `file-scoped - Bar slice survives a Foo-targeted scan that returns nothing`() {
+  test("file-scoped - Bar slice survives a Foo-targeted scan that returns nothing") {
     val fooPreview = preview("Foo", sourceFile = "Foo.kt")
     val barPreview = preview("Bar", sourceFile = "Bar.kt")
     val index =
@@ -247,8 +221,7 @@ class PreviewIndexDiffTest {
     assertEquals(setOf("Bar"), index.ids())
   }
 
-  @Test
-  fun `discoveryDiffEmpty true when all three lists empty`() {
+  test("discoveryDiffEmpty true when all three lists empty") {
     val empty =
       DiscoveryDiff(
         added = emptyList(),
@@ -259,8 +232,7 @@ class PreviewIndexDiffTest {
     assertTrue(discoveryDiffEmpty(empty))
   }
 
-  @Test
-  fun `a rescan of a preview loaded from previews json is not a change`() {
+  test("a rescan of a preview loaded from previews json is not a change") {
     // previews.json keeps the name inside `params` and the source module-relative; the rescan has
     // the name as `displayName` and the absolute path the file was saved at.
     val fromManifest = preview("Card_Dark", sourceFile = "src/main/java/a/Card.kt")
@@ -275,12 +247,11 @@ class PreviewIndexDiffTest {
 
     val diff = index.diff(setOf(rescanned), Path.of("/work/app/src/main/java/a/Card.kt"))
 
-    assertTrue("a manifest-shaped entry must not read as changed", diff.changed.isEmpty())
+    assertTrue(diff.changed.isEmpty(), "a manifest-shaped entry must not read as changed")
     assertTrue(discoveryDiffEmpty(diff))
   }
 
-  @Test
-  fun `a preview deleted from a file loaded from previews json is removed`() {
+  test("a preview deleted from a file loaded from previews json is removed") {
     val kept = preview("Card_Light", sourceFile = "src/main/java/a/Card.kt")
     val deleted = preview("Card_Dark", sourceFile = "src/main/java/a/Card.kt")
     val elsewhere = preview("Other", sourceFile = "src/main/java/a/Other.kt")
@@ -300,8 +271,7 @@ class PreviewIndexDiffTest {
     assertTrue(diff.changed.isEmpty())
   }
 
-  @Test
-  fun `a displayName the index already had still reports a real change`() {
+  test("a displayName the index already had still reports a real change") {
     val before = preview("Foo_bar", sourceFile = "src/Foo.kt", displayName = "X")
     val after = preview("Foo_bar", sourceFile = "/m/src/Foo.kt", displayName = "Y")
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Foo_bar" to before))
@@ -311,8 +281,7 @@ class PreviewIndexDiffTest {
     assertEquals(listOf(after), diff.changed)
   }
 
-  @Test
-  fun `sameSource matches the exact path or a relative suffix, never a partial name`() {
+  test("sameSource matches the exact path or a relative suffix, never a partial name") {
     assertTrue(sameSource("/m/src/Foo.kt", "/m/src/Foo.kt"))
     assertTrue(sameSource("src/Foo.kt", "/m/src/Foo.kt"))
     assertFalse(sameSource("rc/Foo.kt", "/m/src/Foo.kt"))
@@ -320,8 +289,7 @@ class PreviewIndexDiffTest {
     assertFalse(sameSource(null, "/m/src/Foo.kt"))
   }
 
-  @Test
-  fun `a group added to a named preview a rescan stored is a change`() {
+  test("a group added to a named preview a rescan stored is a change") {
     // The name is the id suffix, so adding a group keeps the id; the prior came from a rescan
     // (it has the name), so its null group is a real "no group".
     val before = preview("Card_Dark", sourceFile = "/m/src/Card.kt", displayName = "Dark")
@@ -333,8 +301,7 @@ class PreviewIndexDiffTest {
     assertEquals(listOf(after), diff.changed)
   }
 
-  @Test
-  fun `an unnamed grouped preview loaded from previews json is not a change`() {
+  test("an unnamed grouped preview loaded from previews json is not a change") {
     val fromManifest = preview("Card_themes", sourceFile = "src/Card.kt")
     val rescanned = preview("Card_themes", sourceFile = "/m/src/Card.kt", group = "themes")
     val index = PreviewIndex.fromMap(path = null, byId = mapOf("Card_themes" to fromManifest))
@@ -344,3 +311,18 @@ class PreviewIndexDiffTest {
     assertTrue(diff.changed.isEmpty())
   }
 }
+
+private fun preview(
+  id: String,
+  sourceFile: String?,
+  displayName: String? = null,
+  group: String? = null,
+): PreviewInfoDto =
+  PreviewInfoDto(
+    id = id,
+    className = "com.example.${id.replaceFirstChar { it.uppercase() }}Kt",
+    methodName = id,
+    sourceFile = sourceFile,
+    displayName = displayName,
+    group = group,
+  )

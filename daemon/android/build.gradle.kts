@@ -30,6 +30,7 @@ plugins {
   // the @Serializable processor; kotlinx-serialization-json is already on the classpath via
   // `:daemon:core`'s `api(libs.kotlinx.serialization.json)`.
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 // The daemon is launched as a local JVM process by the Gradle plugin (or
@@ -277,7 +278,6 @@ dependencies {
   // compose-preview-android-daemon sidecar's, so the one-shot renderer gets the floor too.
   testImplementation(libs.espresso.core)
   testImplementation(libs.robolectric)
-  testImplementation(libs.junit)
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(platform(libs.rcplayers.bom))

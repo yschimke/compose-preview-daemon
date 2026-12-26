@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.Locale
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Unit coverage for the `localeTag` → JVM-default-`Locale` half of the render locale override (the
@@ -20,10 +20,8 @@ import org.junit.Test
  * `@Preview(locale = …)` override now reaches `stringResource(...)` — the pixel-level end-to-end is
  * [OverrideIntegrationTest.localeTagOverrideReachesComposeResourceLocale].
  */
-class RenderEngineLocaleTest {
-
-  @Test
-  fun effectiveLocaleTagPassesThroughRealTagsAndFoldsPseudolocales() {
+val RenderEngineLocaleTest by testSuite {
+  test("effective locale tag passes through real tags and folds pseudolocales") {
     assertEquals("de", RenderEngine.effectiveLocaleTag("de"))
     assertEquals("ar", RenderEngine.effectiveLocaleTag("ar"))
     // Pseudolocales fold to their base — `LocaleList("en-XA")` / `Locale.forLanguageTag("en-XA")`
@@ -50,16 +48,15 @@ class RenderEngineLocaleTest {
    * Asserts *which scopes clear* rather than the reflective clear itself, which has its own
    * coverage in `PseudolocaleResourceCacheTest`.
    */
-  @Test
-  fun aPseudolocaleScopeClearsTheStringCacheOnItsWayOut() {
+  test("a pseudolocale scope clears the string cache on its way out") {
     val before = RenderEngine.pseudolocaleCacheClears
 
     // Both pseudolocales clean up after themselves…
     RenderEngine.enterPreviewLocale("en-XA").close()
     assertEquals(
-      "an accent scope must drop its transformed string items before releasing the gate",
       before + 1,
       RenderEngine.pseudolocaleCacheClears,
+      "an accent scope must drop its transformed string items before releasing the gate",
     )
     RenderEngine.enterPreviewLocale("ar-XB").close()
     assertEquals(before + 2, RenderEngine.pseudolocaleCacheClears)
@@ -69,9 +66,9 @@ class RenderEngineLocaleTest {
     RenderEngine.enterPreviewLocale(null).close()
     RenderEngine.enterPreviewLocale("de").close()
     assertEquals(
-      "only a pseudolocale scope may clear the shared cache",
       before + 2,
       RenderEngine.pseudolocaleCacheClears,
+      "only a pseudolocale scope may clear the shared cache",
     )
   }
 
@@ -80,17 +77,16 @@ class RenderEngineLocaleTest {
    * clear lands on `close`, i.e. before the gate is released, so the next scope — whatever thread
    * it belongs to — cannot observe transformed items.
    */
-  @Test
-  fun theClearLandsOnCloseNotLazilyAfterwards() {
+  test("the clear lands on close not lazily afterwards") {
     val scope = RenderEngine.enterPreviewLocale("en-XA")
     val duringScope = RenderEngine.pseudolocaleCacheClears
     scope.close()
     assertEquals(duringScope + 1, RenderEngine.pseudolocaleCacheClears)
     RenderEngine.enterPreviewLocale(null).close()
     assertEquals(
-      "a scope entered afterwards has nothing of its own to clean up",
       duringScope + 1,
       RenderEngine.pseudolocaleCacheClears,
+      "a scope entered afterwards has nothing of its own to clean up",
     )
   }
 
@@ -100,8 +96,7 @@ class RenderEngineLocaleTest {
    * the race; clearing on scope exit makes it a non-question — every frame the session composes
    * cleans up after itself, under the gate, before anything else can enter.
    */
-  @Test
-  fun everyHeldPseudolocaleFrameCleansUpAfterItself() {
+  test("every held pseudolocale frame cleans up after itself") {
     val before = RenderEngine.pseudolocaleCacheClears
     // Frames of an open `en-XA` session with an ordinary render interleaved — the sequence that
     // used to leave the cache dirty under a flag that read false.
@@ -110,14 +105,13 @@ class RenderEngineLocaleTest {
     RenderEngine.enterPreviewLocale("en-XA").close()
     RenderEngine.enterPreviewLocale("en-XA").close()
     assertEquals(
-      "each pseudolocale frame clears; the ordinary render in between has nothing to do",
       before + 3,
       RenderEngine.pseudolocaleCacheClears,
+      "each pseudolocale frame clears; the ordinary render in between has nothing to do",
     )
   }
 
-  @Test
-  fun overrideAndRestoreRoundTripsTheJvmDefaultLocale() {
+  test("override and restore round trips the jvm default locale") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
@@ -125,21 +119,20 @@ class RenderEngineLocaleTest {
 
       val previous = RenderEngine.overrideJvmDefaultLocale("de")
       assertSame(
-        "override should return the prior default so tearDown can restore it",
         marker,
         previous,
+        "override should return the prior default so tearDown can restore it",
       )
       assertEquals("de", Locale.getDefault().language)
 
       RenderEngine.restoreJvmDefaultLocale(previous)
-      assertSame("restore should put the prior default back", marker, Locale.getDefault())
+      assertSame(marker, Locale.getDefault(), "restore should put the prior default back")
     } finally {
       Locale.setDefault(original)
     }
   }
 
-  @Test
-  fun overrideIsANoOpWithoutATag() {
+  test("override is a no op without a tag") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
@@ -160,16 +153,15 @@ class RenderEngineLocaleTest {
    * the exact locale CMP `stringResource(...)` resolves against on desktop. Reading it needs no
    * render, so this proves the mechanism cheaply.
    */
-  @Test
-  fun overrideJvmDefaultLocaleReachesComposeUiTextLocale() {
+  test("override jvm default locale reaches compose ui text locale") {
     val original = Locale.getDefault()
     try {
       val previous = RenderEngine.overrideJvmDefaultLocale("de")
       assertEquals(
-        "the JVM default switch must reach androidx.compose.ui.text.intl.Locale.current, the " +
-          "locale CMP string resources read on desktop",
         "de",
         androidx.compose.ui.text.intl.Locale.current.language,
+        "the JVM default switch must reach androidx.compose.ui.text.intl.Locale.current, the " +
+          "locale CMP string resources read on desktop",
       )
       RenderEngine.restoreJvmDefaultLocale(previous)
     } finally {
@@ -180,23 +172,20 @@ class RenderEngineLocaleTest {
   // --- The process-wide gate (issue #3721). The concurrency behaviour it exists for is asserted
   // against real held sessions in `DesktopInteractiveSessionTest`; these pin the contract of the
   // helper itself, which needs no Skiko.
-
-  @Test
-  fun withPreviewLocaleAppliesAndRestoresAroundTheBlock() {
+  test("with preview locale applies and restores around the block") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
       val marker = Locale.getDefault()
       val seen = RenderEngine.withPreviewLocale("de") { Locale.getDefault().language }
-      assertEquals("the block must run under the override", "de", seen)
-      assertSame("and the previous default must be back afterwards", marker, Locale.getDefault())
+      assertEquals("de", seen, "the block must run under the override")
+      assertSame(marker, Locale.getDefault(), "and the previous default must be back afterwards")
     } finally {
       Locale.setDefault(original)
     }
   }
 
-  @Test
-  fun withPreviewLocaleRestoresWhenTheBlockThrows() {
+  test("with preview locale restores when the block throws") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
@@ -205,9 +194,9 @@ class RenderEngineLocaleTest {
         RenderEngine.withPreviewLocale<Unit>("de") { error("boom") }
       } catch (_: IllegalStateException) {}
       assertSame(
-        "a throwing render must not leave the daemon's default locale moved",
         marker,
         Locale.getDefault(),
+        "a throwing render must not leave the daemon's default locale moved",
       )
     } finally {
       Locale.setDefault(original)
@@ -219,8 +208,7 @@ class RenderEngineLocaleTest {
    * same-mode nesting has to be reentrant on both sides or a localized scrolling capture deadlocks
    * against itself.
    */
-  @Test
-  fun withPreviewLocaleNestsInEitherMode() {
+  test("with preview locale nests in either mode") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
@@ -248,8 +236,7 @@ class RenderEngineLocaleTest {
    * whole render, but a future caller that breaks that invariant must get a diagnosable exception
    * instead of a hung daemon.
    */
-  @Test
-  fun withPreviewLocaleRefusesAReadToWriteUpgrade() {
+  test("with preview locale refuses a read to write upgrade") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
@@ -262,10 +249,10 @@ class RenderEngineLocaleTest {
         } catch (e: IllegalStateException) {
           e
         }
-      assertNotNull("a localized render nested inside an unlocalized one must fail loudly", failure)
+      assertNotNull(failure, "a localized render nested inside an unlocalized one must fail loudly")
       assertTrue(
-        "the message should name the upgrade; got \"${failure?.message}\"",
         failure?.message?.contains("upgrade") == true,
+        "the message should name the upgrade; got \"${failure?.message}\"",
       )
     } finally {
       Locale.setDefault(original)

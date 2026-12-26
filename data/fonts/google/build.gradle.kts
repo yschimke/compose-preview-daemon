@@ -17,6 +17,7 @@ plugins {
   id("composeai.maven-publishing")
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -24,8 +25,6 @@ dependencies {
   implementation(libs.okhttp)
   // `api` so consumers writing a custom downloader get Okio's `FileSystem` without re-declaring it.
   api(libs.okio)
-
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

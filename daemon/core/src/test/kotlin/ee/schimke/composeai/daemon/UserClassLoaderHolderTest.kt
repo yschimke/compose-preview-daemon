@@ -1,14 +1,14 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.net.URLClassLoader
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertTrue
 
 /**
  * Unit coverage for [UserClassLoaderHolder] — the parent/child classloader split that lands B2.0
@@ -19,10 +19,8 @@ import org.junit.Test
  * diagnostics), the [WeakReference]-based [UserClassLoaderHolder.liveLoaderCount] count stays > 1
  * and the test fails loudly.
  */
-class UserClassLoaderHolderTest {
-
-  @Test
-  fun `currentChildLoader is lazily allocated and stable until swap`() {
+val UserClassLoaderHolderTest by testSuite {
+  test("currentChildLoader is lazily allocated and stable until swap") {
     val tempDir = Files.createTempDirectory("user-classes-").toFile().also { it.deleteOnExit() }
     val holder = UserClassLoaderHolder(urls = listOf(tempDir.toURI().toURL()))
 
@@ -34,14 +32,13 @@ class UserClassLoaderHolderTest {
     holder.swap()
     val third = holder.currentChildLoader()
     assertNotSame(
-      "swap() must produce a fresh URLClassLoader on next currentChildLoader() read",
       first,
       third,
+      "swap() must produce a fresh URLClassLoader on next currentChildLoader() read",
     )
   }
 
-  @Test
-  fun `urlsFromSysprop returns empty when unset`() {
+  test("urlsFromSysprop returns empty when unset") {
     val previous = System.getProperty(UserClassLoaderHolder.USER_CLASS_DIRS_PROP)
     System.clearProperty(UserClassLoaderHolder.USER_CLASS_DIRS_PROP)
     try {
@@ -51,8 +48,7 @@ class UserClassLoaderHolderTest {
     }
   }
 
-  @Test
-  fun `urlsFromSysprop splits on path separator and filters non-existent`() {
+  test("urlsFromSysprop splits on path separator and filters non-existent") {
     val tempA = Files.createTempDirectory("user-classes-a-").toFile().also { it.deleteOnExit() }
     val tempB = Files.createTempDirectory("user-classes-b-").toFile().also { it.deleteOnExit() }
     val nonExistent = File(tempA.parentFile, "this-does-not-exist-${System.nanoTime()}")
@@ -72,8 +68,7 @@ class UserClassLoaderHolderTest {
     }
   }
 
-  @Test
-  fun `onSwap callback fires on initial allocation and after swap`() {
+  test("onSwap callback fires on initial allocation and after swap") {
     val tempDir = Files.createTempDirectory("user-classes-cb-").toFile().also { it.deleteOnExit() }
     val seen = mutableListOf<URLClassLoader>()
     val holder =
@@ -88,8 +83,7 @@ class UserClassLoaderHolderTest {
     assertEquals(second, seen[1])
   }
 
-  @Test
-  fun `urlsFromSysprop sorts directories before jars`() {
+  test("urlsFromSysprop sorts directories before jars") {
     // AGP's variant classpath lists the runtime-bundled jar before the kotlinc output directory
     // for the same set of user classes; the daemon must consult the directory first because that's
     // where compileDebugKotlin writes fresh bytes on every save. URLClassLoader.findClass walks
@@ -116,13 +110,13 @@ class UserClassLoaderHolderTest {
       val urls = UserClassLoaderHolder.urlsFromSysprop()
       assertEquals(4, urls.size)
       // First two are directories; relative order preserved (dirSecond → dirFourth).
-      assertTrue("urls[0] should be a directory: ${urls[0]}", urls[0].path.endsWith("/"))
-      assertTrue("urls[1] should be a directory: ${urls[1]}", urls[1].path.endsWith("/"))
+      assertTrue(urls[0].path.endsWith("/"), "urls[0] should be a directory: ${urls[0]}")
+      assertTrue(urls[1].path.endsWith("/"), "urls[1] should be a directory: ${urls[1]}")
       assertTrue(urls[0].path.contains(dirSecond.name))
       assertTrue(urls[1].path.contains(dirFourth.name))
       // Last two are jars; relative order preserved (jarFirst → jarThird).
-      assertTrue("urls[2] should be a jar: ${urls[2]}", urls[2].path.endsWith(".jar"))
-      assertTrue("urls[3] should be a jar: ${urls[3]}", urls[3].path.endsWith(".jar"))
+      assertTrue(urls[2].path.endsWith(".jar"), "urls[2] should be a jar: ${urls[2]}")
+      assertTrue(urls[3].path.endsWith(".jar"), "urls[3] should be a jar: ${urls[3]}")
       assertTrue(urls[2].path.contains(jarFirst.name))
       assertTrue(urls[3].path.contains(jarThird.name))
     } finally {
@@ -131,8 +125,7 @@ class UserClassLoaderHolderTest {
     }
   }
 
-  @Test
-  fun `mustDelegateToParent keeps framework and shared-static packages on the parent`() {
+  test("mustDelegateToParent keeps framework and shared-static packages on the parent") {
     // Framework / bootstrap packages must never be child-loaded.
     assertTrue(UserClassLoaderHolder.mustDelegateToParent("java.lang.String"))
     assertTrue(UserClassLoaderHolder.mustDelegateToParent("kotlin.Unit"))
@@ -198,8 +191,7 @@ class UserClassLoaderHolderTest {
     )
   }
 
-  @Test
-  fun `soak loop GCs recycled loaders within bounded window`() {
+  test("soak loop GCs recycled loaders within bounded window") {
     // CLASSLOADER.md § Risks 1: assert that recycled loaders collect within 2 GCs (roughly — see
     // liveLoaderCount which forces 2 system.gc() calls). After 50 swaps with no work between
     // them, only the current child loader should be live; 49 prior loaders should have GC'd.
@@ -219,8 +211,8 @@ class UserClassLoaderHolderTest {
 
     val live = holder.liveLoaderCount()
     assertTrue(
-      "After 50 swaps, only the current loader should be live; got $live (CLASSLOADER.md § Risks 1).",
       live <= 1,
+      "After 50 swaps, only the current loader should be live; got $live (CLASSLOADER.md § Risks 1).",
     )
   }
 }

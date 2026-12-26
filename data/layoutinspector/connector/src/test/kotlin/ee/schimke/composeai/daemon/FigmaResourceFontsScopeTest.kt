@@ -1,10 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Before
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Which file a FAMILY resolved to is a fact about one render, not about the process.
@@ -19,52 +17,55 @@ import org.junit.Test
  * whose bytes do not change for the life of the render JVM, and re-extracting it per preview would
  * cost a whole-catalog render the same work repeatedly.
  */
-class FigmaResourceFontsScopeTest {
+val FigmaResourceFontsScopeTest by testSuite {
+  testFixture {
+    object {
+        fun reset() = FigmaResourceFonts.clear()
 
-  @Before fun reset() = FigmaResourceFonts.clear()
-
-  @After fun cleanup() = FigmaResourceFonts.clear()
-
-  @Test
-  fun `a family's file does not outlive the preview that resolved it`() {
-    FigmaResourceFonts.register("Roboto Flex", 550, false, "/cache/roboto-flex-variable.ttf")
-    assertEquals(
-      "/cache/roboto-flex-variable.ttf",
-      FigmaResourceFonts.pathFor("Roboto Flex", 550, false),
-    )
-
-    FigmaResourceFonts.beginPreview()
-
-    assertNull(
-      "the next preview must not inherit the previous one's file",
-      FigmaResourceFonts.pathFor("Roboto Flex", 550, false),
-    )
+        fun cleanup() = FigmaResourceFonts.clear()
+      }
+      .apply { reset() }
   }
+    .closeWith { cleanup() }
+    .asContextForEach {
+      test("a family's file does not outlive the preview that resolved it") {
+        FigmaResourceFonts.register("Roboto Flex", 550, false, "/cache/roboto-flex-variable.ttf")
+        assertEquals(
+          "/cache/roboto-flex-variable.ttf",
+          FigmaResourceFonts.pathFor("Roboto Flex", 550, false),
+        )
 
-  @Test
-  fun `the preview that draws it wins over one that drew it before`() {
-    FigmaResourceFonts.register("Roboto Flex", 550, false, "/cache/roboto-flex-variable.ttf")
-    FigmaResourceFonts.beginPreview()
-    FigmaResourceFonts.register("Roboto Flex", 550, false, "/cache/roboto-flex-550.ttf")
+        FigmaResourceFonts.beginPreview()
 
-    assertEquals(
-      "/cache/roboto-flex-550.ttf",
-      FigmaResourceFonts.pathFor("Roboto Flex", 550, false),
-    )
-  }
+        assertNull(
+          FigmaResourceFonts.pathFor("Roboto Flex", 550, false),
+          "the next preview must not inherit the previous one's file",
+        )
+      }
 
-  @Test
-  fun `a resource face survives, because its bytes are a process fact`() {
-    val identity = FigmaResourceFonts.identityFor(2131296256)
-    FigmaResourceFonts.register(identity, "/extracted/montserrat_medium.ttf")
+      test("the preview that draws it wins over one that drew it before") {
+        FigmaResourceFonts.register("Roboto Flex", 550, false, "/cache/roboto-flex-variable.ttf")
+        FigmaResourceFonts.beginPreview()
+        FigmaResourceFonts.register("Roboto Flex", 550, false, "/cache/roboto-flex-550.ttf")
 
-    FigmaResourceFonts.beginPreview()
+        assertEquals(
+          "/cache/roboto-flex-550.ttf",
+          FigmaResourceFonts.pathFor("Roboto Flex", 550, false),
+        )
+      }
 
-    assertEquals("/extracted/montserrat_medium.ttf", FigmaResourceFonts.pathFor(identity))
-    assertEquals(
-      "and stays reachable through the weight-qualified lookup",
-      "/extracted/montserrat_medium.ttf",
-      FigmaResourceFonts.pathFor(identity, 500, false),
-    )
-  }
+      test("a resource face survives, because its bytes are a process fact") {
+        val identity = FigmaResourceFonts.identityFor(2131296256)
+        FigmaResourceFonts.register(identity, "/extracted/montserrat_medium.ttf")
+
+        FigmaResourceFonts.beginPreview()
+
+        assertEquals("/extracted/montserrat_medium.ttf", FigmaResourceFonts.pathFor(identity))
+        assertEquals(
+          "/extracted/montserrat_medium.ttf",
+          FigmaResourceFonts.pathFor(identity, 500, false),
+          "and stays reachable through the weight-qualified lookup",
+        )
+      }
+    }
 }

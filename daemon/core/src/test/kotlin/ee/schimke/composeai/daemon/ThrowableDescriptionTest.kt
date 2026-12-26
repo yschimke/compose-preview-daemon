@@ -1,28 +1,24 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The property that matters: a throwable whose own message is null must still say what went wrong.
  * Each test below fails against the old `"${t.javaClass.simpleName}: ${t.message}"` spelling.
  */
-class ThrowableDescriptionTest {
-
-  @Test
-  fun rendersNameAndMessage() {
+val ThrowableDescriptionTest by testSuite {
+  test("renders name and message") {
     assertEquals("IllegalStateException: boom", describeThrowable(IllegalStateException("boom")))
   }
 
-  @Test
-  fun omitsTheColonWhenThereIsNoMessage() {
+  test("omits the colon when there is no message") {
     // The old spelling produced "IllegalStateException: null" here.
     assertEquals("IllegalStateException", describeThrowable(IllegalStateException()))
   }
 
-  @Test
-  fun blankMessageIsTreatedAsAbsent() {
+  test("blank message is treated as absent") {
     assertEquals("IllegalStateException", describeThrowable(IllegalStateException("   ")))
   }
 
@@ -30,8 +26,7 @@ class ThrowableDescriptionTest {
    * The real case from the field: `recording/start` reported `ExceptionInInitializerError: null`,
    * which names neither the class that failed to initialise nor why. The cause carries both.
    */
-  @Test
-  fun carriesTheCauseOfAMessagelessThrowable() {
+  test("carries the cause of a messageless throwable") {
     val boom = ExceptionInInitializerError(NoClassDefFoundError("kotlinx/coroutines/GlobalScope"))
     assertEquals(
       "ExceptionInInitializerError ← caused by NoClassDefFoundError: kotlinx/coroutines/GlobalScope",
@@ -39,8 +34,7 @@ class ThrowableDescriptionTest {
     )
   }
 
-  @Test
-  fun walksSeveralLinks() {
+  test("walks several links") {
     val root = IllegalArgumentException("bad arg")
     val mid = RuntimeException("wrapping", root)
     val top = IllegalStateException("outer", mid)
@@ -52,37 +46,34 @@ class ThrowableDescriptionTest {
   }
 
   /** A long chain is truncated rather than allowed to fill a log line or a protocol field. */
-  @Test
-  fun capsDepth() {
+  test("caps depth") {
     var t = RuntimeException("level-0")
     repeat(12) { t = RuntimeException("level-${it + 1}", t) }
     val described = describeThrowable(t)
-    assertTrue("must mark the truncation: $described", described.endsWith("← caused by …"))
+    assertTrue(described.endsWith("← caused by …"), "must mark the truncation: $described")
     // Four rendered causes after the head, then the ellipsis: five separators in total.
     assertEquals(
-      "head + 4 causes + the truncation marker",
       5,
       described.split("← caused by ").size - 1,
+      "head + 4 causes + the truncation marker",
     )
-    assertTrue("head must survive: $described", described.startsWith("RuntimeException: level-12"))
+    assertTrue(described.startsWith("RuntimeException: level-12"), "head must survive: $described")
   }
 
   /** A cause cycle must terminate rather than spin. */
-  @Test
-  fun terminatesOnACycle() {
+  test("terminates on a cycle") {
     val a = RuntimeException("a")
     val b = RuntimeException("b", a)
     a.initCause(b)
     val described = describeThrowable(a)
-    assertTrue("must report the cycle: $described", described.contains("(cycle)"))
+    assertTrue(described.contains("(cycle)"), "must report the cycle: $described")
   }
 
   /** An anonymous throwable subclass has an empty `simpleName`; the line must still name it. */
-  @Test
-  fun namesAnAnonymousThrowable() {
+  test("names an anonymous throwable") {
     val anon = object : RuntimeException("anon") {}
     val described = describeThrowable(anon)
-    assertTrue("must not start with a bare colon: $described", !described.startsWith(":"))
-    assertTrue("must carry the message: $described", described.contains("anon"))
+    assertTrue(!described.startsWith(":"), "must not start with a bare colon: $described")
+    assertTrue(described.contains("anon"), "must carry the message: $described")
   }
 }

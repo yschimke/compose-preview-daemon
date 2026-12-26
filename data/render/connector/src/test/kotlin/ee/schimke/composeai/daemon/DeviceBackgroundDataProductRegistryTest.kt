@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
 import ee.schimke.composeai.data.render.PreviewContext
@@ -7,15 +8,13 @@ import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.compose.AroundComposableHook
 import ee.schimke.composeai.data.render.extensions.compose.hasAroundComposableHook
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class DeviceBackgroundDataProductRegistryTest {
-  @Test
-  fun `device background extension declares around composable hook`() {
+val DeviceBackgroundDataProductRegistryTest by testSuite {
+  test("device background extension declares around composable hook") {
     val extension = DeviceBackgroundExtension("#FFFFFBFE")
     val hook: AroundComposableHook = extension
 
@@ -26,8 +25,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun `capability advertises inline fetchable attachable device background`() {
+  test("capability advertises inline fetchable attachable device background") {
     val registry = DeviceBackgroundDataProductRegistry(PreviewIndex.empty())
 
     val cap = registry.capabilities.single()
@@ -39,8 +37,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertTrue(!cap.requiresRerender)
   }
 
-  @Test
-  fun `fetch prefers preview background color`() {
+  test("fetch prefers preview background color") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -64,8 +61,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("preview.backgroundColor", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `fetch uses white for showBackground preview`() {
+  test("fetch uses white for showBackground preview") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -89,8 +85,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("preview.showBackground", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `fetch falls back to material light background for transparent preview`() {
+  test("fetch falls back to material light background for transparent preview") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -113,8 +108,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("material3.lightBackgroundFallback", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `render context replaces fallback with captured Material3 background`() {
+  test("render context replaces fallback with captured Material3 background") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -160,8 +154,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("material3.background", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `render context preserves explicit preview background color`() {
+  test("render context preserves explicit preview background color") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -194,8 +187,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("preview.backgroundColor", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `render context preserves showBackground preview background`() {
+  test("render context preserves showBackground preview background") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -228,8 +220,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("preview.showBackground", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `render context falls back to material surface when background is transparent`() {
+  test("render context falls back to material surface when background is transparent") {
     val registry =
       DeviceBackgroundDataProductRegistry(
         PreviewIndex.fromMap(
@@ -274,8 +265,7 @@ class DeviceBackgroundDataProductRegistryTest {
     assertEquals("material3.surface", payload["source"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `unknown preview is not available`() {
+  test("unknown preview is not available") {
     val registry = DeviceBackgroundDataProductRegistry(PreviewIndex.empty())
 
     assertEquals(
@@ -288,36 +278,36 @@ class DeviceBackgroundDataProductRegistryTest {
       ),
     )
   }
-
-  private fun fetchPayload(
-    registry: DeviceBackgroundDataProductRegistry,
-    previewId: String,
-  ): kotlinx.serialization.json.JsonObject {
-    val outcome =
-      registry.fetch(
-        previewId = previewId,
-        kind = DeviceBackgroundDataProductRegistry.KIND,
-        params = null,
-        inline = true,
-      )
-    assertTrue(outcome is DataProductRegistry.Outcome.Ok)
-    return (outcome as DataProductRegistry.Outcome.Ok).result.payload!!.jsonObject
-  }
-
-  private fun themeContext(previewId: String, colors: Map<String, String>): PreviewContext =
-    PreviewContext.Builder(
-        previewId = previewId,
-        backend = null,
-        renderMode = null,
-        outputBaseName = null,
-      )
-      .putInspectionValue(
-        "compose.material3.themePayload",
-        FakeThemePayload(FakeResolvedTokens(colors)),
-      )
-      .build()
-
-  private data class FakeThemePayload(val resolvedTokens: FakeResolvedTokens)
-
-  private data class FakeResolvedTokens(val colorScheme: Map<String, String>)
 }
+
+private data class FakeThemePayload(val resolvedTokens: FakeResolvedTokens)
+
+private data class FakeResolvedTokens(val colorScheme: Map<String, String>)
+
+private fun fetchPayload(
+  registry: DeviceBackgroundDataProductRegistry,
+  previewId: String,
+): kotlinx.serialization.json.JsonObject {
+  val outcome =
+    registry.fetch(
+      previewId = previewId,
+      kind = DeviceBackgroundDataProductRegistry.KIND,
+      params = null,
+      inline = true,
+    )
+  assertTrue(outcome is DataProductRegistry.Outcome.Ok)
+  return (outcome as DataProductRegistry.Outcome.Ok).result.payload!!.jsonObject
+}
+
+private fun themeContext(previewId: String, colors: Map<String, String>): PreviewContext =
+  PreviewContext.Builder(
+      previewId = previewId,
+      backend = null,
+      renderMode = null,
+      outputBaseName = null,
+    )
+    .putInspectionValue(
+      "compose.material3.themePayload",
+      FakeThemePayload(FakeResolvedTokens(colors)),
+    )
+    .build()

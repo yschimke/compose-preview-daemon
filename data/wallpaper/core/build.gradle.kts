@@ -13,7 +13,6 @@ dependencies {
   // module; pulling `data-wallpaper-core` adds the wallpaper payload schema alongside.
   api(libs.composeai.daemon.protocol)
   api(libs.kotlinx.serialization.json)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

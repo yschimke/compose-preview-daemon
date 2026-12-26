@@ -4,19 +4,18 @@ import androidx.compose.material3.ShapeDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.compose.ComposableExtractorHook
 import ee.schimke.composeai.data.render.extensions.compose.hasComposableExtractorHook
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
-class MaterialThemeTokenCaptureTest {
-  @Test
-  fun themeCaptureExtensionDeclaresComposableExtractorHook() {
+val MaterialThemeTokenCaptureTest by testSuite {
+  test("theme capture extension declares composable extractor hook") {
     val extension = ThemeCaptureExtension()
     val hook: ComposableExtractorHook = extension
 
@@ -27,8 +26,7 @@ class MaterialThemeTokenCaptureTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun capturesColorSchemeFromInspectionTokenObject() {
+  test("captures color scheme from inspection token object") {
     val source = ReflectedThemeTokens()
 
     val capture =
@@ -46,8 +44,7 @@ class MaterialThemeTokenCaptureTest {
     assertFalse(tokens.containsKey("ignored"))
   }
 
-  @Test
-  fun capturesTypographyFromInspectionTokenObject() {
+  test("captures typography from inspection token object") {
     val source = ReflectedThemeTokens()
 
     val capture =
@@ -64,8 +61,7 @@ class MaterialThemeTokenCaptureTest {
     assertFalse(tokens.containsKey("primary"))
   }
 
-  @Test
-  fun capturesShapesFromInspectionTokenObject() {
+  test("captures shapes from inspection token object") {
     val source = ReflectedThemeTokens()
 
     val capture =
@@ -82,8 +78,7 @@ class MaterialThemeTokenCaptureTest {
     assertFalse(tokens.containsKey("bodyLarge"))
   }
 
-  @Test
-  fun returnsNullWhenInspectionTokenObjectHasNoColorScheme() {
+  test("returns null when inspection token object has no color scheme") {
     val capture =
       MaterialThemeTokenCapture.fromInspectionSources(
         colorSource = Any(),
@@ -95,17 +90,17 @@ class MaterialThemeTokenCaptureTest {
 
     assertEquals(null, capture)
   }
+}
 
-  @Suppress("unused")
-  private class ReflectedThemeTokens {
-    fun getPrimary(): Color = Color.Red
+@Suppress("unused")
+private class ReflectedThemeTokens {
+  fun getPrimary(): Color = Color.Red
 
-    fun getSecondary(): Long = 0xFF00FF00L
+  fun getSecondary(): Long = 0xFF00FF00L
 
-    fun getBodyLarge(): TextStyle = TextStyle(fontSize = 16.sp)
+  fun getBodyLarge(): TextStyle = TextStyle(fontSize = 16.sp)
 
-    fun getSmall(): Any = ShapeDefaults.Small
+  fun getSmall(): Any = ShapeDefaults.Small
 
-    fun getIgnored(): String = "ignored"
-  }
+  fun getIgnored(): String = "ignored"
 }

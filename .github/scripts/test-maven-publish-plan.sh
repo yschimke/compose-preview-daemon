@@ -517,6 +517,12 @@ change_module_wiring() {
 }
 check module_wiring ""
 
+# A one-line dependencies block naming only a test dependency: nothing publishes.
+change_module_test_block() {
+  echo 'dependencies { testImplementation(libs.junit) }' >> alpha/build.gradle.kts
+}
+check module_test_block ""
+
 # The same beside a dependency the module ships: it publishes.
 change_module_wiring_and_code() {
   printf '%s\n' 'testImplementation(kotlin("test"))' 'implementation(kotlin("reflect"))' >> alpha/build.gradle.kts

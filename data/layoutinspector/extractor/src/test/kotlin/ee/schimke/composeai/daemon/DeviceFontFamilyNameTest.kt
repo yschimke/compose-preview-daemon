@@ -1,10 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.fonts.SystemFontFamilies
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * The device-family route into a resolved face's name (issue #4327).
@@ -15,70 +14,69 @@ import org.junit.Test
  * form is the fallback for a build where the field isn't reachable — and only a fake can be built
  * with one shape and not the other.
  */
-class DeviceFontFamilyNameTest {
-
-  /** The field shape: a private `familyName` holding the slug, as Compose declares it. */
-  private class FieldFont(@Suppress("unused") private val familyName: String) {
-    override fun toString(): String = "Font(unrelated)"
+val DeviceFontFamilyNameTest by testSuite {
+  testFixture {
+    object {
+      fun resetSeeding() {
+        SystemFontFamilies.recordSeeding(
+          attempted = SystemFontFamilies.DISPLAY_NAMES.keys,
+          seeded = SystemFontFamilies.DISPLAY_NAMES.keys,
+        )
+      }
+    }
   }
+    .closeWith { resetSeeding() }
+    .asContextForEach {
+      test("reads the family from the declared field") {
+        assertEquals("Roboto Flex", deviceFontFamilyName(FieldFont("roboto-flex")))
+      }
 
-  /** The printed shape: no reachable field, the slug only in `toString()`. */
-  private class PrintedFont(private val slug: String) {
-    override fun toString(): String = "Font(familyName=\"$slug\", weight=FontWeight(weight=500))"
-  }
+      test("falls back to the printed form") {
+        assertEquals("Google Sans Flex", deviceFontFamilyName(PrintedFont("google-sans-flex")))
+      }
 
-  private class OtherFont {
-    override fun toString(): String = "Font(resId=2130837504)"
-  }
+      /**
+       * A slug the alias table doesn't cover is reported as itself. Reverse-slugifying would invent
+       * a display name the family may not have, and the render fell back to the platform's own face
+       * anyway — the slug is the honest report.
+       */
+      test("an unmapped slug passes through unchanged") {
+        assertEquals("some-vendor-face", deviceFontFamilyName(PrintedFont("some-vendor-face")))
+      }
 
-  @Test
-  fun `reads the family from the declared field`() {
-    assertEquals("Roboto Flex", deviceFontFamilyName(FieldFont("roboto-flex")))
-  }
+      test("any other font shape names no device family") {
+        assertNull(deviceFontFamilyName(OtherFont()))
+      }
 
-  @Test
-  fun `falls back to the printed form`() {
-    assertEquals("Google Sans Flex", deviceFontFamilyName(PrintedFont("google-sans-flex")))
-  }
+      /**
+       * A family the renderer failed to seed was NOT drawn — the platform fell back to Roboto — so
+       * naming it `Roboto Flex` would report a typeface nothing rendered and hide that fallback
+       * from the very comparison meant to catch it.
+       */
+      test("an unseeded family reports the slug, not the face it did not draw") {
+        SystemFontFamilies.recordSeeding(attempted = listOf("roboto-flex"), seeded = emptyList())
+        assertEquals("roboto-flex", deviceFontFamilyName(FieldFont("roboto-flex")))
 
-  /**
-   * A slug the alias table doesn't cover is reported as itself. Reverse-slugifying would invent a
-   * display name the family may not have, and the render fell back to the platform's own face
-   * anyway — the slug is the honest report.
-   */
-  @Test
-  fun `an unmapped slug passes through unchanged`() {
-    assertEquals("some-vendor-face", deviceFontFamilyName(PrintedFont("some-vendor-face")))
-  }
+        // A later pass with a warm cache clears it again.
+        SystemFontFamilies.recordSeeding(
+          attempted = listOf("roboto-flex"),
+          seeded = listOf("roboto-flex"),
+        )
+        assertEquals("Roboto Flex", deviceFontFamilyName(FieldFont("roboto-flex")))
+      }
+    }
+}
 
-  @Test
-  fun `any other font shape names no device family`() {
-    assertNull(deviceFontFamilyName(OtherFont()))
-  }
+/** The field shape: a private `familyName` holding the slug, as Compose declares it. */
+private class FieldFont(@Suppress("unused") private val familyName: String) {
+  override fun toString(): String = "Font(unrelated)"
+}
 
-  /**
-   * A family the renderer failed to seed was NOT drawn — the platform fell back to Roboto — so
-   * naming it `Roboto Flex` would report a typeface nothing rendered and hide that fallback from
-   * the very comparison meant to catch it.
-   */
-  @Test
-  fun `an unseeded family reports the slug, not the face it did not draw`() {
-    SystemFontFamilies.recordSeeding(attempted = listOf("roboto-flex"), seeded = emptyList())
-    assertEquals("roboto-flex", deviceFontFamilyName(FieldFont("roboto-flex")))
+/** The printed shape: no reachable field, the slug only in `toString()`. */
+private class PrintedFont(private val slug: String) {
+  override fun toString(): String = "Font(familyName=\"$slug\", weight=FontWeight(weight=500))"
+}
 
-    // A later pass with a warm cache clears it again.
-    SystemFontFamilies.recordSeeding(
-      attempted = listOf("roboto-flex"),
-      seeded = listOf("roboto-flex"),
-    )
-    assertEquals("Roboto Flex", deviceFontFamilyName(FieldFont("roboto-flex")))
-  }
-
-  @After
-  fun resetSeeding() {
-    SystemFontFamilies.recordSeeding(
-      attempted = SystemFontFamilies.DISPLAY_NAMES.keys,
-      seeded = SystemFontFamilies.DISPLAY_NAMES.keys,
-    )
-  }
+private class OtherFont {
+  override fun toString(): String = "Font(resId=2130837504)"
 }

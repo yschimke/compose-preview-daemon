@@ -1,61 +1,53 @@
 package ee.schimke.composeai.data.pseudolocale
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-class PseudolocalizerTest {
-
-  @Test
-  fun `accent maps ASCII letters and brackets the result`() {
+val PseudolocalizerTest by testSuite {
+  test("accent maps ASCII letters and brackets the result") {
     val out = Pseudolocalizer.accent("Hello")
-    assertTrue("output starts with [: $out", out.startsWith("["))
-    assertTrue("output ends with ]: $out", out.endsWith("]"))
-    assertTrue("contains accented form: $out", out.contains("Ĥêļļö"))
+    assertTrue(out.startsWith("["), "output starts with [: $out")
+    assertTrue(out.endsWith("]"), "output ends with ]: $out")
+    assertTrue(out.contains("Ĥêļļö"), "contains accented form: $out")
   }
 
-  @Test
-  fun `accent expands string by ~30 percent`() {
+  test("accent expands string by ~30 percent") {
     val input = "The quick brown fox"
     val out = Pseudolocalizer.accent(input)
     assertTrue(
-      "output ($out, ${out.length}) is at least 30% longer than input",
       out.length >= input.length * 1.3,
+      "output ($out, ${out.length}) is at least 30% longer than input",
     )
   }
 
-  @Test
-  fun `accent preserves printf placeholders`() {
+  test("accent preserves printf placeholders") {
     val out = Pseudolocalizer.accent("Hello, %1\$s!")
-    assertTrue("placeholder preserved: $out", out.contains("%1\$s"))
+    assertTrue(out.contains("%1\$s"), "placeholder preserved: $out")
   }
 
-  @Test
-  fun `accent preserves ICU placeholders`() {
+  test("accent preserves ICU placeholders") {
     val out = Pseudolocalizer.accent("Hello, {name}!")
-    assertTrue("placeholder preserved: $out", out.contains("{name}"))
+    assertTrue(out.contains("{name}"), "placeholder preserved: $out")
   }
 
-  @Test
-  fun `accent preserves xml tags`() {
+  test("accent preserves xml tags") {
     val out = Pseudolocalizer.accent("Click <b>here</b>")
-    assertTrue("open tag preserved: $out", out.contains("<b>"))
-    assertTrue("close tag preserved: $out", out.contains("</b>"))
+    assertTrue(out.contains("<b>"), "open tag preserved: $out")
+    assertTrue(out.contains("</b>"), "close tag preserved: $out")
   }
 
-  @Test
-  fun `bidi wraps each word with rlo and pdf marks`() {
+  test("bidi wraps each word with rlo and pdf marks") {
     val out = Pseudolocalizer.bidi("hello world")
     val rlo = '‮'
     val pdf = '‬'
     assertEquals("$rlo" + "hello" + "$pdf $rlo" + "world" + "$pdf", out)
   }
 
-  @Test
-  fun `accent indexMap places ASCII letters right after the opening bracket`() {
+  test("accent indexMap places ASCII letters right after the opening bracket") {
     val result = Pseudolocalizer.transformWithIndices("Hello", Pseudolocale.ACCENT)
-    assertTrue("output starts with [: ${result.text}", result.text.startsWith("["))
+    assertTrue(result.text.startsWith("["), "output starts with [: ${result.text}")
     // Input 0 (`H`) should map to output position 1 (right after `[`).
     assertEquals(1, result.indexAt(0))
     // Input 4 (`o`) should map to output position 5.
@@ -67,8 +59,7 @@ class PseudolocalizerTest {
     assertEquals('ö', result.text[result.indexAt(5) - 1])
   }
 
-  @Test
-  fun `accent indexMap respects placeholder preservation`() {
+  test("accent indexMap respects placeholder preservation") {
     val result = Pseudolocalizer.transformWithIndices("a%1\$sb", Pseudolocale.ACCENT)
     // Input index 0 (`a`) → after `[`.
     assertEquals(1, result.indexAt(0))
@@ -77,8 +68,7 @@ class PseudolocalizerTest {
     assertEquals(6, result.indexAt(5))
   }
 
-  @Test
-  fun `bidi indexMap maps word chars to positions inside RLO PDF wrap`() {
+  test("bidi indexMap maps word chars to positions inside RLO PDF wrap") {
     val result = Pseudolocalizer.transformWithIndices("hi", Pseudolocale.BIDI)
     // Output is RLO `h` `i` PDF — input 0 (`h`) → output 1, input 1 (`i`) → output 2.
     assertEquals(1, result.indexAt(0))
@@ -87,8 +77,7 @@ class PseudolocalizerTest {
     assertEquals(4, result.indexAt(2))
   }
 
-  @Test
-  fun `bidi indexMap handles whitespace between words`() {
+  test("bidi indexMap handles whitespace between words") {
     val result = Pseudolocalizer.transformWithIndices("hi yo", Pseudolocale.BIDI)
     // RLO `h` `i` PDF ` ` RLO `y` `o` PDF — input positions:
     //   0 → 1 (`h`)
@@ -105,8 +94,7 @@ class PseudolocalizerTest {
     assertEquals(9, result.indexAt(5))
   }
 
-  @Test
-  fun `fromTag recognises pseudolocales case insensitively`() {
+  test("fromTag recognises pseudolocales case insensitively") {
     assertEquals(Pseudolocale.ACCENT, Pseudolocale.fromTag("en-XA"))
     assertEquals(Pseudolocale.ACCENT, Pseudolocale.fromTag("en_xa"))
     assertEquals(Pseudolocale.BIDI, Pseudolocale.fromTag("ar-XB"))

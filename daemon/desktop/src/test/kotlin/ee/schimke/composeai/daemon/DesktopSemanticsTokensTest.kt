@@ -35,12 +35,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsNode
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsPayload
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * Pins the resolved design-token extraction (issue #1897) against a real desktop
@@ -49,35 +49,8 @@ import org.junit.Test
  * token-compliance check compares against — before this the desktop sidecar carried only the text
  * foreground colour + bounds, so colour/spacing/radius tokens degraded to "missing from candidate".
  */
-class DesktopSemanticsTokensTest {
-
-  private fun buildTree(
-    density: Float = 1.0f,
-    content: @Composable () -> Unit,
-  ): ComposeSemanticsNode = buildPayload(density, content).root
-
-  private fun buildPayload(
-    density: Float = 1.0f,
-    content: @Composable () -> Unit,
-  ): ComposeSemanticsPayload {
-    val scene =
-      ImageComposeScene(width = 400, height = 400, density = Density(density), content = content)
-    try {
-      scene.render()
-      val root: SemanticsNode = scene.semanticsOwners.first().unmergedRootSemanticsNode
-      return ComposeSemanticsDataProducer.buildPayload(root, density)
-    } finally {
-      scene.close()
-    }
-  }
-
-  private fun ComposeSemanticsNode.find(tag: String): ComposeSemanticsNode? {
-    if (testTag == tag) return this
-    return children.firstNotNullOfOrNull { it.find(tag) }
-  }
-
-  @Test
-  fun resolves_background_colour_corner_radius_and_uniform_padding() {
+val DesktopSemanticsTokensTest by testSuite {
+  test("resolves background colour corner radius and uniform padding") {
     val root = buildTree {
       Box(
         Modifier.testTag("card")
@@ -89,9 +62,9 @@ class DesktopSemanticsTokensTest {
     }
 
     val card = root.find("card")
-    assertNotNull("expected a node tagged 'card'", card)
+    assertNotNull(card, "expected a node tagged 'card'")
     val tokens = card!!.tokens
-    assertNotNull("card must carry resolved tokens", tokens)
+    assertNotNull(tokens, "card must carry resolved tokens")
     assertEquals("#FF006A60", tokens!!.backgroundColor)
     assertEquals("12.0dp", tokens.cornerRadius)
     assertEquals("16.0dp", tokens.padding?.start)
@@ -100,22 +73,20 @@ class DesktopSemanticsTokensTest {
     assertEquals("16.0dp", tokens.padding?.bottom)
   }
 
-  @Test
-  fun resolves_per_edge_padding() {
+  test("resolves per edge padding") {
     val root = buildTree {
       Box(Modifier.testTag("row").padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 4.dp))
     }
 
     val padding = root.find("row")?.tokens?.padding
-    assertNotNull("row must carry resolved padding", padding)
+    assertNotNull(padding, "row must carry resolved padding")
     assertEquals("8.0dp", padding!!.start)
     assertEquals("4.0dp", padding.top)
     assertEquals("8.0dp", padding.end)
     assertEquals("4.0dp", padding.bottom)
   }
 
-  @Test
-  fun pixel_corner_radius_is_not_reported_as_dp() {
+  test("pixel corner radius is not reported as dp") {
     // `RoundedCornerShape(Float)` is a pixel corner (PxCornerSize); it can't be expressed as a
     // fixed dp radius, so cornerRadius must stay null rather than mislabel pixels as dp (#1901).
     val root = buildTree {
@@ -123,13 +94,12 @@ class DesktopSemanticsTokensTest {
     }
 
     val tokens = root.find("px")?.tokens
-    assertNotNull("background colour should still resolve", tokens)
+    assertNotNull(tokens, "background colour should still resolve")
     assertEquals("#FF006A60", tokens!!.backgroundColor)
-    assertNull("pixel corner radius must not be emitted as dp", tokens.cornerRadius)
+    assertNull(tokens.cornerRadius, "pixel corner radius must not be emitted as dp")
   }
 
-  @Test
-  fun circle_shape_corner_radius_resolves_to_density_independent_dp() {
+  test("circle shape corner radius resolves to density independent dp") {
     // A `CircleShape` is a *percent* (50%) corner: its radius is a fraction of the measured **px**
     // size, so expressing it as dp needs the render density (dp = px / density). A 48dp box is 96px
     // at density 2 and 48px at density 1 — the circle radius differs in px but must resolve to the
@@ -147,12 +117,11 @@ class DesktopSemanticsTokensTest {
 
     val atOne = radiusAt(1f)
     val atTwo = radiusAt(2f)
-    assertNotNull("a CircleShape must resolve a dp corner radius", atOne)
-    assertEquals("the resolved dp radius must be density-independent", atOne, atTwo)
+    assertNotNull(atOne, "a CircleShape must resolve a dp corner radius")
+    assertEquals(atOne, atTwo, "the resolved dp radius must be density-independent")
   }
 
-  @Test
-  fun payload_states_the_density_separating_px_bounds_from_dp_tokens() {
+  test("payload states the density separating px bounds from dp tokens") {
     // A node's `boundsInRoot` is px and its `tokens` are dp, and nothing on the wire said which
     // factor separates them. A consumer measuring one against the other — design-parity asking
     // "is this 24dp corner already at the clamp of its box?" — read 24 against half of a 96px box
@@ -177,21 +146,19 @@ class DesktopSemanticsTokensTest {
         .split(",")
         .map { it.trim().toFloat() }
         .let { (l, _, r, _) -> (r - l).toInt() }
-    assertEquals("the density-2 capture's box is twice as wide", width(atOne) * 2, width(atTwo))
+    assertEquals(width(atOne) * 2, width(atTwo), "the density-2 capture's box is twice as wide")
   }
 
-  @Test
-  fun node_without_container_tokens_emits_null() {
+  test("node without container tokens emits null") {
     // Plain text carries text-layout fields (layoutForegroundColor etc.) but no container tokens.
     val root = buildTree { Text("just text", modifier = Modifier.testTag("label")) }
 
     val label = root.find("label")
     assertNotNull(label)
-    assertNull("a node with no background / shape / padding must omit tokens", label!!.tokens)
+    assertNull(label!!.tokens, "a node with no background / shape / padding must omit tokens")
   }
 
-  @Test
-  fun resolves_row_arrangement_spacing_as_gap() {
+  test("resolves row arrangement spacing as gap") {
     // #1908 ask 1: `Arrangement.spacedBy` is a measure-policy property, not a `Modifier.padding`;
     // it must surface as `gap` so spacing tokens (`cardGap` / `rowGap`) evaluate.
     val root = buildTree {
@@ -204,8 +171,7 @@ class DesktopSemanticsTokensTest {
     assertEquals("8.0dp", root.find("row")?.tokens?.gap)
   }
 
-  @Test
-  fun resolves_column_arrangement_spacing_as_gap() {
+  test("resolves column arrangement spacing as gap") {
     val root = buildTree {
       Column(Modifier.testTag("col"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("a")
@@ -216,8 +182,7 @@ class DesktopSemanticsTokensTest {
     assertEquals("12.0dp", root.find("col")?.tokens?.gap)
   }
 
-  @Test
-  fun layout_without_arrangement_spacing_omits_gap() {
+  test("layout without arrangement spacing omits gap") {
     val root = buildTree {
       Column(Modifier.testTag("col")) {
         Text("a")
@@ -225,11 +190,10 @@ class DesktopSemanticsTokensTest {
       }
     }
 
-    assertNull("a layout with no arrangement spacing must omit gap", root.find("col")?.tokens?.gap)
+    assertNull(root.find("col")?.tokens?.gap, "a layout with no arrangement spacing must omit gap")
   }
 
-  @Test
-  fun resolves_circle_shape_descriptor_and_effective_radius() {
+  test("resolves circle shape descriptor and effective radius") {
     // #1908 ask 3: `CircleShape` is a percent (`CornerSize(50%)`) shape — no dp corner — so the
     // radius was silently dropped. It now emits a `"circle"` descriptor and the effective dp radius
     // resolved against the node's measured size (36dp square → 18dp).
@@ -238,13 +202,12 @@ class DesktopSemanticsTokensTest {
     }
 
     val tokens = root.find("avatar")?.tokens
-    assertNotNull("avatar must carry resolved tokens", tokens)
+    assertNotNull(tokens, "avatar must carry resolved tokens")
     assertEquals("circle", tokens!!.shape)
     assertEquals("18.0dp", tokens.cornerRadius)
   }
 
-  @Test
-  fun resolves_circle_radius_against_render_density() {
+  test("resolves circle radius against render density") {
     // The percent → dp resolution must divide out the render density: a 36dp circle at density 2.5
     // measures 90px, whose 50% corner (45px) is still 18dp.
     val root =
@@ -253,8 +216,7 @@ class DesktopSemanticsTokensTest {
     assertEquals("18.0dp", root.find("avatar")?.tokens?.cornerRadius)
   }
 
-  @Test
-  fun resolves_effective_corner_shape_from_animated_shape_state() {
+  test("resolves effective corner shape from animated shape state") {
     // Material 3 expressive ToggleButton wraps its current CornerBasedShape in an anonymous Shape
     // whose `$state.getMorphedShape()` supplies the actual outline. Pin that structure without
     // taking a Material 3 internal dependency: the exported button must keep the live 15dp corner
@@ -271,8 +233,7 @@ class DesktopSemanticsTokensTest {
     assertEquals("15.0dp", root.find("animated")?.tokens?.cornerRadius)
   }
 
-  @Test
-  fun resolves_text_typography_identity() {
+  test("resolves text typography identity") {
     // #1934: a text node must surface *which face* it's drawn in — size, family, weight, style,
     // letter spacing, line height — all under the `typography` object (size folded in by #1903).
     // `FontFamily.Monospace` is a GenericFontFamily, so its stable declared name is what's emitted.
@@ -293,9 +254,9 @@ class DesktopSemanticsTokensTest {
     }
 
     val node = root.find("h")
-    assertNotNull("expected a node tagged 'h'", node)
+    assertNotNull(node, "expected a node tagged 'h'")
     val typography = node!!.typography
-    assertNotNull("text node must carry a typography object", typography)
+    assertNotNull(typography, "text node must carry a typography object")
     assertEquals("18.0sp", typography!!.fontSize)
     assertEquals("monospace", typography.fontFamily)
     assertEquals(700, typography.fontWeight)
@@ -304,8 +265,7 @@ class DesktopSemanticsTokensTest {
     assertEquals("24.0sp", typography.lineHeight)
   }
 
-  @Test
-  fun mixed_span_weights_omit_the_ambiguous_value() {
+  test("mixed span weights omit the ambiguous value") {
     // #1934 (review): per-range typography lives in `AnnotatedString.spanStyles`. When the ranges
     // disagree — a normal run and a bold run — the node isn't uniform, so the weight must be
     // omitted
@@ -322,11 +282,10 @@ class DesktopSemanticsTokensTest {
 
     val node = root.find("mixed")
     assertNotNull(node)
-    assertNull("disagreeing span weights must omit the weight", node!!.typography?.fontWeight)
+    assertNull(node!!.typography?.fontWeight, "disagreeing span weights must omit the weight")
   }
 
-  @Test
-  fun span_only_typography_is_captured() {
+  test("span only typography is captured") {
     // The other half of the review: when the whole run's weight comes from a span (not the
     // paragraph
     // style), it must still be read — folding span styles in is what surfaces it.
@@ -342,8 +301,7 @@ class DesktopSemanticsTokensTest {
     assertEquals(700, root.find("span")?.typography?.fontWeight)
   }
 
-  @Test
-  fun annotated_text_keeps_base_family_and_effective_span_overrides() {
+  test("annotated text keeps base family and effective span overrides") {
     val root = buildTree {
       Text(
         buildAnnotatedString {
@@ -356,10 +314,10 @@ class DesktopSemanticsTokensTest {
     }
 
     val typography = root.find("annotated")?.typography
-    assertNotNull("annotated text must retain typography", typography)
+    assertNotNull(typography, "annotated text must retain typography")
     assertEquals("monospace", typography!!.fontFamily)
     val spans = typography.spans
-    assertNotNull("effective annotated ranges must be captured", spans)
+    assertNotNull(spans, "effective annotated ranges must be captured")
     assertEquals(2, spans!!.size)
     assertEquals("monospace", spans[0].fontFamily)
     assertEquals(0, spans[0].start)
@@ -369,8 +327,7 @@ class DesktopSemanticsTokensTest {
     assertEquals(9, spans[1].end)
   }
 
-  @Test
-  fun unstyled_run_plus_styled_span_omits_weight() {
+  test("unstyled run plus styled span omits weight") {
     // #1935 (review): when a run is left *unstyled* (drawing at the inherited default weight) and a
     // span overrides only part to bold, the node draws mixed weights. The unstyled run must count
     // as
@@ -388,13 +345,12 @@ class DesktopSemanticsTokensTest {
     val node = root.find("partial")
     assertNotNull(node)
     assertNull(
-      "an unstyled run + a bold span draws mixed weights, so weight must be omitted",
       node!!.typography?.fontWeight,
+      "an unstyled run + a bold span draws mixed weights, so weight must be omitted",
     )
   }
 
-  @Test
-  fun text_omits_typographic_identity_when_inherited() {
+  test("text omits typographic identity when inherited") {
     // Plain text with no explicit typography inherits an empty TextStyle — the identity fields must
     // stay null rather than emit defaults, so the projection carries signal only (#1934).
     val root = buildTree { Text("plain", modifier = Modifier.testTag("p")) }
@@ -402,13 +358,12 @@ class DesktopSemanticsTokensTest {
     val node = root.find("p")
     assertNotNull(node)
     assertNull(
-      "a node that declares nothing typographic must omit the typography object",
       node!!.typography,
+      "a node that declares nothing typographic must omit the typography object",
     )
   }
 
-  @Test
-  fun resolves_border_outline_colour() {
+  test("resolves border outline colour") {
     // #1908 ask 2: outline / role colours come from `Modifier.border`, not `Modifier.background`,
     // so `backgroundColor` never saw them. They now surface as `borderColor`.
     val root = buildTree {
@@ -420,9 +375,34 @@ class DesktopSemanticsTokensTest {
     }
 
     val tokens = root.find("chip")?.tokens
-    assertNotNull("chip must carry resolved tokens", tokens)
+    assertNotNull(tokens, "chip must carry resolved tokens")
     assertEquals("#FFCAC4D0", tokens!!.borderColor)
   }
+}
+
+private fun buildTree(
+  density: Float = 1.0f,
+  content: @Composable () -> Unit,
+): ComposeSemanticsNode = buildPayload(density, content).root
+
+private fun buildPayload(
+  density: Float = 1.0f,
+  content: @Composable () -> Unit,
+): ComposeSemanticsPayload {
+  val scene =
+    ImageComposeScene(width = 400, height = 400, density = Density(density), content = content)
+  try {
+    scene.render()
+    val root: SemanticsNode = scene.semanticsOwners.first().unmergedRootSemanticsNode
+    return ComposeSemanticsDataProducer.buildPayload(root, density)
+  } finally {
+    scene.close()
+  }
+}
+
+private fun ComposeSemanticsNode.find(tag: String): ComposeSemanticsNode? {
+  if (testTag == tag) return this
+  return children.firstNotNullOfOrNull { it.find(tag) }
 }
 
 private class AnimatedShapeState(val morphedShape: Shape)

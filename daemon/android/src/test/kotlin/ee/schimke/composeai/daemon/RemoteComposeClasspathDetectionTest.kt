@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.net.URLClassLoader
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * Guards [isRemoteComposeAvailable] against the same regression class
@@ -18,43 +18,38 @@ import org.junit.Test
  * on the test classpath (it isn't) or a hand-rolled bytecode stub, neither of which adds meaningful
  * coverage over the integration path.
  */
-class RemoteComposeClasspathDetectionTest {
-
-  @Test
-  fun returnsFalseWhenRemoteComposeMissingFromLoader() {
+val RemoteComposeClasspathDetectionTest by testSuite {
+  test("returns false when remote compose missing from loader") {
     val emptyLoader = URLClassLoader(emptyArray(), ClassLoader.getSystemClassLoader().parent)
     assertFalse(
-      "HostAction must be reported absent on a classloader that does not ship it",
       isRemoteComposeAvailable(emptyLoader),
+      "HostAction must be reported absent on a classloader that does not ship it",
     )
   }
 
-  @Test
-  fun nullLoaderUsesSystemClasspath() {
+  test("null loader uses system classpath") {
     // The daemon's test runtime intentionally includes Remote Compose player artifacts, while
     // published consumers only receive them when their own runtime requests them. Keep this test
     // focused on the null-loader contract instead of assuming which optional artifacts happen to
     // be present on the evolving test classpath.
     assertEquals(
-      "A null loader must delegate Remote Compose detection to the system classloader",
       isRemoteComposeAvailable(ClassLoader.getSystemClassLoader()),
       isRemoteComposeAvailable(null),
+      "A null loader must delegate Remote Compose detection to the system classloader",
     )
   }
 
-  @Test
-  fun remoteContentPreviewIsAbsentWhenRemoteComposeMissingFromLoader() {
+  test("remote content preview is absent when remote compose missing from loader") {
     // Gates the `RemoteContentPreview` instrumentation + shadow in `SandboxHoldingRunner`: a
     // plain-Android consumer must get neither, so its sandbox config is unchanged.
     val emptyLoader = URLClassLoader(emptyArray(), ClassLoader.getSystemClassLoader().parent)
     assertFalse(
-      "RemoteContentPreviewKt must be reported absent on a classloader that does not ship it",
       isRemoteContentPreviewAvailable(emptyLoader),
+      "RemoteContentPreviewKt must be reported absent on a classloader that does not ship it",
     )
   }
 
-  @Test
-  fun remoteContentPreviewRequiresTheRestOfRemoteCompose() {
+  test("remote content preview requires the rest of remote compose") {
     // The shadow's replacement captures through remote-creation, so the tooling class alone is
     // not enough: whenever HostAction is absent the answer is false, whatever else is present.
     val loader = ClassLoader.getSystemClassLoader()
@@ -62,9 +57,9 @@ class RemoteComposeClasspathDetectionTest {
       assertFalse(isRemoteContentPreviewAvailable(loader))
     }
     assertEquals(
-      "A null loader must delegate RemoteContentPreview detection to the system classloader",
       isRemoteContentPreviewAvailable(loader),
       isRemoteContentPreviewAvailable(null),
+      "A null loader must delegate RemoteContentPreview detection to the system classloader",
     )
   }
 }

@@ -4,9 +4,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * A `graphicsLayer { … }` block that *derives* its alpha from the node's geometry has to be
@@ -18,17 +18,8 @@ import org.junit.Test
  * Jetcaster Wear screen using that pair came out with `opacity="0.0"` / `"0.04"` groups the PNG
  * paints fully opaque, and the scores sat unchanged across four releases.
  */
-class GraphicsLayerBlockGeometryTest {
-
-  /** Stands in for a lambda-form `graphicsLayer` element: the resolver reads its `block` field. */
-  private class LayerElement(@JvmField val block: GraphicsLayerScope.() -> Unit)
-
-  /** `Size` is a value class over a packed `Long`, the shape the resolver builds and reads. */
-  private fun packedSize(width: Float, height: Float): Long =
-    (width.toRawBits().toLong() shl 32) or (height.toRawBits().toLong() and 0xFFFFFFFFL)
-
-  @Test
-  fun aBlockDerivingAlphaFromSizeSeesTheNodesRealBox() {
+val GraphicsLayerBlockGeometryTest by testSuite {
+  test("a block deriving alpha from size sees the nodes real box") {
     // Fades in proportion to how tall the item was drawn, the shape Wear's edge transform takes.
     val element = LayerElement { alpha = (size.height / 100f).coerceIn(0f, 1f) }
 
@@ -37,8 +28,7 @@ class GraphicsLayerBlockGeometryTest {
     assertEquals(0.8f, alpha!!, 0.001f)
   }
 
-  @Test
-  fun withoutAKnownSizeTheBlockStillEvaluates() {
+  test("without a known size the block still evaluates") {
     // No usable coordinates (a detached node): the evaluator keeps its identity defaults rather
     // than inventing geometry. `Size.Zero` is what the block sees, which is the pre-existing
     // behaviour — the point of the fix is that a *placed* node no longer lands here.
@@ -47,8 +37,7 @@ class GraphicsLayerBlockGeometryTest {
     assertEquals(0f, ModifierTokenResolver.evaluateLayerBlockAlpha(element, null)!!, 0.001f)
   }
 
-  @Test
-  fun aBlockThatIgnoresGeometryIsUnaffected() {
+  test("a block that ignores geometry is unaffected") {
     // The #2853 shape — a closed-over animation value — must read back exactly as before.
     val element = LayerElement { alpha = 0f }
 
@@ -59,8 +48,7 @@ class GraphicsLayerBlockGeometryTest {
     )
   }
 
-  @Test
-  fun aRelativeFadeStillStartsFromTheIdentityAlpha() {
+  test("a relative fade still starts from the identity alpha") {
     // `alpha *= …` reads before writing; the identity default (1f) still applies, and geometry
     // doesn't disturb it.
     val element = LayerElement { alpha *= 0.5f }
@@ -72,8 +60,7 @@ class GraphicsLayerBlockGeometryTest {
     )
   }
 
-  @Test
-  fun aNonFiniteAlphaIsDeclinedRatherThanExported() {
+  test("a non finite alpha is declined rather than exported") {
     // `GraphicsLayerScope.size` defaults to `Size.Unspecified`, so a block dividing into a
     // dimension can reach NaN. `opacity="NaN"` is not a value any consumer can read — decline so
     // the coordinator's applied alpha answers instead.
@@ -82,13 +69,11 @@ class GraphicsLayerBlockGeometryTest {
     assertNull(ModifierTokenResolver.evaluateLayerBlockAlpha(element, packedSize(200f, 80f)))
   }
 
-  @Test
-  fun aModifierWithNoBlockDeclinesInsteadOfGuessing() {
+  test("a modifier with no block declines instead of guessing") {
     assertNull(ModifierTokenResolver.evaluateLayerBlockAlpha(Any(), packedSize(48f, 48f)))
   }
 
-  @Test
-  fun aBlockDerivingAlphaFromDensitySeesTheNodesRealDensity() {
+  test("a block deriving alpha from density sees the nodes real density") {
     // `GraphicsLayerScope` is a `Density`, so a block may convert dp inside itself. The evaluator
     // is preferred over the coordinator's applied alpha, so assuming mdpi here would quietly
     // outrank the alpha the frame really used on every non-mdpi device (#3589 review).
@@ -116,8 +101,7 @@ class GraphicsLayerBlockGeometryTest {
     )
   }
 
-  @Test
-  fun aFontScaleDerivedBlockSeesTheNodesRealFontScale() {
+  test("a font scale derived block sees the nodes real font scale") {
     val element = LayerElement { alpha = if (fontScale > 1.2f) 0.25f else 1f }
 
     assertEquals(
@@ -131,8 +115,7 @@ class GraphicsLayerBlockGeometryTest {
     )
   }
 
-  @Test
-  fun withoutADensityTheBlockFallsBackToTheIdentityScale() {
+  test("without a density the block falls back to the identity scale") {
     // No coordinates to read a density off: the evaluator keeps the `1f` identity rather than
     // inventing one, which is the pre-existing behaviour for every caller that has none.
     val element = LayerElement { alpha = if (density > 1f) 0.5f else 1f }
@@ -144,8 +127,7 @@ class GraphicsLayerBlockGeometryTest {
     )
   }
 
-  @Test
-  fun theCentreIsDerivedFromTheSameBox() {
+  test("the centre is derived from the same box") {
     // Some transforms pivot on the box centre; it must agree with the size rather than stay at
     // the origin.
     val element = LayerElement { alpha = (size.width / 400f).coerceIn(0f, 1f) }
@@ -157,3 +139,10 @@ class GraphicsLayerBlockGeometryTest {
     assertEquals(Size(200f, 80f).width, 200f, 0.001f)
   }
 }
+
+/** Stands in for a lambda-form `graphicsLayer` element: the resolver reads its `block` field. */
+private class LayerElement(@JvmField val block: GraphicsLayerScope.() -> Unit)
+
+/** `Size` is a value class over a packed `Long`, the shape the resolver builds and reads. */
+private fun packedSize(width: Float, height: Float): Long =
+  (width.toRawBits().toLong() shl 32) or (height.toRawBits().toLong() and 0xFFFFFFFFL)

@@ -2,15 +2,15 @@
 
 package ee.schimke.composeai.daemon.compile
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.CompileErrorDetail
 import ee.schimke.composeai.daemon.protocol.SourceChangeSet
 import java.nio.file.Path
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.jetbrains.kotlin.buildtools.api.ExperimentalBuildToolsApi
 import org.jetbrains.kotlin.buildtools.api.SourcesChanges
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Unit tests for [DefaultBtaCompileService]. Drives the three outcome paths the
@@ -30,10 +30,8 @@ import org.junit.Test
  *   the service maps that to [BtaCompileService.Outcome.CompileError] so the editor's diagnostic
  *   banner renders the Kotlin source errors from stage 2 directly.
  */
-class DefaultBtaCompileServiceTest {
-
-  @Test
-  fun `ineligibility reason is returned verbatim and the backend never runs`() {
+val DefaultBtaCompileServiceTest by testSuite {
+  test("ineligibility reason is returned verbatim and the backend never runs") {
     var calls = 0
     val service =
       DefaultBtaCompileService(
@@ -41,16 +39,15 @@ class DefaultBtaCompileServiceTest {
         ineligibilityReason = "KSP plugin applied to this module",
       )
     val outcome = service.compile(sources = listOf(Path.of("/tmp/Hi.kt")), changes = null)
-    assertTrue("expected Fallback, got $outcome", outcome is BtaCompileService.Outcome.Fallback)
+    assertTrue(outcome is BtaCompileService.Outcome.Fallback, "expected Fallback, got $outcome")
     assertEquals(
       "KSP plugin applied to this module",
       (outcome as BtaCompileService.Outcome.Fallback).reason,
     )
-    assertEquals("backend must not run when ineligible", 0, calls)
+    assertEquals(0, calls, "backend must not run when ineligible")
   }
 
-  @Test
-  fun `eligible session returns Ok when the backend runs without throwing`() {
+  test("eligible session returns Ok when the backend runs without throwing") {
     var lastSources: List<Path> = emptyList()
     var lastChanges: SourcesChanges? = null
     val service =
@@ -69,13 +66,14 @@ class DefaultBtaCompileServiceTest {
     assertSame(BtaCompileService.Outcome.Ok, outcome)
     assertEquals(listOf("/tmp/Hi.kt", "/tmp/There.kt"), lastSources.map { it.toString() })
     assertTrue(
-      "null changes should translate to SourcesChanges.ToBeCalculated, got $lastChanges",
       lastChanges === SourcesChanges.ToBeCalculated,
+      "null changes should translate to SourcesChanges.ToBeCalculated, got $lastChanges",
     )
   }
 
-  @Test
-  fun `known dirty set translates to SourcesChanges_Known with the editor's modified + removed files`() {
+  test(
+    "known dirty set translates to SourcesChanges_Known with the editor's modified + removed files",
+  ) {
     var lastChanges: SourcesChanges? = null
     val service =
       DefaultBtaCompileService(
@@ -96,8 +94,7 @@ class DefaultBtaCompileServiceTest {
     assertEquals(listOf("/tmp/Gone.kt"), known.removedFiles.map { it.path })
   }
 
-  @Test
-  fun `backend throw is downgraded to Fallback carrying the exception message`() {
+  test("backend throw is downgraded to Fallback carrying the exception message") {
     val service =
       DefaultBtaCompileService(
         backend =
@@ -106,16 +103,15 @@ class DefaultBtaCompileServiceTest {
           },
       )
     val outcome = service.compile(sources = listOf(Path.of("/tmp/Hi.kt")), changes = null)
-    assertTrue("expected Fallback, got $outcome", outcome is BtaCompileService.Outcome.Fallback)
+    assertTrue(outcome is BtaCompileService.Outcome.Fallback, "expected Fallback, got $outcome")
     val reason = (outcome as BtaCompileService.Outcome.Fallback).reason
     assertTrue(
-      "expected reason to mention the BTA throw + the exception message; got: $reason",
       reason.startsWith("BTA compile threw:") && reason.contains("kotlin-build-tools-impl missing"),
+      "expected reason to mention the BTA throw + the exception message; got: $reason",
     )
   }
 
-  @Test
-  fun `backend throw with no message falls back to the exception class name`() {
+  test("backend throw with no message falls back to the exception class name") {
     val service =
       DefaultBtaCompileService(
         backend = DefaultBtaCompileService.CompileBackend { _, _ -> throw IllegalStateException() },
@@ -123,19 +119,17 @@ class DefaultBtaCompileServiceTest {
     val outcome = service.compile(sources = listOf(Path.of("/tmp/Hi.kt")), changes = null)
     val reason = (outcome as BtaCompileService.Outcome.Fallback).reason
     assertTrue(
-      "reason should fall back to the exception class name when message is null; got: $reason",
       reason.endsWith("IllegalStateException"),
+      "reason should fall back to the exception class name when message is null; got: $reason",
     )
   }
 
-  @Test
-  fun `fromSysprops returns null when stage-2 sysprops are absent`() {
+  test("fromSysprops returns null when stage-2 sysprops are absent") {
     val service = DefaultBtaCompileService.fromSysprops { null }
     assertEquals(null, service)
   }
 
-  @Test
-  fun `fromSysprops returns null when implClasspath sysprop is empty`() {
+  test("fromSysprops returns null when implClasspath sysprop is empty") {
     // Partial wiring — moduleName + outputDir + icWorkingDir set but no impl classpath.
     // The factory must short-circuit; the JSON-RPC handler falls back to stage 1.
     val sysprops =
@@ -149,8 +143,7 @@ class DefaultBtaCompileServiceTest {
     assertEquals(null, service)
   }
 
-  @Test
-  fun `fromSysprops builds a service when every required sysprop is populated`() {
+  test("fromSysprops builds a service when every required sysprop is populated") {
     val sysprops =
       mapOf(
         DefaultBtaCompileService.SYSPROP_IMPL_CLASSPATH to
@@ -164,15 +157,14 @@ class DefaultBtaCompileServiceTest {
           "/abs/build/compose-previews/daemon-state/bta-ic",
       )
     val service = DefaultBtaCompileService.fromSysprops { sysprops[it] }
-    assertTrue("expected non-null service, got null", service != null)
+    assertTrue(service != null, "expected non-null service, got null")
     // We don't drive a real compile here — that would bootstrap BTA's impl classloader,
     // which the synthetic /abs/... paths can't satisfy. Constructing the service is enough
     // to prove the sysprop wiring; the lazy `KotlinToolchains` doesn't fire until the
     // first `compile()` call.
   }
 
-  @Test
-  fun `backend throwing BtaCompileDiagnosticException becomes Outcome_CompileError`() {
+  test("backend throwing BtaCompileDiagnosticException becomes Outcome_CompileError") {
     // Production backend path: the session's compileIncremental throws on
     // COMPILATION_ERROR; forSession's wrapper checks the collector and re-throws as the
     // typed BtaCompileDiagnosticException. The service maps that to CompileError so the
@@ -201,14 +193,13 @@ class DefaultBtaCompileServiceTest {
       )
     val outcome = service.compile(sources = listOf(Path.of("/tmp/Hi.kt")), changes = null)
     assertTrue(
-      "expected CompileError, got $outcome",
       outcome is BtaCompileService.Outcome.CompileError,
+      "expected CompileError, got $outcome",
     )
     assertEquals(errors, (outcome as BtaCompileService.Outcome.CompileError).errors)
   }
 
-  @Test
-  fun `composeCompilerPlugins passes sourceInformation=true to the Compose plugin`() {
+  test("composeCompilerPlugins passes sourceInformation=true to the Compose plugin") {
     val jars = listOf(Path.of("/abs/kotlin-compose-compiler-plugin-embeddable.jar"))
     val plugins = DefaultBtaCompileService.composeCompilerPlugins(jars)
     assertEquals(1, plugins.size)
@@ -217,19 +208,17 @@ class DefaultBtaCompileServiceTest {
     assertEquals(jars, plugin.classpath)
     val sourceInformation = plugin.rawArguments.single { it.key == "sourceInformation" }
     assertEquals(
-      "sourceInformation must be true so BTA bytecode stays byte-parity with Gradle's output",
       "true",
       sourceInformation.value,
+      "sourceInformation must be true so BTA bytecode stays byte-parity with Gradle's output",
     )
   }
 
-  @Test
-  fun `composeCompilerPlugins is empty when no plugin JARs were resolved`() {
+  test("composeCompilerPlugins is empty when no plugin JARs were resolved") {
     assertTrue(DefaultBtaCompileService.composeCompilerPlugins(emptyList()).isEmpty())
   }
 
-  @Test
-  fun `fromSysprops propagates ineligibilityReason verbatim into the service`() {
+  test("fromSysprops propagates ineligibilityReason verbatim into the service") {
     val sysprops =
       mapOf(
         DefaultBtaCompileService.SYSPROP_IMPL_CLASSPATH to "/abs/kotlin-build-tools-impl.jar",
@@ -241,15 +230,14 @@ class DefaultBtaCompileServiceTest {
       )
     val service = DefaultBtaCompileService.fromSysprops { sysprops[it] }!!
     val outcome = service.compile(sources = listOf(Path.of("/tmp/Hi.kt")), changes = null)
-    assertTrue("expected Fallback, got $outcome", outcome is BtaCompileService.Outcome.Fallback)
+    assertTrue(outcome is BtaCompileService.Outcome.Fallback, "expected Fallback, got $outcome")
     assertEquals(
       "com.google.devtools.ksp plugin applied (stage 2 doesn't drive KSP yet)",
       (outcome as BtaCompileService.Outcome.Fallback).reason,
     )
   }
 
-  @Test
-  fun `BtaCompileSession parseJvmTarget resolves known targets and defaults to 17`() {
+  test("BtaCompileSession parseJvmTarget resolves known targets and defaults to 17") {
     assertEquals(
       org.jetbrains.kotlin.buildtools.api.arguments.enums.JvmTarget.JVM_21,
       BtaCompileSession.parseJvmTarget("21"),
@@ -292,8 +280,7 @@ class DefaultBtaCompileServiceTest {
     )
   }
 
-  @Test
-  fun `BtaCompileSession configures JVM_TARGET from constructor and defaults to 17`() {
+  test("BtaCompileSession configures JVM_TARGET from constructor and defaults to 17") {
     fun recordedArgs(session: BtaCompileSession): Map<Any, Any?> {
       val recorded = LinkedHashMap<Any, Any?>()
       val builder =

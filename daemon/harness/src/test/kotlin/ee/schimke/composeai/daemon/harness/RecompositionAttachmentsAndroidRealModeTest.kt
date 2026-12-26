@@ -1,6 +1,10 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.InteractiveInputKind
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -9,11 +13,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Issue #1204 acceptance scenario — drives the Android daemon end-to-end through
@@ -48,18 +48,16 @@ import org.junit.Test
  * slot, much longer on a cold cache); the test uses generous timeouts to absorb that without
  * flapping.
  */
-class RecompositionAttachmentsAndroidRealModeTest {
-
-  @Test
-  fun recomposition_attachments_ship_on_renderFinished_android_real_mode() {
-    Assume.assumeTrue(
-      "Skipping RecompositionAttachmentsAndroidRealModeTest — set -Pharness.host=real to enable.",
+val RecompositionAttachmentsAndroidRealModeTest by testSuite {
+  test("recomposition attachments ship on render finished android real mode") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping RecompositionAttachmentsAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
+    assumeTrue(
+      HarnessTestSupport.harnessTarget() == "android",
       "Skipping RecompositionAttachmentsAndroidRealModeTest — android variant; set " +
         "-Pharness.target=android.",
-      HarnessTestSupport.harnessTarget() == "android",
     )
 
     val previewId = "interactive-clicktoggle"
@@ -92,9 +90,9 @@ class RecompositionAttachmentsAndroidRealModeTest {
       // does when the user toggles the Performance bundle chip.
       val enabled = client.extensionsEnable(listOf("data/recomposition"))
       assertTrue(
+        enabled.dataProducts.any { it.kind == "compose/recomposition" },
         "extensions/enable must surface compose/recomposition as a public capability " +
           "(newlyEnabled=${enabled.newlyEnabled}, unknown=${enabled.unknown})",
-        enabled.dataProducts.any { it.kind == "compose/recomposition" },
       )
 
       // Pin the preview as visible so subscriptions stick (PROTOCOL.md § 5 —
@@ -105,12 +103,12 @@ class RecompositionAttachmentsAndroidRealModeTest {
       // returns, the JsonRpcServer's live-frame loop also begins driving renders at 250ms ticks.
       val startResult = client.interactiveStart(previewId)
       assertTrue(
+        startResult.heldSession,
         "Android backend must allocate a held session for compose/recomposition delta mode to " +
           "attach anything — fallbackReason=${startResult.fallbackReason}",
-        startResult.heldSession,
       )
       val frameStreamId = startResult.frameStreamId
-      assertTrue("frameStreamId must be non-blank", frameStreamId.isNotBlank())
+      assertTrue(frameStreamId.isNotBlank(), "frameStreamId must be non-blank")
 
       // Subscribe to compose/recomposition with mode=delta. The held session is live, so the
       // registry installs the in-sandbox observer immediately on this call.
@@ -159,35 +157,35 @@ class RecompositionAttachmentsAndroidRealModeTest {
             )
         assertEquals(2, recomp["schemaVersion"]?.jsonPrimitive?.long?.toInt())
         assertEquals(
-          "compose/recomposition is INLINE — path must be absent on the wire",
           null,
           recomp["path"],
+          "compose/recomposition is INLINE — path must be absent on the wire",
         )
         val payload =
           recomp["payload"]?.jsonObject
             ?: error("compose/recomposition is INLINE — payload must be present, got $recomp")
         assertEquals("delta", payload["mode"]?.jsonPrimitive?.contentOrNull)
         assertEquals(
-          "sinceFrameStreamId must echo the subscribe-time frameStreamId",
           frameStreamId,
           payload["sinceFrameStreamId"]?.jsonPrimitive?.contentOrNull,
+          "sinceFrameStreamId must echo the subscribe-time frameStreamId",
         )
         val inputSeq =
           payload["inputSeq"]?.jsonPrimitive?.long
             ?: error("inputSeq must be present on every delta payload, got $payload")
         assertTrue(
+          inputSeq > lastInputSeq,
           "inputSeq must increment monotonically (lastInputSeq=$lastInputSeq, " +
             "current=$inputSeq, frame=$i)",
-          inputSeq > lastInputSeq,
         )
         lastInputSeq = inputSeq
         // nodes must be present (encodeDefaults=true) — whether non-empty is left to the unit
         // test; see KDoc.
-        assertNotNull("payload.nodes must be present, got $payload", payload["nodes"])
+        assertNotNull(payload["nodes"], "payload.nodes must be present, got $payload")
       }
       assertTrue(
-        "must observe at least $FRAMES_TO_VERIFY frames with the wire-shape contract",
         lastInputSeq >= FRAMES_TO_VERIFY.toLong(),
+        "must observe at least $FRAMES_TO_VERIFY frames with the wire-shape contract",
       )
 
       // Unsubscribe and stop session before shutdown so the registry's bridge cleanup runs
@@ -196,7 +194,7 @@ class RecompositionAttachmentsAndroidRealModeTest {
       client.interactiveStop(frameStreamId)
 
       val exitCode = client.shutdownAndExit(timeout = 60.seconds)
-      assertEquals("daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "RecompositionAttachmentsAndroidRealModeTest failed; stderr from daemon:\n" +
@@ -209,21 +207,18 @@ class RecompositionAttachmentsAndroidRealModeTest {
       } catch (_: Throwable) {}
     }
   }
-
-  companion object {
-    /**
-     * Number of renderFinished frames we'll consume to verify the wire-shape contract. Enough to
-     * cover the post-click window without dragging the scenario out — the live-frame loop emits at
-     * 250ms so this is ~1.5s of frames steady-state, dominated by sandbox cold-boot on the first
-     * frame.
-     */
-    private const val FRAMES_TO_VERIFY: Int = 6
-
-    /**
-     * Per-frame poll bound. The live loop emits at ~250ms steady-state, but the first frame after
-     * an Android cold-boot can take 5-30s (HardwareRenderer init + composition). Use 30s so the
-     * first iteration absorbs that cost without flapping.
-     */
-    private val FRAME_POLL_TIMEOUT = 30.seconds
-  }
 }
+
+/**
+ * Number of renderFinished frames we'll consume to verify the wire-shape contract. Enough to cover
+ * the post-click window without dragging the scenario out — the live-frame loop emits at 250ms so
+ * this is ~1.5s of frames steady-state, dominated by sandbox cold-boot on the first frame.
+ */
+private const val FRAMES_TO_VERIFY: Int = 6
+
+/**
+ * Per-frame poll bound. The live loop emits at ~250ms steady-state, but the first frame after an
+ * Android cold-boot can take 5-30s (HardwareRenderer init + composition). Use 30s so the first
+ * iteration absorbs that cost without flapping.
+ */
+private val FRAME_POLL_TIMEOUT = 30.seconds

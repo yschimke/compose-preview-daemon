@@ -1,17 +1,15 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RemoteComposeOverride
 import ee.schimke.composeai.daemon.protocol.RemoteComposePlayerKind
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** [HeldRemoteCompose] carries a document's whole override across the sandbox, and nothing else. */
-class HeldRemoteComposeTest {
-
-  @Test
-  fun aCarriedDocumentRoundTripsWithItsPlayerAndSeeds() {
+val HeldRemoteComposeTest by testSuite {
+  test("a carried document round trips with its player and seeds") {
     val override =
       RemoteComposeOverride.Builder()
         .also {
@@ -26,8 +24,7 @@ class HeldRemoteComposeTest {
     assertEquals(override, HeldRemoteCompose.decode(HeldRemoteCompose.encode(override)))
   }
 
-  @Test
-  fun anOverrideWithoutADocumentDoesNotCross() {
+  test("an override without a document does not cross") {
     val override = RemoteComposeOverride.Builder().also { it.playerId = "androidx-view" }.build()
 
     assertNull(HeldRemoteCompose.encode(override))

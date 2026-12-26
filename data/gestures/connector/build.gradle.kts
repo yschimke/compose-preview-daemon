@@ -30,6 +30,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -91,7 +92,6 @@ dependencies {
   compileOnly(libs.robolectric)
   testImplementation(libs.robolectric)
 
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
   // `ReportedGestureRecompositionTest` composes the reporting seam and recomposes it.
   testImplementation("androidx.compose.ui:ui-test-junit4")

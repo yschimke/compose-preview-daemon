@@ -5,24 +5,24 @@ package ee.schimke.composeai.daemon
 import androidx.compose.runtime.RecomposeScope
 import androidx.compose.runtime.tooling.CompositionObserverHandle
 import androidx.compose.ui.ImageComposeScene
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionLifecycle
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.compose.CompositionObserverHook
 import ee.schimke.composeai.data.render.extensions.compose.hasCompositionObserverHook
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class DesktopSceneRecomposerTest {
-  @Test
-  fun recompositionObserverExtensionDeclaresCompositionObserverHook() {
+val DesktopSceneRecomposerTest by testSuite {
+  test("recomposition observer extension declares composition observer hook") {
     val extension = RecompositionObserverExtension()
     val hook: CompositionObserverHook = extension
 
@@ -34,8 +34,7 @@ class DesktopSceneRecomposerTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun readsCurrentRecomposerFromSceneHandle() {
+  test("reads current recomposer from scene handle") {
     val recomposer = Any()
     val scene = ImageSceneLike(ComposeSceneLike(SceneRecomposerLike(recomposer)))
 
@@ -44,13 +43,13 @@ class DesktopSceneRecomposerTest {
     assertSame(recomposer, result)
   }
 
-  @Test(expected = NoSuchFieldException::class)
-  fun failsClearlyForUnsupportedSceneHandles() {
-    DesktopSceneRecomposer.currentFromSceneHandle(Any())
+  test("fails clearly for unsupported scene handles") {
+    assertFailsWith<NoSuchFieldException> {
+      DesktopSceneRecomposer.currentFromSceneHandle(Any())
+    }
   }
 
-  @Test
-  fun attachmentsFor_after_globally_unavailable_returns_no_attachment() {
+  test("attachments for after globally unavailable returns no attachment") {
     val registry = RecompositionDataProductRegistry()
     registry.onSubscribe(
       previewId = "p",
@@ -67,8 +66,7 @@ class DesktopSceneRecomposerTest {
     assertTrue(after.isEmpty())
   }
 
-  @Test
-  fun subscribe_after_globally_unavailable_marks_state_unavailable_without_install() {
+  test("subscribe after globally unavailable marks state unavailable without install") {
     val registry =
       object : RecompositionDataProductRegistry() {
         var installAttempts: Int = 0
@@ -100,15 +98,15 @@ class DesktopSceneRecomposerTest {
     val attachments = registry.attachmentsFor("p", setOf(RecompositionDataProductRegistry.KIND))
     assertTrue(attachments.isEmpty())
   }
+}
 
-  private fun subscribeParams(frameStreamId: String, mode: String): JsonObject = buildJsonObject {
-    put("frameStreamId", JsonPrimitive(frameStreamId))
-    put("mode", JsonPrimitive(mode))
-  }
+private class ImageSceneLike(private val scene: ComposeSceneLike)
 
-  private class ImageSceneLike(private val scene: ComposeSceneLike)
+private class ComposeSceneLike(private val recomposer: SceneRecomposerLike)
 
-  private class ComposeSceneLike(private val recomposer: SceneRecomposerLike)
+private class SceneRecomposerLike(private val recomposer: Any)
 
-  private class SceneRecomposerLike(private val recomposer: Any)
+private fun subscribeParams(frameStreamId: String, mode: String): JsonObject = buildJsonObject {
+  put("frameStreamId", JsonPrimitive(frameStreamId))
+  put("mode", JsonPrimitive(mode))
 }

@@ -1,19 +1,16 @@
 package ee.schimke.composeai.data.displayfilter
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
-class ColorMatrix4x5Test {
-
-  @Test
-  fun identityLeavesAllChannelsUnchanged() {
+val ColorMatrix4x5Test by testSuite {
+  test("identity leaves all channels unchanged") {
     for (argb in samplePixels()) {
       assertEquals(argb, ColorMatrix4x5.Identity.applyToArgb(argb))
     }
   }
 
-  @Test
-  fun grayscaleCollapsesPureRedGreenBlueToTheirRec709Luma() {
+  test("grayscale collapses pure red green blue to their rec709 luma") {
     val matrix = DisplayFilter.Grayscale.matrix
     // Red (255,0,0) -> luma = 255 * 0.2126 = ~54
     val red = matrix.applyToArgb(0xFFFF0000.toInt())
@@ -26,8 +23,7 @@ class ColorMatrix4x5Test {
     assertChannelsEqual(blue, alpha = 0xFF, r = 18, g = 18, b = 18)
   }
 
-  @Test
-  fun grayscalePreservesAlphaAndPureWhiteAndBlack() {
+  test("grayscale preserves alpha and pure white and black") {
     val matrix = DisplayFilter.Grayscale.matrix
     assertChannelsEqual(
       matrix.applyToArgb(0xFFFFFFFF.toInt()),
@@ -42,8 +38,7 @@ class ColorMatrix4x5Test {
     assertChannelsEqual(translucent, alpha = 0x80, r = 128, g = 128, b = 128)
   }
 
-  @Test
-  fun invertNegatesRgbAndKeepsAlpha() {
+  test("invert negates rgb and keeps alpha") {
     val matrix = DisplayFilter.Invert.matrix
     assertChannelsEqual(matrix.applyToArgb(0xFF000000.toInt()), 0xFF, 255, 255, 255)
     assertChannelsEqual(matrix.applyToArgb(0xFFFFFFFF.toInt()), 0xFF, 0, 0, 0)
@@ -56,8 +51,7 @@ class ColorMatrix4x5Test {
     )
   }
 
-  @Test
-  fun outputClampsToZeroAnd255() {
+  test("output clamps to zero and255") {
     // Matrix that doubles every channel; pure white should stay 255, not roll over.
     val doubler =
       ColorMatrix4x5.ofRows(
@@ -78,8 +72,7 @@ class ColorMatrix4x5Test {
     assertChannelsEqual(negator.applyToArgb(0xFF7F7F7F.toInt()), 0xFF, 0, 0, 0)
   }
 
-  @Test
-  fun deuteranopiaCollapsesGreenIntoRedYellowAxis() {
+  test("deuteranopia collapses green into red yellow axis") {
     // Sanity check: pure green under deuteranopia should desaturate (M cone missing) but NOT
     // become identical to pure red. Just assert it shifts away from pure green.
     val green = DisplayFilter.DeuteranopiaSimulation.matrix.applyToArgb(0xFF00FF00.toInt())
@@ -93,22 +86,22 @@ class ColorMatrix4x5Test {
     // Blue lifts slightly above zero
     assert(b in 0..30) { "Expected small B under deuteranopia, got $b" }
   }
+}
 
-  private fun samplePixels(): IntArray =
-    intArrayOf(
-      0xFF000000.toInt(),
-      0xFFFFFFFF.toInt(),
-      0xFFFF0000.toInt(),
-      0xFF00FF00.toInt(),
-      0xFF0000FF.toInt(),
-      0x80123456.toInt(),
-      0x00FFFFFF,
-    )
+private fun samplePixels(): IntArray =
+  intArrayOf(
+    0xFF000000.toInt(),
+    0xFFFFFFFF.toInt(),
+    0xFFFF0000.toInt(),
+    0xFF00FF00.toInt(),
+    0xFF0000FF.toInt(),
+    0x80123456.toInt(),
+    0x00FFFFFF,
+  )
 
-  private fun assertChannelsEqual(argb: Int, alpha: Int, r: Int, g: Int, b: Int) {
-    assertEquals("alpha", alpha, (argb ushr 24) and 0xFF)
-    assertEquals("red", r, (argb ushr 16) and 0xFF)
-    assertEquals("green", g, (argb ushr 8) and 0xFF)
-    assertEquals("blue", b, argb and 0xFF)
-  }
+private fun assertChannelsEqual(argb: Int, alpha: Int, r: Int, g: Int, b: Int) {
+  assertEquals(alpha, (argb ushr 24) and 0xFF, "alpha")
+  assertEquals(r, (argb ushr 16) and 0xFF, "red")
+  assertEquals(g, (argb ushr 8) and 0xFF, "green")
+  assertEquals(b, argb and 0xFF, "blue")
 }

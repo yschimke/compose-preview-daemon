@@ -1,14 +1,14 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.InteractiveInputKind
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Scenario **SInteractiveKeyDispatch (real mode, desktop)** — closes the deferred real-mode harness
@@ -42,17 +42,15 @@ import org.junit.Test
  *   --tests "*SInteractiveKeyDispatchRealModeTest"
  * ```
  */
-class SInteractiveKeyDispatchRealModeTest {
-
-  @Test
-  fun real_mode_interactive_keyDown_wire_shape_round_trips() {
-    Assume.assumeTrue(
-      "Skipping SInteractiveKeyDispatchRealModeTest — set -Pharness.host=real to enable.",
+val SInteractiveKeyDispatchRealModeTest by testSuite {
+  test("real mode interactive key down wire shape round trips") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping SInteractiveKeyDispatchRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping SInteractiveKeyDispatchRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping SInteractiveKeyDispatchRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val moduleBuildDir = File("build")
@@ -112,13 +110,13 @@ class SInteractiveKeyDispatchRealModeTest {
       // fallback). `heldSession = false` would mean the daemon couldn't acquire a v2 scene,
       // which is the regression we're guarding against.
       val startResult = client.interactiveStart(previewId = PREVIEW_ID)
-      assertNotNull("interactive/start must return a frameStreamId", startResult.frameStreamId)
-      assertTrue("frameStreamId must be non-blank", startResult.frameStreamId.isNotBlank())
+      assertNotNull(startResult.frameStreamId, "interactive/start must return a frameStreamId")
+      assertTrue(startResult.frameStreamId.isNotBlank(), "frameStreamId must be non-blank")
       assertTrue(
+        startResult.heldSession,
         "real desktop daemon must advertise a held session for KeyPressColorSquare; " +
           "got fallbackReason=${startResult.fallbackReason}. The manifest router must wire a " +
           "previewSpecResolver through to the underlying DesktopHost.",
-        startResult.heldSession,
       )
 
       // 2. Dispatch KEY_DOWN(KEYCODE_A) — decimal-string wire format per `InteractiveKeyCodes`.
@@ -149,15 +147,15 @@ class SInteractiveKeyDispatchRealModeTest {
 
       // 5. Shutdown — daemon exits cleanly.
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
 
       // Sanity — no daemon-side serialisation / dispatch failures during the round-trip.
       val stderr = client.dumpStderr()
       assertFalse(
-        "daemon stderr must not contain serialization / dispatch failures during the interactive " +
-          "round-trip; got:\n$stderr",
         stderr.contains("SerializationException") ||
           stderr.contains("at ee.schimke.composeai.daemon.JsonRpcServer.tryDecode"),
+        "daemon stderr must not contain serialization / dispatch failures during the interactive " +
+          "round-trip; got:\n$stderr",
       )
       // Issue #1229 regression guard — pre-fix, the explicit `interactive/stop` above raced the
       // `LaunchedEffect { requestFocus() }` in `KeyPressColorSquare` and tripped Compose's
@@ -166,9 +164,9 @@ class SInteractiveKeyDispatchRealModeTest {
       // change regresses that and the warning starts firing again, fail loudly here instead of
       // letting the follow-on Skiko SIGABRT take down the subprocess silently.
       assertFalse(
+        stderr.contains("Detected multithreaded access to SnapshotStateObserver"),
         "daemon stderr must not contain a SnapshotStateObserver multithread-access warning " +
           "(issue #1229 regression); got:\n$stderr",
-        stderr.contains("Detected multithreaded access to SnapshotStateObserver"),
       )
     } catch (t: Throwable) {
       System.err.println(
@@ -181,8 +179,6 @@ class SInteractiveKeyDispatchRealModeTest {
       } catch (_: Throwable) {}
     }
   }
-
-  companion object {
-    private const val PREVIEW_ID = "key-press-color-square"
-  }
 }
+
+private const val PREVIEW_ID = "key-press-color-square"

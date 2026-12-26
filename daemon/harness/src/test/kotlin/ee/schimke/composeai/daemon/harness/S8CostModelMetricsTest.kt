@@ -1,19 +1,19 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderMetrics
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S8 — Cost-model metrics round-trip** from
@@ -45,12 +45,8 @@ import org.junit.Test
  * lands in v1.5+ when actual renders produce real `tookMs` values to compare against the
  * `Capture.cost` catalogue in `PreviewData.kt`.
  */
-class S8CostModelMetricsTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test
-  fun s8_cost_model_metrics() {
+val S8CostModelMetricsTest by testSuite {
+  test("s8 cost model metrics") {
     val paths = HarnessTestSupport.scenario("s8")
     val previewId = "preview-metrics"
 
@@ -80,9 +76,9 @@ class S8CostModelMetricsTest {
       //    everything from the fixture file up through `RenderResult.metrics` survives.
       val reparsedMetrics: Map<String, Long> = json.decodeFromString(metricsJson)
       assertEquals(
-        "FakeHost's .metrics.json loader must round-trip verbatim",
         expectedMetrics,
         reparsedMetrics,
+        "FakeHost's .metrics.json loader must round-trip verbatim",
       )
 
       // 2. Wire-level: post-B2.3, `JsonRpcServer.renderFinishedFromResult` translates the host's
@@ -90,11 +86,11 @@ class S8CostModelMetricsTest {
       //    `<previewId>.metrics.json` overrides three of the four keys; FakeHost's B2.3 default
       //    fills in `sandboxAgeMs` (which the sidecar doesn't supply).
       val wireMetrics = params["metrics"]
-      assertNotNull("renderFinished.metrics must be populated post-B2.3", wireMetrics)
+      assertNotNull(wireMetrics, "renderFinished.metrics must be populated post-B2.3")
       assertNotEquals(
-        "renderFinished.metrics must be a populated object, not JsonNull",
         JsonNull,
         wireMetrics,
+        "renderFinished.metrics must be a populated object, not JsonNull",
       )
       val metricsObj = wireMetrics!!.jsonObject
       val heapAfterGcMb =
@@ -108,11 +104,11 @@ class S8CostModelMetricsTest {
           ?.toLongOrNull()
       val sandboxAgeMs =
         metricsObj[RenderMetrics.KEY_SANDBOX_AGE_MS]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
-      assertEquals("heapAfterGcMb sourced from sidecar", 42L, heapAfterGcMb)
-      assertEquals("nativeHeapMb sourced from sidecar", 17L, nativeHeapMb)
-      assertEquals("sandboxAgeRenders sourced from sidecar", 3L, sandboxAgeRenders)
-      assertNotNull("sandboxAgeMs supplied by FakeHost B2.3 default", sandboxAgeMs)
-      assertTrue("sandboxAgeMs must be a non-negative wall-clock measurement", sandboxAgeMs!! >= 0L)
+      assertEquals(42L, heapAfterGcMb, "heapAfterGcMb sourced from sidecar")
+      assertEquals(17L, nativeHeapMb, "nativeHeapMb sourced from sidecar")
+      assertEquals(3L, sandboxAgeRenders, "sandboxAgeRenders sourced from sidecar")
+      assertNotNull(sandboxAgeMs, "sandboxAgeMs supplied by FakeHost B2.3 default")
+      assertTrue(sandboxAgeMs!! >= 0L, "sandboxAgeMs must be a non-negative wall-clock measurement")
 
       paths.latency.record(
         scenario = paths.name,
@@ -122,7 +118,7 @@ class S8CostModelMetricsTest {
       )
 
       val exitCode = client.shutdownAndExit()
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } finally {
       try {
         client.close()
@@ -130,3 +126,5 @@ class S8CostModelMetricsTest {
     }
   }
 }
+
+private val json = Json { ignoreUnknownKeys = true }

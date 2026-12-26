@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionTarget
 import ee.schimke.composeai.data.render.extensions.ExtensionContextData
@@ -7,16 +8,13 @@ import ee.schimke.composeai.data.render.extensions.ExtensionPostCaptureContext
 import ee.schimke.composeai.data.render.extensions.RecordingDataProductStore
 import ee.schimke.composeai.data.render.extensions.provides
 import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class FontsRecorderExtensionTest {
-
-  @Test
-  fun `extension declares around-composable plus after-capture hooks`() {
+val FontsRecorderExtensionTest by testSuite {
+  test("extension declares around-composable plus after-capture hooks") {
     val extension = FontsRecorderExtension()
     assertEquals("fonts/used", extension.id.value)
     assertEquals(
@@ -27,8 +25,7 @@ class FontsRecorderExtensionTest {
     assertEquals(FontsRecorderExtension.ID, extension.id)
   }
 
-  @Test
-  fun `process writes empty fonts-used artefact when no fonts were recorded`() {
+  test("process writes empty fonts-used artefact when no fonts were recorded") {
     val extension = FontsRecorderExtension()
     val rootDir = Files.createTempDirectory("fonts-extension-test").toFile()
     try {
@@ -48,19 +45,18 @@ class FontsRecorderExtensionTest {
       extension.process(context)
 
       val artefact = rootDir.resolve("preview-base").resolve(FontsUsedDataProducer.FILE)
-      assertTrue("expected fonts-used.json at $artefact", artefact.exists())
+      assertTrue(artefact.exists(), "expected fonts-used.json at $artefact")
       val payload = FontsUsedDataProducer.json.parseToJsonElement(artefact.readText()).jsonObject
       assertTrue(
-        "empty recorder should produce empty fonts list",
         payload["fonts"]!!.jsonArray.isEmpty(),
+        "empty recorder should produce empty fonts list",
       )
     } finally {
       rootDir.deleteRecursively()
     }
   }
 
-  @Test
-  fun `process prefers protocol previewId over outputBaseName when present`() {
+  test("process prefers protocol previewId over outputBaseName when present") {
     val extension = FontsRecorderExtension()
     val rootDir = Files.createTempDirectory("fonts-extension-protocol-id").toFile()
     try {
@@ -83,10 +79,10 @@ class FontsRecorderExtensionTest {
       val byProtocolId = rootDir.resolve("protocol-id").resolve(FontsUsedDataProducer.FILE)
       val byBaseName = rootDir.resolve("fallback-base").resolve(FontsUsedDataProducer.FILE)
       assertTrue(
-        "expected fonts artefact under protocol previewId: $byProtocolId",
         byProtocolId.exists(),
+        "expected fonts artefact under protocol previewId: $byProtocolId",
       )
-      assertTrue("must not also write under outputBaseName: $byBaseName", !byBaseName.exists())
+      assertTrue(!byBaseName.exists(), "must not also write under outputBaseName: $byBaseName")
     } finally {
       rootDir.deleteRecursively()
     }

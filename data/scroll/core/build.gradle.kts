@@ -6,14 +6,13 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
   implementation(libs.composeai.common.io)
   api(libs.composeai.data.render.core)
   api(project(":data-render-compose"))
-
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

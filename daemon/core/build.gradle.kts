@@ -20,6 +20,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -107,8 +108,6 @@ dependencies {
   // correctly.
   implementation("org.jetbrains.kotlin:kotlin-build-tools-api:${libs.versions.kotlin.get()}")
   testImplementation("org.jetbrains.kotlin:kotlin-build-tools-api:${libs.versions.kotlin.get()}")
-
-  testImplementation(libs.junit)
 
   // LocalVariableTablesTest builds a class file with a duplicated local-variable row, the shape
   // old Kotlin compilers emitted (compose-ai-tools#6161).

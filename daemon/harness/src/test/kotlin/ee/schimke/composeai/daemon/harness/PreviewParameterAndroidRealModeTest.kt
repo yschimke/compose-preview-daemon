@@ -1,18 +1,18 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Regression scenario for issue #3027 — a `@PreviewParameter` preview must render through the real
@@ -37,17 +37,15 @@ import org.junit.Test
  * `*AndroidRealModeTest` scenarios. Timeouts mirror [S1LifecycleAndroidRealModeTest]'s, which
  * absorb Robolectric's sandbox bootstrap.
  */
-class PreviewParameterAndroidRealModeTest {
-
-  @Test
-  fun preview_parameter_preview_renders_first_provider_value() {
-    Assume.assumeTrue(
-      "Skipping PreviewParameterAndroidRealModeTest — set -Pharness.host=real to enable.",
+val PreviewParameterAndroidRealModeTest by testSuite {
+  test("preview parameter preview renders first provider value") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping PreviewParameterAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping PreviewParameterAndroidRealModeTest — android variant; set -Ptarget=android.",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "android",
+      "Skipping PreviewParameterAndroidRealModeTest — android variant; set -Ptarget=android.",
     )
 
     val previewId = "tinted-square"
@@ -73,38 +71,38 @@ class PreviewParameterAndroidRealModeTest {
       val renderNowResult = client.renderNow(previews = listOf(previewId), tier = RenderTier.FAST)
       assertEquals(listOf(previewId), renderNowResult.queued)
       assertTrue(
-        "renderNow.rejected must be empty: ${renderNowResult.rejected}",
         renderNowResult.rejected.isEmpty(),
+        "renderNow.rejected must be empty: ${renderNowResult.rejected}",
       )
 
       client.pollNotification("renderStarted", 180.seconds)
       val finished = client.pollNotification("renderFinished", 30.seconds)
       val finishedParams = finished["params"]?.jsonObject
-      assertNotNull("renderFinished must carry params", finishedParams)
+      assertNotNull(finishedParams, "renderFinished must carry params")
       // Pre-fix this is where the scenario died: resolution threw, so no pngPath was ever reported.
       val reportedPath = finishedParams!!["pngPath"]?.jsonPrimitive?.contentOrNull
       assertNotNull(
-        "renderFinished.pngPath must be present — a @PreviewParameter preview must render",
         reportedPath,
+        "renderFinished.pngPath must be present — a @PreviewParameter preview must render",
       )
       val reportedPng = File(reportedPath!!)
-      assertTrue("rendered PNG must exist: $reportedPath", reportedPng.exists())
-      assertTrue("rendered PNG must be non-empty: $reportedPath", reportedPng.length() > 0)
+      assertTrue(reportedPng.exists(), "rendered PNG must exist: $reportedPath")
+      assertTrue(reportedPng.length() > 0, "rendered PNG must be non-empty: $reportedPath")
 
       val img = ImageIO.read(reportedPng)
-      assertNotNull("rendered PNG must decode", img)
+      assertNotNull(img, "rendered PNG must decode")
       // SquareTintProvider's FIRST value is 0xFF43A047 (green); its second is 0xFF1E88E5 (blue).
       val green = dominantGreenFraction(img!!)
       assertTrue(
+        green > 0.9,
         "render must carry the provider's first value (green #43A047), not its second (blue) — " +
           "dominantGreen=$green",
-        green > 0.9,
       )
 
       assertEquals(
-        "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}",
         0,
         client.shutdownAndExit(timeout = 60.seconds),
+        "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}",
       )
     } catch (t: Throwable) {
       System.err.println(
@@ -134,15 +132,14 @@ class PreviewParameterAndroidRealModeTest {
    * disagreement between the enumerating side and the rendering side about how a row is spelled
    * fails here rather than shipping as "the viewer lists four states and shows one".
    */
-  @Test
-  fun `preview rows enumerates inside the sandbox and the ids it returns render`() {
-    Assume.assumeTrue(
-      "Skipping PreviewParameterAndroidRealModeTest — set -Pharness.host=real to enable.",
+  test("preview rows enumerates inside the sandbox and the ids it returns render") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping PreviewParameterAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping PreviewParameterAndroidRealModeTest — android variant; set -Ptarget=android.",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "android",
+      "Skipping PreviewParameterAndroidRealModeTest — android variant; set -Ptarget=android.",
     )
 
     val paths =
@@ -172,9 +169,9 @@ class PreviewParameterAndroidRealModeTest {
       val rows = client.previewRows("tinted-square")
       assertEquals("tinted-square", rows.previewId)
       assertEquals(
-        "SquareTintProvider yields exactly two values; got ${rows.rows}",
         2,
         rows.rows.size,
+        "SquareTintProvider yields exactly two values; got ${rows.rows}",
       )
       assertEquals(listOf(0, 1), rows.rows.map { it.index })
       assertEquals(rows.rows.map { "tinted-square_${it.label}" }, rows.rows.map { it.id })
@@ -182,8 +179,8 @@ class PreviewParameterAndroidRealModeTest {
       // The gate: no provider, so the host answers from discovery metadata and never wakes the
       // sandbox at all.
       assertTrue(
-        "a preview with no provider must enumerate to nothing",
         client.previewRows("plain-square").rows.isEmpty(),
+        "a preview with no provider must enumerate to nothing",
       )
 
       val rowId = rows.rows[1].id
@@ -193,20 +190,20 @@ class PreviewParameterAndroidRealModeTest {
       val finished = client.pollRenderFinishedFor(rowId, timeout = 180.seconds)
       val reportedPath =
         finished["params"]?.jsonObject?.get("pngPath")?.jsonPrimitive?.contentOrNull
-      assertNotNull("an enumerated row id must render", reportedPath)
+      assertNotNull(reportedPath, "an enumerated row id must render")
       val img = ImageIO.read(File(reportedPath!!))
-      assertNotNull("rendered PNG must decode", img)
+      assertNotNull(img, "rendered PNG must decode")
       // Row 1 is SquareTintProvider's blue (#1E88E5); row 0 is green.
       val green = dominantGreenFraction(img!!)
       assertTrue(
-        "row 1 must render the provider's SECOND value (blue #1E88E5) — dominantGreen=$green",
         green < 0.1,
+        "row 1 must render the provider's SECOND value (blue #1E88E5) — dominantGreen=$green",
       )
 
       assertEquals(
-        "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}",
         0,
         client.shutdownAndExit(timeout = 60.seconds),
+        "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}",
       )
     } catch (t: Throwable) {
       System.err.println(
@@ -219,24 +216,24 @@ class PreviewParameterAndroidRealModeTest {
       } catch (_: Throwable) {}
     }
   }
+}
 
-  /**
-   * Fraction of pixels whose green channel is dominant — the shape of
-   * [S1LifecycleAndroidRealModeTest.dominantRedFraction], keyed on green so it separates the
-   * provider's first value (`0xFF43A047`) from its second (`0xFF1E88E5`, blue-dominant).
-   */
-  private fun dominantGreenFraction(img: BufferedImage): Double {
-    var matching = 0
-    val total = img.width * img.height
-    for (y in 0 until img.height) {
-      for (x in 0 until img.width) {
-        val argb = img.getRGB(x, y)
-        val r = (argb shr 16) and 0xFF
-        val g = (argb shr 8) and 0xFF
-        val b = argb and 0xFF
-        if (g > 100 && (g - r) > 30 && (g - b) > 30) matching++
-      }
+/**
+ * Fraction of pixels whose green channel is dominant — the shape of
+ * [S1LifecycleAndroidRealModeTest.dominantRedFraction], keyed on green so it separates the
+ * provider's first value (`0xFF43A047`) from its second (`0xFF1E88E5`, blue-dominant).
+ */
+private fun dominantGreenFraction(img: BufferedImage): Double {
+  var matching = 0
+  val total = img.width * img.height
+  for (y in 0 until img.height) {
+    for (x in 0 until img.width) {
+      val argb = img.getRGB(x, y)
+      val r = (argb shr 16) and 0xFF
+      val g = (argb shr 8) and 0xFF
+      val b = argb and 0xFF
+      if (g > 100 && (g - r) > 30 && (g - b) > 30) matching++
     }
-    return matching.toDouble() / total.toDouble()
   }
+  return matching.toDouble() / total.toDouble()
 }

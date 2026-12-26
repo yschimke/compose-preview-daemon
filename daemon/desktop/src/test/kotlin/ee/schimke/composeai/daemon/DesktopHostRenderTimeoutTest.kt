@@ -1,15 +1,15 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * [DesktopHost.submit]'s timeout measures the render, not the queue in front of it.
@@ -22,12 +22,8 @@ import org.junit.Test
  * The render body here is the [DesktopHost] `previewSpecResolver`, which runs on the render thread
  * and returns `null` (a stub render), so a test controls exactly how long each "render" takes.
  */
-class DesktopHostRenderTimeoutTest {
-
-  private fun request(id: String) = RenderRequest.Render(target = RenderTarget.Preview(id))
-
-  @Test
-  fun `a batch longer than one timeout window completes when each render fits`() {
+val DesktopHostRenderTimeoutTest by testSuite {
+  test("a batch longer than one timeout window completes when each render fits") {
     val resolved = Collections.synchronizedList(mutableListOf<String>())
     val host =
       DesktopHost(
@@ -54,8 +50,7 @@ class DesktopHostRenderTimeoutTest {
     }
   }
 
-  @Test
-  fun `a hung render still times out, and the queue behind it is dropped rather than rendered`() {
+  test("a hung render still times out, and the queue behind it is dropped rather than rendered") {
     val resolved = Collections.synchronizedList(mutableListOf<String>())
     val release = CountDownLatch(1)
     val host =
@@ -76,11 +71,11 @@ class DesktopHostRenderTimeoutTest {
 
       // The hung render's own deadline still fires: the timeout is a hung-render guard.
       val hungFailure = failureOf(hung)
-      assertTrue(hungFailure, hungFailure.contains("of rendering"))
+      assertTrue(hungFailure.contains("of rendering"), hungFailure)
       // The request behind it gives up too, once the render ahead has overrun its deadline,
       // instead of waiting forever on a wedged thread.
       val queuedFailure = failureOf(queued)
-      assertTrue(queuedFailure, queuedFailure.contains("gave up while queued"))
+      assertTrue(queuedFailure.contains("gave up while queued"), queuedFailure)
 
       // Unwedge. `queued` was abandoned, so the render thread must skip it: the next request is
       // the next thing it renders.
@@ -94,19 +89,21 @@ class DesktopHostRenderTimeoutTest {
     }
     assertFalse(host.renderThreadInterrupted)
   }
-
-  private fun failureOf(future: Future<RenderResult>): String =
-    try {
-      future.get(30, TimeUnit.SECONDS)
-      fail("expected the submit to fail")
-      error("unreachable")
-    } catch (e: java.util.concurrent.ExecutionException) {
-      e.cause?.message.orEmpty()
-    }
-
-  private companion object {
-    const val BATCH = 5
-    const val RENDER_MS = 300L
-    const val TIMEOUT_MS = 1_000L
-  }
 }
+
+private const val BATCH = 5
+
+private const val RENDER_MS = 300L
+
+private const val TIMEOUT_MS = 1_000L
+
+private fun request(id: String) = RenderRequest.Render(target = RenderTarget.Preview(id))
+
+private fun failureOf(future: Future<RenderResult>): String =
+  try {
+    future.get(30, TimeUnit.SECONDS)
+    fail("expected the submit to fail")
+    error("unreachable")
+  } catch (e: java.util.concurrent.ExecutionException) {
+    e.cause?.message.orEmpty()
+  }

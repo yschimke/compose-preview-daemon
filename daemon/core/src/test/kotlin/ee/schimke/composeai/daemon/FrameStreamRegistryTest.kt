@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.StreamCodec
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Verifies the per-stream state machine that drives `composestream/1` emission. These cover the
@@ -18,330 +18,319 @@ import org.junit.Test
  * - flipping visibility back to true marks the next emitted frame as a keyframe so the client's
  *   `requestAnimationFrame` painter has a fresh anchor on scroll-into-view.
  */
-class FrameStreamRegistryTest {
-
-  private val constantBytes = byteArrayOf(1, 2, 3, 4, 5)
-  private val readerThatAlwaysWorks: (String) -> ByteArray? = { constantBytes }
-
-  @Test
-  fun in_memory_bytes_are_used_without_touching_the_file() {
-    // #4283 — the server already holds the frame (it hashes every one for dedup), so the registry
-    // base64s those bytes instead of re-reading the PNG it was just handed a hash of. A reader that
-    // fails the test if called pins that: before this, a live frame cost three reads of one file.
-    var reads = 0
-    val registry =
-      FrameStreamRegistry(
-        clock = { 0L },
-        pngBytesReader = {
-          reads++
-          null
-        },
-      )
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-
-    val frame =
-      registry
-        .consumeForPreview("preview-A", "/x.png", "hash-1", 320, 480, pngBytes = constantBytes)
-        .single()
-
-    assertEquals(0, reads)
-    assertEquals(StreamCodec.PNG, frame.codec)
-    assertEquals(
-      java.util.Base64.getEncoder().encodeToString(constantBytes),
-      frame.payloadBase64,
-    )
-    assertEquals(320, frame.widthPx)
-    assertEquals(480, frame.heightPx)
+val FrameStreamRegistryTest by testSuite {
+  testFixture {
+    object {
+      val readerThatAlwaysWorks: (String) -> ByteArray? = { constantBytes }
+    }
   }
+    .asContextForEach {
+      test("in memory bytes are used without touching the file") {
+        // #4283 — the server already holds the frame (it hashes every one for dedup), so the
+        // registry
+        // base64s those bytes instead of re-reading the PNG it was just handed a hash of. A reader
+        // that
+        // fails the test if called pins that: before this, a live frame cost three reads of one
+        // file.
+        var reads = 0
+        val registry =
+          FrameStreamRegistry(
+            clock = { 0L },
+            pngBytesReader = {
+              reads++
+              null
+            },
+          )
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
 
-  @Test
-  fun without_in_memory_bytes_the_file_is_still_read() {
-    // The path callers that don't hold the frame (and every pre-#4283 call site) still take.
-    var reads = 0
-    val registry =
-      FrameStreamRegistry(
-        clock = { 0L },
-        pngBytesReader = {
-          reads++
-          constantBytes
-        },
-      )
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    registry.register("s2", "preview-A", StreamCodec.PNG, maxFps = null)
+        val frame =
+          registry
+            .consumeForPreview("preview-A", "/x.png", "hash-1", 320, 480, pngBytes = constantBytes)
+            .single()
 
-    val frames = registry.consumeForPreview("preview-A", "/x.png", "hash-1", 1, 1)
+        assertEquals(0, reads)
+        assertEquals(StreamCodec.PNG, frame.codec)
+        assertEquals(
+          java.util.Base64.getEncoder().encodeToString(constantBytes),
+          frame.payloadBase64,
+        )
+        assertEquals(320, frame.widthPx)
+        assertEquals(480, frame.heightPx)
+      }
 
-    assertEquals(2, frames.size)
-    assertEquals("two streams on one preview share a single read", 1, reads)
-  }
+      test("without in memory bytes the file is still read") {
+        // The path callers that don't hold the frame (and every pre-#4283 call site) still take.
+        var reads = 0
+        val registry =
+          FrameStreamRegistry(
+            clock = { 0L },
+            pngBytesReader = {
+              reads++
+              constantBytes
+            },
+          )
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        registry.register("s2", "preview-A", StreamCodec.PNG, maxFps = null)
 
-  @Test
-  fun negotiate_codec_downgrades_unsupported_to_png() {
-    val registry =
-      FrameStreamRegistry(
-        pngBytesReader = readerThatAlwaysWorks,
-        supportedCodecs = setOf(StreamCodec.PNG),
-      )
-    assertEquals(StreamCodec.PNG, registry.negotiateCodec(StreamCodec.WEBP))
-    assertEquals(StreamCodec.PNG, registry.negotiateCodec(null))
-  }
+        val frames = registry.consumeForPreview("preview-A", "/x.png", "hash-1", 1, 1)
 
-  @Test
-  fun negotiate_codec_passes_through_supported() {
-    val registry =
-      FrameStreamRegistry(
-        pngBytesReader = readerThatAlwaysWorks,
-        supportedCodecs = setOf(StreamCodec.PNG, StreamCodec.WEBP),
-      )
-    assertEquals(StreamCodec.WEBP, registry.negotiateCodec(StreamCodec.WEBP))
-  }
+        assertEquals(2, frames.size)
+        assertEquals(1, reads, "two streams on one preview share a single read")
+      }
 
-  @Test
-  fun first_frame_after_register_is_keyframe_with_payload() {
-    val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+      test("negotiate codec downgrades unsupported to png") {
+        val registry =
+          FrameStreamRegistry(
+            pngBytesReader = readerThatAlwaysWorks,
+            supportedCodecs = setOf(StreamCodec.PNG),
+          )
+        assertEquals(StreamCodec.PNG, registry.negotiateCodec(StreamCodec.WEBP))
+        assertEquals(StreamCodec.PNG, registry.negotiateCodec(null))
+      }
 
-    val frames = registry.consumeForPreview("preview-A", "/x.png", "hash-1", 320, 480)
+      test("negotiate codec passes through supported") {
+        val registry =
+          FrameStreamRegistry(
+            pngBytesReader = readerThatAlwaysWorks,
+            supportedCodecs = setOf(StreamCodec.PNG, StreamCodec.WEBP),
+          )
+        assertEquals(StreamCodec.WEBP, registry.negotiateCodec(StreamCodec.WEBP))
+      }
 
-    assertEquals(1, frames.size)
-    val f = frames.single()
-    assertEquals("s1", f.frameStreamId)
-    assertEquals(1L, f.seq)
-    assertTrue("first frame must be flagged as a keyframe", f.keyframe)
-    assertEquals(StreamCodec.PNG, f.codec)
-    assertNotNull("first frame must carry payload bytes", f.payloadBase64)
-  }
+      test("first frame after register is keyframe with payload") {
+        val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
 
-  @Test
-  fun byte_identical_followup_emits_unchanged_heartbeat() {
-    val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    registry.consumeForPreview("preview-A", "/x.png", "hash-A", 1, 1)
+        val frames = registry.consumeForPreview("preview-A", "/x.png", "hash-1", 320, 480)
 
-    val frames = registry.consumeForPreview("preview-A", "/x.png", "hash-A", 1, 1)
+        assertEquals(1, frames.size)
+        val f = frames.single()
+        assertEquals("s1", f.frameStreamId)
+        assertEquals(1L, f.seq)
+        assertTrue(f.keyframe, "first frame must be flagged as a keyframe")
+        assertEquals(StreamCodec.PNG, f.codec)
+        assertNotNull(f.payloadBase64, "first frame must carry payload bytes")
+      }
 
-    assertEquals(1, frames.size)
-    val f = frames.single()
-    assertEquals(2L, f.seq)
-    assertNull("dedup heartbeat must not carry a codec", f.codec)
-    assertNull("dedup heartbeat must not carry a payload", f.payloadBase64)
-    assertFalse(f.keyframe)
-    assertFalse(f.final)
-  }
+      test("byte identical followup emits unchanged heartbeat") {
+        val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        registry.consumeForPreview("preview-A", "/x.png", "hash-A", 1, 1)
 
-  @Test
-  fun fps_cap_drops_frames_inside_min_interval() {
-    var now = 1000L
-    val registry = FrameStreamRegistry(clock = { now }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = 10) // 100ms min interval
+        val frames = registry.consumeForPreview("preview-A", "/x.png", "hash-A", 1, 1)
 
-    // First frame fires.
-    val a = registry.consumeForPreview("preview-A", "/x.png", "hash-1", 1, 1)
-    assertEquals(1, a.size)
+        assertEquals(1, frames.size)
+        val f = frames.single()
+        assertEquals(2L, f.seq)
+        assertNull(f.codec, "dedup heartbeat must not carry a codec")
+        assertNull(f.payloadBase64, "dedup heartbeat must not carry a payload")
+        assertFalse(f.keyframe)
+        assertFalse(f.final)
+      }
 
-    // 50ms later — under the cap, must drop entirely.
-    now += 50
-    val b = registry.consumeForPreview("preview-A", "/x.png", "hash-2", 1, 1)
-    assertTrue("frame inside the fps min-interval must be dropped, got $b", b.isEmpty())
+      test("fps cap drops frames inside min interval") {
+        var now = 1000L
+        val registry = FrameStreamRegistry(clock = { now }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = 10) // 100ms min interval
 
-    // 60ms more — total 110ms since first; over the cap, must emit.
-    now += 60
-    val c = registry.consumeForPreview("preview-A", "/x.png", "hash-3", 1, 1)
-    assertEquals(1, c.size)
-    assertEquals(2L, c.single().seq) // seq increments only on emitted frames
-  }
+        // First frame fires.
+        val a = registry.consumeForPreview("preview-A", "/x.png", "hash-1", 1, 1)
+        assertEquals(1, a.size)
 
-  @Test
-  fun visibility_off_throttles_to_one_fps_by_default() {
-    var now = 0L
-    val registry = FrameStreamRegistry(clock = { now }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1) // first frame
+        // 50ms later — under the cap, must drop entirely.
+        now += 50
+        val b = registry.consumeForPreview("preview-A", "/x.png", "hash-2", 1, 1)
+        assertTrue(b.isEmpty(), "frame inside the fps min-interval must be dropped, got $b")
 
-    registry.setVisibility("s1", visible = false, fps = null)
+        // 60ms more — total 110ms since first; over the cap, must emit.
+        now += 60
+        val c = registry.consumeForPreview("preview-A", "/x.png", "hash-3", 1, 1)
+        assertEquals(1, c.size)
+        assertEquals(2L, c.single().seq) // seq increments only on emitted frames
+      }
 
-    // 500ms later — under 1 fps cap, drop.
-    now = 500
-    val drop = registry.consumeForPreview("preview-A", "/x.png", "h2", 1, 1)
-    assertTrue("hidden stream must drop sub-1Hz frame, got $drop", drop.isEmpty())
+      test("visibility off throttles to one fps by default") {
+        var now = 0L
+        val registry = FrameStreamRegistry(clock = { now }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1) // first frame
 
-    // 1100ms later — over 1 fps cap, emit.
-    now = 1100
-    val emit = registry.consumeForPreview("preview-A", "/x.png", "h3", 1, 1)
-    assertEquals(1, emit.size)
-  }
+        registry.setVisibility("s1", visible = false, fps = null)
 
-  @Test
-  fun visibility_returning_true_marks_next_frame_keyframe() {
-    var now = 0L
-    val registry = FrameStreamRegistry(clock = { now }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1) // first keyframe
+        // 500ms later — under 1 fps cap, drop.
+        now = 500
+        val drop = registry.consumeForPreview("preview-A", "/x.png", "h2", 1, 1)
+        assertTrue(drop.isEmpty(), "hidden stream must drop sub-1Hz frame, got $drop")
 
-    now = 100
-    val followup = registry.consumeForPreview("preview-A", "/x.png", "h2", 1, 1)
-    assertFalse("subsequent frame is not a keyframe", followup.single().keyframe)
+        // 1100ms later — over 1 fps cap, emit.
+        now = 1100
+        val emit = registry.consumeForPreview("preview-A", "/x.png", "h3", 1, 1)
+        assertEquals(1, emit.size)
+      }
 
-    registry.setVisibility("s1", visible = false, fps = null)
-    registry.setVisibility("s1", visible = true, fps = null) // back into viewport
+      test("visibility returning true marks next frame keyframe") {
+        var now = 0L
+        val registry = FrameStreamRegistry(clock = { now }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1) // first keyframe
 
-    now = 5000
-    val onScrollBack = registry.consumeForPreview("preview-A", "/x.png", "h3", 1, 1)
-    assertEquals(1, onScrollBack.size)
-    assertTrue(
-      "frame after scroll-back-into-view must be flagged keyframe so the client repaints",
-      onScrollBack.single().keyframe,
-    )
-  }
+        now = 100
+        val followup = registry.consumeForPreview("preview-A", "/x.png", "h2", 1, 1)
+        assertFalse(followup.single().keyframe, "subsequent frame is not a keyframe")
 
-  @Test
-  fun stop_emits_final_frame_marker_then_idempotent() {
-    val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1)
+        registry.setVisibility("s1", visible = false, fps = null)
+        registry.setVisibility("s1", visible = true, fps = null) // back into viewport
 
-    val finalFrame = registry.finalFrameOnStop("s1")
-    assertNotNull(finalFrame)
-    assertTrue("final marker must carry final=true", finalFrame!!.final)
-    assertNull(finalFrame.codec)
-    assertNull(finalFrame.payloadBase64)
+        now = 5000
+        val onScrollBack = registry.consumeForPreview("preview-A", "/x.png", "h3", 1, 1)
+        assertEquals(1, onScrollBack.size)
+        assertTrue(
+          onScrollBack.single().keyframe,
+          "frame after scroll-back-into-view must be flagged keyframe so the client repaints",
+        )
+      }
 
-    val unregistered = registry.unregister("s1")
-    assertNotNull(unregistered)
+      test("stop emits final frame marker then idempotent") {
+        val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1)
 
-    // Subsequent stop is a no-op on an unknown id.
-    val secondStop = registry.finalFrameOnStop("s1")
-    assertNull(secondStop)
-    val secondUnregister = registry.unregister("s1")
-    assertNull(secondUnregister)
-  }
+        val finalFrame = registry.finalFrameOnStop("s1")
+        assertNotNull(finalFrame)
+        assertTrue(finalFrame!!.final, "final marker must carry final=true")
+        assertNull(finalFrame.codec)
+        assertNull(finalFrame.payloadBase64)
 
-  @Test
-  fun multiple_streams_on_same_preview_get_independent_seq_and_dedup() {
-    val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    registry.register("s2", "preview-A", StreamCodec.PNG, maxFps = null)
+        val unregistered = registry.unregister("s1")
+        assertNotNull(unregistered)
 
-    val frames = registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1)
-    assertEquals(2, frames.size)
-    val byStream = frames.associateBy { it.frameStreamId }
-    assertEquals(1L, byStream["s1"]!!.seq)
-    assertEquals(1L, byStream["s2"]!!.seq)
-    // Each stream's first frame is a keyframe.
-    assertTrue(byStream["s1"]!!.keyframe)
-    assertTrue(byStream["s2"]!!.keyframe)
-  }
+        // Subsequent stop is a no-op on an unknown id.
+        val secondStop = registry.finalFrameOnStop("s1")
+        assertNull(secondStop)
+        val secondUnregister = registry.unregister("s1")
+        assertNull(secondUnregister)
+      }
 
-  @Test
-  fun unreadable_png_path_emits_heartbeat_not_error() {
-    val registry =
-      FrameStreamRegistry(
-        clock = { 0L },
-        pngBytesReader = { _ -> null }, // simulates file that vanished or stub host
-      )
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+      test("multiple streams on same preview get independent seq and dedup") {
+        val registry = FrameStreamRegistry(clock = { 0L }, pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        registry.register("s2", "preview-A", StreamCodec.PNG, maxFps = null)
 
-    val frames = registry.consumeForPreview("preview-A", "/missing.png", "hash-x", 1, 1)
-    assertEquals(1, frames.size)
-    val f = frames.single()
-    // No bytes available → degrade to heartbeat. The legacy renderFinished path still flows.
-    assertNull(f.codec)
-    assertNull(f.payloadBase64)
-  }
+        val frames = registry.consumeForPreview("preview-A", "/x.png", "h1", 1, 1)
+        assertEquals(2, frames.size)
+        val byStream = frames.associateBy { it.frameStreamId }
+        assertEquals(1L, byStream["s1"]!!.seq)
+        assertEquals(1L, byStream["s2"]!!.seq)
+        // Each stream's first frame is a keyframe.
+        assertTrue(byStream["s1"]!!.keyframe)
+        assertTrue(byStream["s2"]!!.keyframe)
+      }
 
-  @Test
-  fun has_streams_for_returns_false_for_unrelated_preview() {
-    val registry = FrameStreamRegistry(pngBytesReader = readerThatAlwaysWorks)
-    registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
-    assertTrue(registry.hasStreamsFor("preview-A"))
-    assertFalse(registry.hasStreamsFor("preview-B"))
-    registry.unregister("s1")
-    assertFalse(registry.hasStreamsFor("preview-A"))
-  }
+      test("unreadable png path emits heartbeat not error") {
+        val registry =
+          FrameStreamRegistry(
+            clock = { 0L },
+            pngBytesReader = { _ -> null }, // simulates file that vanished or stub host
+          )
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
 
-  // ---- consumeForStream (XR render service: externally-produced base64 frames) ----
+        val frames = registry.consumeForPreview("preview-A", "/missing.png", "hash-x", 1, 1)
+        assertEquals(1, frames.size)
+        val f = frames.single()
+        // No bytes available → degrade to heartbeat. The legacy renderFinished path still flows.
+        assertNull(f.codec)
+        assertNull(f.payloadBase64)
+      }
 
-  @Test
-  fun consumeForStream_first_frame_is_keyframe_with_payload() {
-    val registry = FrameStreamRegistry(clock = { 0L })
-    registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
+      test("has streams for returns false for unrelated preview") {
+        val registry = FrameStreamRegistry(pngBytesReader = readerThatAlwaysWorks)
+        registry.register("s1", "preview-A", StreamCodec.PNG, maxFps = null)
+        assertTrue(registry.hasStreamsFor("preview-A"))
+        assertFalse(registry.hasStreamsFor("preview-B"))
+        registry.unregister("s1")
+        assertFalse(registry.hasStreamsFor("preview-A"))
+      }
 
-    val f = registry.consumeForStream("xr1", "AAAA", 64, 48)
+      // ---- consumeForStream (XR render service: externally-produced base64 frames) ----
+      test("consume for stream first frame is keyframe with payload") {
+        val registry = FrameStreamRegistry(clock = { 0L })
+        registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
 
-    assertNotNull(f)
-    assertEquals(1L, f!!.seq)
-    assertEquals(StreamCodec.PNG, f.codec)
-    assertTrue(f.keyframe)
-    assertEquals("AAAA", f.payloadBase64)
-  }
+        val f = registry.consumeForStream("xr1", "AAAA", 64, 48)
 
-  @Test
-  fun consumeForStream_dedups_identical_payload_to_heartbeat() {
-    val registry = FrameStreamRegistry(clock = { 0L })
-    registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
+        assertNotNull(f)
+        assertEquals(1L, f!!.seq)
+        assertEquals(StreamCodec.PNG, f.codec)
+        assertTrue(f.keyframe)
+        assertEquals("AAAA", f.payloadBase64)
+      }
 
-    registry.consumeForStream("xr1", "SAME", 64, 48)
-    val second = registry.consumeForStream("xr1", "SAME", 64, 48)
+      test("consume for stream dedups identical payload to heartbeat") {
+        val registry = FrameStreamRegistry(clock = { 0L })
+        registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
 
-    assertNotNull(second)
-    assertEquals(2L, second!!.seq)
-    assertNull("identical payload must downgrade to a heartbeat", second.codec)
-    assertNull(second.payloadBase64)
-    assertFalse(second.keyframe)
-  }
+        registry.consumeForStream("xr1", "SAME", 64, 48)
+        val second = registry.consumeForStream("xr1", "SAME", 64, 48)
 
-  @Test
-  fun consumeForStream_fps_gate_drops_frames_within_interval() {
-    var now = 0L
-    val registry = FrameStreamRegistry(clock = { now })
-    registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = 10) // 100ms min interval
+        assertNotNull(second)
+        assertEquals(2L, second!!.seq)
+        assertNull(second.codec, "identical payload must downgrade to a heartbeat")
+        assertNull(second.payloadBase64)
+        assertFalse(second.keyframe)
+      }
 
-    assertNotNull(registry.consumeForStream("xr1", "f1", 64, 48))
-    now = 50 // < 100ms
-    assertNull(
-      "within the fps interval the frame is dropped",
-      registry.consumeForStream("xr1", "f2", 64, 48),
-    )
-    now = 150 // >= 100ms since the last emit
-    assertNotNull(registry.consumeForStream("xr1", "f3", 64, 48))
-  }
+      test("consume for stream fps gate drops frames within interval") {
+        var now = 0L
+        val registry = FrameStreamRegistry(clock = { now })
+        registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = 10) // 100ms min interval
 
-  @Test
-  fun consumeForStream_unknown_stream_returns_null() {
-    val registry = FrameStreamRegistry(clock = { 0L })
-    assertNull(registry.consumeForStream("nope", "x", 64, 48))
-  }
+        assertNotNull(registry.consumeForStream("xr1", "f1", 64, 48))
+        now = 50 // < 100ms
+        assertNull(
+          registry.consumeForStream("xr1", "f2", 64, 48),
+          "within the fps interval the frame is dropped",
+        )
+        now = 150 // >= 100ms since the last emit
+        assertNotNull(registry.consumeForStream("xr1", "f3", 64, 48))
+      }
 
-  @Test
-  fun consumeForStream_keyframe_again_after_visibility_flips_back() {
-    val registry = FrameStreamRegistry(clock = { 0L })
-    registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
-    assertTrue(registry.consumeForStream("xr1", "a", 64, 48)!!.keyframe)
-    // A changed frame mid-stream is not a keyframe.
-    assertFalse(registry.consumeForStream("xr1", "b", 64, 48)!!.keyframe)
+      test("consume for stream unknown stream returns null") {
+        val registry = FrameStreamRegistry(clock = { 0L })
+        assertNull(registry.consumeForStream("nope", "x", 64, 48))
+      }
 
-    registry.setVisibility("xr1", visible = false, fps = null)
-    registry.setVisibility("xr1", visible = true, fps = null)
-    assertTrue(
-      "first frame after re-show must be a keyframe",
-      registry.consumeForStream("xr1", "c", 64, 48)!!.keyframe,
-    )
-  }
+      test("consume for stream keyframe again after visibility flips back") {
+        val registry = FrameStreamRegistry(clock = { 0L })
+        registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
+        assertTrue(registry.consumeForStream("xr1", "a", 64, 48)!!.keyframe)
+        // A changed frame mid-stream is not a keyframe.
+        assertFalse(registry.consumeForStream("xr1", "b", 64, 48)!!.keyframe)
 
-  @Test
-  fun consumeForStream_pending_keyframe_overrides_dedup_after_reshow() {
-    val registry = FrameStreamRegistry(clock = { 0L })
-    registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
-    registry.consumeForStream("xr1", "SAME", 64, 48) // establishes lastHash
+        registry.setVisibility("xr1", visible = false, fps = null)
+        registry.setVisibility("xr1", visible = true, fps = null)
+        assertTrue(
+          registry.consumeForStream("xr1", "c", 64, 48)!!.keyframe,
+          "first frame after re-show must be a keyframe",
+        )
+      }
 
-    registry.setVisibility("xr1", visible = false, fps = null)
-    registry.setVisibility("xr1", visible = true, fps = null)
+      test("consume for stream pending keyframe overrides dedup after reshow") {
+        val registry = FrameStreamRegistry(clock = { 0L })
+        registry.register("xr1", "xr-A", StreamCodec.PNG, maxFps = null)
+        registry.consumeForStream("xr1", "SAME", 64, 48) // establishes lastHash
 
-    // Identical payload after scroll-back must still deliver the keyframe anchor, not a heartbeat.
-    val f = registry.consumeForStream("xr1", "SAME", 64, 48)
-    assertNotNull(f)
-    assertTrue(f!!.keyframe)
-    assertEquals(StreamCodec.PNG, f.codec)
-    assertEquals("SAME", f.payloadBase64)
-  }
+        registry.setVisibility("xr1", visible = false, fps = null)
+        registry.setVisibility("xr1", visible = true, fps = null)
+
+        // Identical payload after scroll-back must still deliver the keyframe anchor, not a
+        // heartbeat.
+        val f = registry.consumeForStream("xr1", "SAME", 64, 48)
+        assertNotNull(f)
+        assertTrue(f!!.keyframe)
+        assertEquals(StreamCodec.PNG, f.codec)
+        assertEquals("SAME", f.payloadBase64)
+      }
+    }
 }
+
+private val constantBytes = byteArrayOf(1, 2, 3, 4, 5)

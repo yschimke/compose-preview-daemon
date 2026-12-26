@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.CompileResultKind
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import ee.schimke.composeai.daemon.protocol.SourceChangeSet
@@ -8,16 +9,15 @@ import java.io.File
 import java.io.PrintStream
 import java.net.URLClassLoader
 import javax.imageio.ImageIO
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * **Save to pixels** — times what an editor save costs end to end on the real desktop daemon: the
@@ -39,19 +39,17 @@ import org.junit.Test
  * `-Pharness.saveLoop.warmup=5`, `-Pharness.saveLoop.extraJvmArgs=-Dkey=value|-Dkey2=value2`.
  * Results: `build/reports/daemon-harness/save-to-pixels.csv` and `save-to-pixels.txt`.
  */
-class SaveToPixelsRealModeTest {
-
-  @Test
-  fun `a save reaches the pixels, through each in-process compiler`() {
-    Assume.assumeTrue(
-      "Skipping SaveToPixelsRealModeTest — set -Pharness.host=real to enable.",
+val SaveToPixelsRealModeTest by testSuite {
+  test("a save reaches the pixels, through each in-process compiler") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real" && HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping SaveToPixelsRealModeTest — set -Pharness.host=real to enable.",
     )
     val btaImpl = pathsProperty("composeai.harness.btaImplClasspath")
     val composePlugin = pathsProperty("composeai.harness.composePlugin")
-    Assume.assumeTrue(
-      "BTA impl classpath not resolved",
+    assumeTrue(
       btaImpl.isNotEmpty() && composePlugin.isNotEmpty(),
+      "BTA impl classpath not resolved",
     )
 
     val modes = (System.getProperty("composeai.harness.saveLoop.modes") ?: "bta,warm").split(',')
@@ -129,7 +127,7 @@ class SaveToPixelsRealModeTest {
             changes = null,
             timeout = 300.seconds,
           )
-        assertEquals("seed compile: ${seed.errors}", CompileResultKind.OK, seed.result)
+        assertEquals(CompileResultKind.OK, seed.result, "seed compile: ${seed.errors}")
 
         for (scenario in SCENARIOS) {
           // The per-phase timings (set-up, frames, encode, write, tear-down) ride on
@@ -152,9 +150,9 @@ class SaveToPixelsRealModeTest {
               )
             val compiledAt = System.nanoTime()
             assertEquals(
-              "$mode ${scenario.name} $i: ${compiled.errors}",
               CompileResultKind.OK,
               compiled.result,
+              "$mode ${scenario.name} $i: ${compiled.errors}",
             )
             client.renderNow(listOf(scenario.preview), RenderTier.FAST)
             val finished = client.pollRenderFinishedFor(scenario.preview, timeout = 120.seconds)
@@ -204,34 +202,35 @@ class SaveToPixelsRealModeTest {
     File(reportDir, "save-to-pixels-traces.txt").writeText(traces.toString())
     println(summary)
   }
+}
 
-  private class Scenario(
-    val name: String,
-    val preview: String,
-    val edit: (BenchModule, Int) -> File,
-    val check: (png: ByteArray, iteration: Int, previous: List<ByteArray>) -> Unit,
-  )
+private class SaveToPixelsRealModeScenario(
+  val name: String,
+  val preview: String,
+  val edit: (BenchModule, Int) -> File,
+  val check: (png: ByteArray, iteration: Int, previous: List<ByteArray>) -> Unit,
+)
 
-  /** A Compose module shaped like an app's: screens built from shared components. */
-  private class BenchModule(private val dir: File) {
-    fun reset() {
-      dir.deleteRecursively()
-      dir.mkdirs()
-      repeat(COMPONENTS) { component(it, 0) }
-      repeat(SCREENS) { screen(it, null) }
-    }
+/** A Compose module shaped like an app's: screens built from shared components. */
+private class BenchModule(private val dir: File) {
+  fun reset() {
+    dir.deleteRecursively()
+    dir.mkdirs()
+    repeat(COMPONENTS) { component(it, 0) }
+    repeat(SCREENS) { screen(it, null) }
+  }
 
-    init {
-      reset()
-    }
+  init {
+    reset()
+  }
 
-    fun allFiles(): List<File> =
-      dir.listFiles()!!.filter { it.name.endsWith(".kt") }.sortedBy { it.name }
+  fun allFiles(): List<File> =
+    dir.listFiles()!!.filter { it.name.endsWith(".kt") }.sortedBy { it.name }
 
-    fun component(k: Int, variant: Int): File =
-      File(dir, "Component$k.kt").apply {
-        writeText(
-          """
+  fun component(k: Int, variant: Int): File =
+    File(dir, "Component$k.kt").apply {
+      writeText(
+        """
           package bench
           import androidx.compose.foundation.background
           import androidx.compose.foundation.layout.*
@@ -246,14 +245,14 @@ class SaveToPixelsRealModeTest {
             }
           }
           """
-            .trimIndent(),
-        )
-      }
+          .trimIndent(),
+      )
+    }
 
-    fun screen(n: Int, color: Long?): File =
-      File(dir, "Screen$n.kt").apply {
-        writeText(
-          """
+  fun screen(n: Int, color: Long?): File =
+    File(dir, "Screen$n.kt").apply {
+      writeText(
+        """
           package bench
           import androidx.compose.foundation.background
           import androidx.compose.foundation.layout.*
@@ -271,101 +270,97 @@ class SaveToPixelsRealModeTest {
             }
           }
           """
-            .trimIndent(),
-        )
-      }
-  }
-
-  private fun stockCompile(
-    compiler: List<File>,
-    plugin: List<File>,
-    classpath: List<File>,
-    sources: List<File>,
-    out: File,
-  ) {
-    URLClassLoader(
-        compiler.map { it.toURI().toURL() }.toTypedArray(),
-        ClassLoader.getPlatformClassLoader(),
+          .trimIndent(),
       )
-      .use { loader ->
-        val k2 =
-          loader
-            .loadClass("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
-            .getConstructor()
-            .newInstance()
-        val log = ByteArrayOutputStream()
-        val args =
-          listOf(
-            "-classpath",
-            classpath.joinToString(File.pathSeparator),
-            "-d",
-            out.path,
-            "-jvm-target",
-            "17",
-            "-module-name",
-            "bench",
-            "-no-stdlib",
-            "-no-reflect",
-            "-Xplugin=${plugin.joinToString(",")}",
-            "-P",
-            "plugin:androidx.compose.compiler.plugins.kotlin:sourceInformation=true",
-          ) + sources.map { it.path }
-        val code =
-          k2.javaClass
-            .getMethod("exec", PrintStream::class.java, Array<String>::class.java)
-            .invoke(k2, PrintStream(log), args.toTypedArray())
-        assertEquals(log.toString(), "OK", code.toString())
-      }
-  }
+    }
+}
 
-  private companion object {
-    const val SCREENS = 50
-    const val COMPONENTS = 10
-    val COLORS = listOf("0xFFB3E5FC", "0xFFFFCCBC")
+private const val SCREENS = 50
 
-    /** Leaf colours: distinct per iteration, so a stale class can never repaint the same pixel. */
-    fun leafColor(i: Int): Long = 0xFF000000 or ((i * 0x2F1B3DL + 0x405060L) and 0xFFFFFF)
+private const val COMPONENTS = 10
 
-    val SCENARIOS =
-      listOf(
-        Scenario(
-          "leaf",
-          preview = "Screen7",
-          edit = { module, i -> module.screen(7, leafColor(i)) },
-          check = { png, i, _ ->
-            val corner = ImageIO.read(png.inputStream()).getRGB(2, 2)
-            assertEquals("leaf $i painted a stale background", leafColor(i).toInt(), corner)
-          },
-        ),
-        Scenario(
-          "component",
-          preview = "Screen3",
-          edit = { module, i -> module.component(3, i + 1) },
-          check = { png, i, previous ->
-            if (i >= 1)
-              assertFalse(
-                "component $i rendered the previous edit",
-                png.contentEquals(previous[i - 1]),
-              )
-            if (i >= 2)
-              assertTrue(
-                "component $i differs from the same variant two edits ago",
-                png.contentEquals(previous[i - 2]),
-              )
-          },
-        ),
-      )
+private val COLORS = listOf("0xFFB3E5FC", "0xFFFFCCBC")
 
-    fun median(values: List<Long>): Long = values.sorted()[values.size / 2]
+/** Leaf colours: distinct per iteration, so a stale class can never repaint the same pixel. */
+private fun leafColor(i: Int): Long = 0xFF000000 or ((i * 0x2F1B3DL + 0x405060L) and 0xFFFFFF)
 
-    fun p90(values: List<Long>): Long =
-      values.sorted()[(values.size * 9 / 10).coerceAtMost(values.size - 1)]
+private val SCENARIOS =
+  listOf(
+    SaveToPixelsRealModeScenario(
+      "leaf",
+      preview = "Screen7",
+      edit = { module, i -> module.screen(7, leafColor(i)) },
+      check = { png, i, _ ->
+        val corner = ImageIO.read(png.inputStream()).getRGB(2, 2)
+        assertEquals(leafColor(i).toInt(), corner, "leaf $i painted a stale background")
+      },
+    ),
+    SaveToPixelsRealModeScenario(
+      "component",
+      preview = "Screen3",
+      edit = { module, i -> module.component(3, i + 1) },
+      check = { png, i, previous ->
+        if (i >= 1)
+          assertFalse(png.contentEquals(previous[i - 1]), "component $i rendered the previous edit")
+        if (i >= 2)
+          assertTrue(
+            png.contentEquals(previous[i - 2]),
+            "component $i differs from the same variant two edits ago",
+          )
+      },
+    ),
+  )
 
-    fun pathsProperty(key: String): List<File> =
-      System.getProperty(key)
-        .orEmpty()
-        .split(File.pathSeparator)
-        .filter { it.isNotBlank() }
-        .map { File(it) }
-  }
+private fun median(values: List<Long>): Long = values.sorted()[values.size / 2]
+
+private fun p90(values: List<Long>): Long =
+  values.sorted()[(values.size * 9 / 10).coerceAtMost(values.size - 1)]
+
+private fun pathsProperty(key: String): List<File> =
+  System.getProperty(key)
+    .orEmpty()
+    .split(File.pathSeparator)
+    .filter { it.isNotBlank() }
+    .map { File(it) }
+
+private fun stockCompile(
+  compiler: List<File>,
+  plugin: List<File>,
+  classpath: List<File>,
+  sources: List<File>,
+  out: File,
+) {
+  URLClassLoader(
+      compiler.map { it.toURI().toURL() }.toTypedArray(),
+      ClassLoader.getPlatformClassLoader(),
+    )
+    .use { loader ->
+      val k2 =
+        loader
+          .loadClass("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
+          .getConstructor()
+          .newInstance()
+      val log = ByteArrayOutputStream()
+      val args =
+        listOf(
+          "-classpath",
+          classpath.joinToString(File.pathSeparator),
+          "-d",
+          out.path,
+          "-jvm-target",
+          "17",
+          "-module-name",
+          "bench",
+          "-no-stdlib",
+          "-no-reflect",
+          "-Xplugin=${plugin.joinToString(",")}",
+          "-P",
+          "plugin:androidx.compose.compiler.plugins.kotlin:sourceInformation=true",
+        ) + sources.map { it.path }
+      val code =
+        k2.javaClass
+          .getMethod("exec", PrintStream::class.java, Array<String>::class.java)
+          .invoke(k2, PrintStream(log), args.toTypedArray())
+      assertEquals("OK", code.toString(), log.toString())
+    }
 }

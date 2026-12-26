@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.use
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.extractor.DataExtractor
 import ee.schimke.composeai.data.extractor.DataExtractorKeys
 import ee.schimke.composeai.data.recomposition.InvalidationReason
@@ -19,29 +20,25 @@ import ee.schimke.composeai.data.recomposition.RecompositionBounds
 import ee.schimke.composeai.data.recomposition.RecompositionPayload
 import ee.schimke.composeai.data.recomposition.RecompositionProduct
 import java.util.ServiceLoader
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class RecompositionDataExtractorTest {
-  @Test
-  fun foundThroughServiceLoader() {
+val RecompositionDataExtractorTest by testSuite {
+  test("found through service loader") {
     val kinds = ServiceLoader.load(DataExtractor::class.java).map { it.kind }
-    assertTrue(kinds.toString(), RecompositionProduct.KIND in kinds)
+    assertTrue(RecompositionProduct.KIND in kinds, kinds.toString())
   }
 
-  @Test
-  fun recordsNothingWithoutARecomposer() {
+  test("records nothing without a recomposer") {
     val extractor = RecompositionDataExtractor()
     assertNull(extractor.record(emptyMap()))
     assertNull(extractor.extract(emptyMap()))
   }
 
-  @Test
-  fun countsEachScopeSinceTheRecordingStarted() {
+  test("counts each scope since the recording started") {
     // Composables' names are recorded in the slot table only when asked, as hosts do.
     Composer.setDiagnosticStackTraceEnabled(true)
     val state = mutableStateOf(0)
@@ -76,35 +73,35 @@ class RecompositionDataExtractorTest {
         }
       }
   }
+}
 
-  private fun payload(json: String?): RecompositionPayload {
-    assertNotNull(json)
-    val payload = Json.decodeFromString(RecompositionPayload.serializer(), json!!)
-    assertEquals(RecompositionProduct.MODE_RECORDING, payload.mode)
-    return payload
+private fun payload(json: String?): RecompositionPayload {
+  assertNotNull(json)
+  val payload = Json.decodeFromString(RecompositionPayload.serializer(), json!!)
+  assertEquals(RecompositionProduct.MODE_RECORDING, payload.mode)
+  return payload
+}
+
+/** The [Recomposer] an [ImageComposeScene] holds, as the daemon's desktop connector reads it. */
+private fun recomposerOf(scene: ImageComposeScene): Recomposer {
+  val composeScene = field(scene, "scene")
+  val sceneRecomposer = runCatching {
+    field(composeScene, "frameRecomposer")
   }
+    .getOrElse { field(composeScene, "recomposer") }
+  return field(sceneRecomposer, "recomposer") as Recomposer
+}
 
-  /** The [Recomposer] an [ImageComposeScene] holds, as the daemon's desktop connector reads it. */
-  private fun recomposerOf(scene: ImageComposeScene): Recomposer {
-    val composeScene = field(scene, "scene")
-    val sceneRecomposer = runCatching {
-      field(composeScene, "frameRecomposer")
+private fun field(receiver: Any, name: String): Any {
+  var type: Class<*>? = receiver.javaClass
+  while (type != null) {
+    try {
+      return type.getDeclaredField(name).apply { isAccessible = true }.get(receiver)!!
+    } catch (_: NoSuchFieldException) {
+      type = type.superclass
     }
-      .getOrElse { field(composeScene, "recomposer") }
-    return field(sceneRecomposer, "recomposer") as Recomposer
   }
-
-  private fun field(receiver: Any, name: String): Any {
-    var type: Class<*>? = receiver.javaClass
-    while (type != null) {
-      try {
-        return type.getDeclaredField(name).apply { isAccessible = true }.get(receiver)!!
-      } catch (_: NoSuchFieldException) {
-        type = type.superclass
-      }
-    }
-    throw NoSuchFieldException(name)
-  }
+  throw NoSuchFieldException(name)
 }
 
 @Composable

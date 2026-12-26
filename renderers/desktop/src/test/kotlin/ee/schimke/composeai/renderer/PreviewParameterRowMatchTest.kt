@@ -1,8 +1,8 @@
 package ee.schimke.composeai.renderer
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Row-label matching for `@PreviewParameter` row addressing (issue #3749).
@@ -12,28 +12,23 @@ import org.junit.Test
  * two files; a resolver that folds case unconditionally maps both ids onto the first value and
  * silently renders the wrong state for the second.
  */
-class PreviewParameterRowMatchTest {
-
-  @Test
-  fun `exact match wins`() {
+val PreviewParameterRowMatchTest by testSuite {
+  test("exact match wins") {
     assertEquals(0, PreviewParameterSupport.matchLabel(listOf("Dark", "dark"), "Dark"))
     assertEquals(1, PreviewParameterSupport.matchLabel(listOf("Dark", "dark"), "dark"))
   }
 
-  @Test
-  fun `case-insensitive fallback resolves when exactly one row matches`() {
+  test("case-insensitive fallback resolves when exactly one row matches") {
     assertEquals(1, PreviewParameterSupport.matchLabel(listOf("Light", "Dark"), "dark"))
     assertEquals(0, PreviewParameterSupport.matchLabel(listOf("Crimson", "Teal"), "CRIMSON"))
   }
 
   /** Two rows differing only by case make a non-exact request genuinely ambiguous — refuse it. */
-  @Test
-  fun `case-insensitive fallback refuses an ambiguous request`() {
+  test("case-insensitive fallback refuses an ambiguous request") {
     assertNull(PreviewParameterSupport.matchLabel(listOf("Dark", "dark"), "DARK"))
   }
 
-  @Test
-  fun `no match is null`() {
+  test("no match is null") {
     assertNull(PreviewParameterSupport.matchLabel(listOf("Light", "Dark"), "Amber"))
     assertNull(PreviewParameterSupport.matchLabel(emptyList(), "Dark"))
   }
@@ -44,8 +39,7 @@ class PreviewParameterRowMatchTest {
    * to `Int.MAX_VALUE`, so an unbounded `Screen_PARAM_100000000` would ask an infinite provider for
    * a hundred million values.
    */
-  @Test
-  fun `an index beyond the ceiling is rejected without enumerating`() {
+  test("an index beyond the ceiling is rejected without enumerating") {
     var enumerated = false
     val provider =
       object {
@@ -77,8 +71,7 @@ class PreviewParameterRowMatchTest {
    * derivation keeps that spelling — and `"-0".toIntOrNull()` returning 0 would otherwise make the
    * parser bind value 0 instead of the labelled row that is actually on disk.
    */
-  @Test
-  fun `signed and non-digit index spellings stay labels`() {
+  test("signed and non-digit index spellings stay labels") {
     assertEquals(1, PreviewParameterSupport.matchLabel(listOf("Dark", "PARAM_-0"), "PARAM_-0"))
     assertEquals(1, PreviewParameterSupport.matchLabel(listOf("Dark", "PARAM_+1"), "PARAM_+1"))
     assertEquals(1, PreviewParameterSupport.matchLabel(listOf("Dark", "PARAM_x"), "PARAM_x"))

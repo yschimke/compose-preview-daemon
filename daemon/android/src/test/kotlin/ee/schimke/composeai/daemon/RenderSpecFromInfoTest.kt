@@ -1,12 +1,10 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
-class RenderSpecFromInfoTest {
-
-  @Test
-  fun `preview id is preserved without params`() {
+val RenderSpecFromInfoTest by testSuite {
+  test("preview id is preserved without params") {
     val spec =
       renderSpecFromInfo(
         PreviewInfoDto(
@@ -21,8 +19,7 @@ class RenderSpecFromInfoTest {
     assertEquals("preview-id", spec.outputBaseName)
   }
 
-  @Test
-  fun `preview id is preserved with params`() {
+  test("preview id is preserved with params") {
     val spec =
       renderSpecFromInfo(
         PreviewInfoDto(
@@ -38,8 +35,7 @@ class RenderSpecFromInfoTest {
     assertEquals(300, spec.widthPx)
   }
 
-  @Test
-  fun `override variants sharing a function keep distinct artifact identities`() {
+  test("override variants sharing a function keep distinct artifact identities") {
     val base =
       renderSpecFromInfo(
         PreviewInfoDto(
@@ -63,8 +59,7 @@ class RenderSpecFromInfoTest {
     assertEquals("CheckboxButtonChecked_VARIANT_unchecked", variant.outputBaseName)
   }
 
-  @Test
-  fun `a wrap sandbox narrows the bound without pinning either axis`() {
+  test("a wrap sandbox narrows the bound without pinning either axis") {
     // The Wear lane: `retargetWearStickers` hands a Wear module's device-less previews the 227dp
     // watch screen as their wrap sandbox. `bundle daemon` / `compose-preview serve` resolve through
     // PreviewIndex rather than PreviewManifestRouter, so this resolver must honour it too —
@@ -91,8 +86,7 @@ class RenderSpecFromInfoTest {
     assertEquals(454, spec.heightPx)
   }
 
-  @Test
-  fun `an explicit widthDp still wins over the wrap sandbox`() {
+  test("an explicit widthDp still wins over the wrap sandbox") {
     val spec =
       renderSpecFromInfo(
         PreviewInfoDto(

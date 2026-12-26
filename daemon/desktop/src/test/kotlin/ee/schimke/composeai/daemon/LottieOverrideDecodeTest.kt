@@ -1,10 +1,10 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.LottieOverride
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Pure-JVM coverage (no Skiko render) for the Lottie timeline override's wire path: the
@@ -17,35 +17,20 @@ import org.junit.Test
  * payload string, because that was the only way it reached the renderer. The override now rides the
  * spec as the object it is, and the round-trip under test is plain serialization.
  */
-class LottieOverrideDecodeTest {
-
-  private fun specWith(overrides: PreviewOverrides) =
-    RenderSpec(
-      className = "",
-      functionName = "spin.json",
-      kind = "LOTTIE",
-      assetPath = "lottie/spin.json",
-      overrides = overrides,
-    )
-
-  private fun roundTrip(spec: RenderSpec) = RenderSpec.decode(RenderSpec.encode(spec))
-
-  @Test
-  fun progressOverrideSurvivesRoundTrip() {
+val LottieOverrideDecodeTest by testSuite {
+  test("progress override survives round trip") {
     val spec = roundTrip(specWith(PreviewOverrides(lottie = LottieOverride(0.42f))))
     assertEquals(0.42f, spec.overrides?.lottie?.progress)
   }
 
-  @Test
-  fun absentLottieOverrideDecodesToNull() {
+  test("absent lottie override decodes to null") {
     // An overrides bag carrying only an unrelated field must leave `lottie` null — the no-op case
     // that keeps the composable's authored progress.
     val spec = roundTrip(specWith(PreviewOverrides(fontScale = 1.3f)))
     assertNull(spec.overrides?.lottie)
   }
 
-  @Test
-  fun noOverridesLeavesOverridesNull() {
+  test("no overrides leaves overrides null") {
     val spec =
       roundTrip(
         RenderSpec(
@@ -58,3 +43,14 @@ class LottieOverrideDecodeTest {
     assertNull(spec.overrides?.lottie)
   }
 }
+
+private fun specWith(overrides: PreviewOverrides) =
+  RenderSpec(
+    className = "",
+    functionName = "spin.json",
+    kind = "LOTTIE",
+    assetPath = "lottie/spin.json",
+    overrides = overrides,
+  )
+
+private fun roundTrip(spec: RenderSpec) = RenderSpec.decode(RenderSpec.encode(spec))
