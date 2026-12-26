@@ -6,6 +6,7 @@ import ee.schimke.composeai.daemon.protocol.DaemonLaunchDescriptor
 import ee.schimke.composeai.io.classpathArgFile
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
@@ -112,6 +113,9 @@ public class SandboxSparePool(
   internal var evictionMinIdleNanos: Long =
     TimeUnit.MINUTES.toNanos(DEFAULT_EVICTION_MIN_IDLE_MINUTES)
 
+  /** How long [reclaim] leaves a spare to announce its own return. A seam for tests. */
+  internal var reclaimGraceMillis: Long = DEFAULT_RECLAIM_GRACE_MILLIS
+
   private val lock = ReentrantLock()
   private val spares = mutableListOf<Spare>() // guarded by [lock]
   private val lastReserved = mutableMapOf<String, Long>() // signature → nanoTime; guarded by [lock]
@@ -146,6 +150,30 @@ public class SandboxSparePool(
         port
       }
     }
+  }
+
+  /**
+   * The daemon that was lent the spares on [ports] has exited, or never started: end the ones that
+   * neither came back nor died with it. A daemon that exits before it connects leaves its spares
+   * listening for an adopter that will not come, each a whole Robolectric JVM. Waits
+   * [reclaimGraceMillis] first, because a clean release announces itself just before the exit.
+   */
+  internal fun reclaim(ports: List<Int>) {
+    if (ports.isEmpty()) return
+    val later = CompletableFuture.delayedExecutor(reclaimGraceMillis, TimeUnit.MILLISECONDS)
+    CompletableFuture.runAsync(
+      {
+        val stranded = lock.withLock {
+          pruneDead()
+          lent.values.filter { it.port in ports }.map { it.spare }.also { lent.keys.removeAll(it) }
+        }
+        stranded.forEach { spare ->
+          log("spare for ${spare.signature} (pid=${spare.pid}) outlived its daemon; killing it")
+          spare.process?.destroyForcibly()
+        }
+      },
+      later,
+    )
   }
 
   /**
@@ -268,7 +296,7 @@ public class SandboxSparePool(
    * stderr. Returns `(pid, port)`, or `null` on timeout or EOF (the spare died booting).
    */
   private fun awaitHandshake(spare: Spare, process: Process): Pair<Long, Int>? {
-    val result = java.util.concurrent.CompletableFuture<Pair<Long, Int>?>()
+    val result = CompletableFuture<Pair<Long, Int>?>()
     Thread(
         {
           try {
@@ -435,6 +463,7 @@ public class SandboxSparePool(
     public const val DEFAULT_PER_SIGNATURE: Int = 2
     public const val DEFAULT_TRIM_NATIVE_HEAP_MS: Long = 1_000L
     private const val DEFAULT_EVICTION_MIN_IDLE_MINUTES = 10L
+    private const val DEFAULT_RECLAIM_GRACE_MILLIS = 5_000L
 
     private const val TRIM_NATIVE_HEAP_FLAG = "-XX:TrimNativeHeapInterval="
 

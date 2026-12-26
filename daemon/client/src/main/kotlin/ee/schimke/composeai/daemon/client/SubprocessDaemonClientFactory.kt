@@ -43,14 +43,26 @@ public class SubprocessDaemonClientFactory(
       "daemon disabled for ${descriptor.modulePath} — set composePreview { daemon { enabled = true } }"
     }
     val launch = withReservedSpares(descriptor)
-    return spawnProcess(workspaceId, launch.descriptor).also {
+    val spawn =
+      try {
+        spawnProcess(workspaceId, launch.descriptor) { sparePool?.reclaim(launch.sparePorts) }
+      } catch (t: Throwable) {
+        sparePool?.reclaim(launch.sparePorts)
+        throw t
+      }
+    return spawn.also {
       // Demand-driven: the signature this launch used is the one worth keeping warm.
       sparePool?.takeIf { launch.spareEligible }?.ensure(descriptor)
     }
   }
 
   /** The descriptor as launched, plus whether it was the kind of launch spares apply to. */
-  internal class Launch(val descriptor: DaemonLaunchDescriptor, val spareEligible: Boolean)
+  internal class Launch(
+    val descriptor: DaemonLaunchDescriptor,
+    val spareEligible: Boolean,
+    /** The spares reserved for this launch, to reclaim when its process is gone. */
+    val sparePorts: List<Int> = emptyList(),
+  )
 
   /**
    * Reserve spares for an Android launch with a multi-slot sandbox pool and put their ports on the
@@ -59,6 +71,9 @@ public class SubprocessDaemonClientFactory(
   internal fun withReservedSpares(descriptor: DaemonLaunchDescriptor): Launch {
     val pool = sparePool ?: return Launch(descriptor, spareEligible = false)
     if (descriptor.variant != ANDROID_VARIANT) return Launch(descriptor, spareEligible = false)
+    // A jail (the render guest, a playground session) has no route to this host's loopback, so its
+    // daemon could never connect to a spare and would only strand the ones reserved for it.
+    if (descriptor.jailCommand.isNotEmpty()) return Launch(descriptor, spareEligible = false)
     val workers = sandboxCountOf(descriptor) - 1
     if (workers <= 0) return Launch(descriptor, spareEligible = false)
     val ports = pool.reserve(descriptor, workers)
@@ -73,6 +88,7 @@ public class SubprocessDaemonClientFactory(
         }
         .build(),
       spareEligible = true,
+      sparePorts = ports,
     )
   }
 
@@ -90,6 +106,7 @@ public class SubprocessDaemonClientFactory(
   private fun spawnProcess(
     workspaceId: WorkspaceId,
     descriptor: DaemonLaunchDescriptor,
+    onExit: () -> Unit,
   ): DaemonSpawn {
     val launch = buildLaunchCommand(descriptor)
     val process =
@@ -106,6 +123,7 @@ public class SubprocessDaemonClientFactory(
         launch.cleanup()
         throw t
       }
+    process.onExit().thenRun(onExit)
     forwardStderr(process, "$workspaceId/${descriptor.modulePath}")
     descriptor.hardTtlSeconds?.let { ttl ->
       armHardTtl(process, ttl, "$workspaceId/${descriptor.modulePath}")
