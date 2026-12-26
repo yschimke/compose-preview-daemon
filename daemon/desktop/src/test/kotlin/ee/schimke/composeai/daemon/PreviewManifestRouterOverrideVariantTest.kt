@@ -1,13 +1,13 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.data.overrides.OverrideSeed
 import ee.schimke.composeai.data.overrides.OverrideSeedKind
 import ee.schimke.composeai.data.overrides.OverrideVariantSpec
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * The desktop half of issue #3616 — a synthetic `_VARIANT_` preview must carry its
@@ -24,36 +24,8 @@ import org.junit.Test
  * The inbound target for a batch render names a previewId and nothing else, so the seed can only
  * reach the engine off the manifest entry.
  */
-class PreviewManifestRouterOverrideVariantTest {
-
-  private fun entry(id: String, overrides: OverrideVariantSpec? = null) =
-    PreviewManifestEntry(
-      id = id,
-      className = "com.example.ButtonsKt",
-      functionName = "FilledButton",
-      widthPx = 64,
-      heightPx = 64,
-      density = 1.0f,
-      overrides = overrides,
-    )
-
-  private fun disabledSeed() =
-    OverrideVariantSpec(
-      name = "disabled",
-      seeds = listOf(OverrideSeed(key = "state", kind = OverrideSeedKind.STRING, raw = "disabled")),
-    )
-
-  /** Routes [previewId] with [overrides] and unwraps the resolved spec. */
-  private fun PreviewManifestRouter.routedSpec(
-    previewId: String,
-    overrides: PreviewOverrides? = null,
-  ): RenderSpec =
-    (routeTarget(RenderTarget.Preview(previewId = previewId, overrides = overrides))
-        as RenderTarget.Spec)
-      .spec
-
-  @Test
-  fun `a variant entry's baked seed reaches the routed RenderSpec`() {
+val PreviewManifestRouterOverrideVariantTest by testSuite {
+  test("a variant entry's baked seed reaches the routed RenderSpec") {
     val id = "FilledButton_Light_VARIANT_disabled"
     val router =
       PreviewManifestRouter(PreviewManifest(previews = listOf(entry(id, disabledSeed()))))
@@ -66,8 +38,7 @@ class PreviewManifestRouterOverrideVariantTest {
     )
   }
 
-  @Test
-  fun `an ordinary entry routes with no overrides`() {
+  test("an ordinary entry routes with no overrides") {
     val router =
       PreviewManifestRouter(PreviewManifest(previews = listOf(entry("FilledButton_Light"))))
 
@@ -76,8 +47,7 @@ class PreviewManifestRouterOverrideVariantTest {
     assertNull(spec.overrides)
   }
 
-  @Test
-  fun `a live knob edit wins per key and leaves the rest of the seed standing`() {
+  test("a live knob edit wins per key and leaves the rest of the seed standing") {
     val id = "FilledButton_Light_VARIANT_disabled"
     val seed =
       OverrideVariantSpec(
@@ -99,8 +69,7 @@ class PreviewManifestRouterOverrideVariantTest {
     assertEquals(PreviewOverrideValue.StringValue("disabled"), named["state"])
   }
 
-  @Test
-  fun `a variant entry seeds the interactive spec resolver too`() {
+  test("a variant entry seeds the interactive spec resolver too") {
     val id = "FilledButton_Light_VARIANT_disabled"
     val entries = listOf(entry(id, disabledSeed()))
 
@@ -112,3 +81,29 @@ class PreviewManifestRouterOverrideVariantTest {
     )
   }
 }
+
+private fun entry(id: String, overrides: OverrideVariantSpec? = null) =
+  PreviewManifestEntry(
+    id = id,
+    className = "com.example.ButtonsKt",
+    functionName = "FilledButton",
+    widthPx = 64,
+    heightPx = 64,
+    density = 1.0f,
+    overrides = overrides,
+  )
+
+private fun disabledSeed() =
+  OverrideVariantSpec(
+    name = "disabled",
+    seeds = listOf(OverrideSeed(key = "state", kind = OverrideSeedKind.STRING, raw = "disabled")),
+  )
+
+/** Routes [previewId] with [overrides] and unwraps the resolved spec. */
+private fun PreviewManifestRouter.routedSpec(
+  previewId: String,
+  overrides: PreviewOverrides? = null,
+): RenderSpec =
+  (routeTarget(RenderTarget.Preview(previewId = previewId, overrides = overrides))
+      as RenderTarget.Spec)
+    .spec

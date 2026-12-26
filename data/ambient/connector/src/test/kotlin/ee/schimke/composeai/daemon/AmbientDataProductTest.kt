@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.AmbientOverride
 import ee.schimke.composeai.daemon.protocol.AmbientStateOverride
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
@@ -11,24 +12,21 @@ import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.compose.AroundComposableHook
 import ee.schimke.composeai.data.render.extensions.compose.hasAroundComposableHook
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Mirror of `WallpaperDataProductTest` for the `compose/ambient` data product. Covers the
  * extension's hook shape, the planner's plan/abstain semantics, the registry's capabilities + fetch
  * outcomes, and the on-render capture path.
  */
-class AmbientDataProductTest {
-
-  @Test
-  fun `ambient override extension declares around-composable hook`() {
+val AmbientDataProductTest by testSuite {
+  test("ambient override extension declares around-composable hook") {
     val extension = AmbientOverrideExtension(AmbientOverride(state = AmbientStateOverride.AMBIENT))
     val hook: AroundComposableHook = extension
 
@@ -39,26 +37,23 @@ class AmbientDataProductTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun `planner returns extension when ambient override present`() {
+  test("planner returns extension when ambient override present") {
     val planner = AmbientPreviewOverrideExtension()
     val planned =
       planner.plan(
         PreviewOverrides(ambient = AmbientOverride(state = AmbientStateOverride.AMBIENT)),
       )
-    assertTrue("expected planner to produce a hook", planned is AroundComposableHook)
+    assertTrue(planned is AroundComposableHook, "expected planner to produce a hook")
     assertEquals(DataExtensionId(Material3AmbientProduct.KIND), planned!!.id)
   }
 
-  @Test
-  fun `planner abstains when ambient override absent`() {
+  test("planner abstains when ambient override absent") {
     val planner = AmbientPreviewOverrideExtension()
     assertNull(planner.plan(PreviewOverrides()))
     assertNull(planner.plan(PreviewOverrides(widthPx = 64)))
   }
 
-  @Test
-  fun `capabilities advertise compose ambient as inline no-rerender product`() {
+  test("capabilities advertise compose ambient as inline no-rerender product") {
     val registry = AmbientDataProductRegistry()
     val cap = registry.capabilities.single()
     assertEquals("compose/ambient", cap.kind)
@@ -69,22 +64,19 @@ class AmbientDataProductTest {
     assertEquals(false, cap.requiresRerender)
   }
 
-  @Test
-  fun `fetch before any render returns NotAvailable`() {
+  test("fetch before any render returns NotAvailable") {
     val registry = AmbientDataProductRegistry()
     val outcome = registry.fetch("preview-1", "compose/ambient", params = null, inline = true)
     assertEquals(DataProductRegistry.Outcome.NotAvailable, outcome)
   }
 
-  @Test
-  fun `fetch unknown kind returns Unknown`() {
+  test("fetch unknown kind returns Unknown") {
     val registry = AmbientDataProductRegistry()
     val outcome = registry.fetch("preview-1", "compose/wallpaper", params = null, inline = true)
     assertEquals(DataProductRegistry.Outcome.Unknown, outcome)
   }
 
-  @Test
-  fun `capture surfaces payload via fetch and attachmentsFor`() {
+  test("capture surfaces payload via fetch and attachmentsFor") {
     val registry = AmbientDataProductRegistry()
     val payload =
       AmbientPayload(
@@ -107,8 +99,7 @@ class AmbientDataProductTest {
     assertEquals("compose/ambient", attachments.single().kind)
   }
 
-  @Test
-  fun `attachmentsFor without matching kind returns empty`() {
+  test("attachmentsFor without matching kind returns empty") {
     val registry = AmbientDataProductRegistry()
     registry.capture(
       "preview-1",
@@ -122,8 +113,7 @@ class AmbientDataProductTest {
     assertEquals(emptyList<Any>(), registry.attachmentsFor("preview-1", setOf("compose/wallpaper")))
   }
 
-  @Test
-  fun `clear drops the captured payload`() {
+  test("clear drops the captured payload") {
     val registry = AmbientDataProductRegistry()
     registry.capture(
       "preview-1",
@@ -141,8 +131,7 @@ class AmbientDataProductTest {
     )
   }
 
-  @Test
-  fun `interactive override surfaces non-ambient flags as false`() {
+  test("interactive override surfaces non-ambient flags as false") {
     val registry = AmbientDataProductRegistry()
     val overrides =
       PreviewOverrides(

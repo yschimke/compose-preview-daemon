@@ -21,6 +21,7 @@ plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -34,7 +35,6 @@ dependencies {
   api(libs.composeai.data.render.core)
   api(project(":data-render-compose"))
 
-  testImplementation(libs.junit)
   // Robolectric-driven span-preservation test for `PseudolocaleResources`: real `SpannableString`
   // construction needs an Android runtime, and `Resources(AssetManager, ...)` needs an initialised
   // app to pull from. The test reaches the application via

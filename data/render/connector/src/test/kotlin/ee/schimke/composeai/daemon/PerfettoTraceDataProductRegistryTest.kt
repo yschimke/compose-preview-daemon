@@ -1,18 +1,17 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
 import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class PerfettoTraceDataProductRegistryTest {
-  @Test
-  fun advertisesComposeAiTraceAsPathAndInlineProduct() {
+val PerfettoTraceDataProductRegistryTest by testSuite {
+  test("advertises compose ai trace as path and inline product") {
     val registry = PerfettoTraceDataProductRegistry(Files.createTempDirectory("trace-reg").toFile())
 
     val capability = registry.capabilities.single()
@@ -23,8 +22,7 @@ class PerfettoTraceDataProductRegistryTest {
     assertTrue(capability.fetchable)
   }
 
-  @Test
-  fun fetchReturnsPathOrInlineTrace() {
+  test("fetch returns path or inline trace") {
     val root = Files.createTempDirectory("trace-reg").toFile()
     val previewId = "preview-1"
     val trace =
@@ -60,8 +58,7 @@ class PerfettoTraceDataProductRegistryTest {
     assertNotNull(inlineOutcome.result.payload?.jsonObject?.get("traceEvents"))
   }
 
-  @Test
-  fun attachmentsReturnTracePathWhenRequested() {
+  test("attachments return trace path when requested") {
     val root = Files.createTempDirectory("trace-reg").toFile()
     val previewId = "preview-1"
     PerfettoTraceDataProducer.writeArtifacts(

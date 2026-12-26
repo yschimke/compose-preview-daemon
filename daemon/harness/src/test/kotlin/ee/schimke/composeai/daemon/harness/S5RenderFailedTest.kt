@@ -1,15 +1,15 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S5 — renderFailed surfacing** from
@@ -35,10 +35,8 @@ import org.junit.Test
  * that exists today (a `renderFailed` notification with `params.id` and a `params.error` object); a
  * stricter assertion on `error.kind == "runtime"` would fail until the gap closes.
  */
-class S5RenderFailedTest {
-
-  @Test
-  fun s5_render_failed_surfacing() {
+val S5RenderFailedTest by testSuite {
+  test("s5 render failed surfacing") {
     val paths = HarnessTestSupport.scenario("s5")
     val brokenId = "preview-broken"
     val goodId = "preview-good"
@@ -71,12 +69,12 @@ class S5RenderFailedTest {
         }
       val brokenFinishedAt = System.currentTimeMillis()
       val errorObj = failed["params"]?.jsonObject?.get("error")?.jsonObject
-      assertNotNull("renderFailed.params.error must be present: $failed", errorObj)
+      assertNotNull(errorObj, "renderFailed.params.error must be present: $failed")
       val msgField = errorObj!!["message"]?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFailed.params.error.message must be present", msgField)
+      assertNotNull(msgField, "renderFailed.params.error.message must be present")
       assertTrue(
-        "renderFailed.params.error.message should mention the configured failure: $msgField",
         msgField!!.contains("deliberate test failure"),
+        "renderFailed.params.error.message should mention the configured failure: $msgField",
       )
 
       // 2. Healthy render — daemon stayed up.
@@ -86,8 +84,8 @@ class S5RenderFailedTest {
       val finished = client.pollRenderFinishedFor(goodId, timeout = 15.seconds)
       val goodFinishedAt = System.currentTimeMillis()
       val pngPath = finished["params"]?.jsonObject?.get("pngPath")?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFinished.pngPath must be present", pngPath)
-      assertTrue("renderFinished.pngPath must exist: $pngPath", File(pngPath!!).exists())
+      assertNotNull(pngPath, "renderFinished.pngPath must be present")
+      assertTrue(File(pngPath!!).exists(), "renderFinished.pngPath must exist: $pngPath")
 
       paths.latency.record(
         scenario = paths.name,
@@ -103,7 +101,7 @@ class S5RenderFailedTest {
       )
 
       val exitCode = client.shutdownAndExit()
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } finally {
       try {
         client.close()

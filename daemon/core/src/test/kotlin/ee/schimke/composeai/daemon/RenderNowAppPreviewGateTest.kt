@@ -1,10 +1,17 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -12,10 +19,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * App-level synthetic previews (`kind=ACTIVITY` / `kind=APP_TOUR`) launch real activities and drive
@@ -27,12 +30,11 @@ import org.junit.Test
  * for app modules: the round-trip driver fails hard on any `renderFailed` but only warns on
  * rejections.
  */
-class RenderNowAppPreviewGateTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test(timeout = 30_000)
-  fun activityAndTourPreviewsAreRejectedNotFailed() {
+val RenderNowAppPreviewGateTest by testSuite {
+  test(
+    "activity and tour previews are rejected not failed",
+    testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+  ) {
     val sourceKt = java.nio.file.Files.createTempFile("app-preview-gate-test", ".kt")
     java.nio.file.Files.writeString(sourceKt, "@Preview fun A() {}\n")
     val composable =
@@ -117,7 +119,7 @@ class RenderNowAppPreviewGateTest {
               "previews":["preview-A","preview-activity","preview-tour"],"tier":"fast"}}""",
       )
       val response = pollUntil(received) { it["id"]?.jsonPrimitive?.intOrNull == 2 }
-      assertNotNull("renderNow response must arrive within timeout", response)
+      assertNotNull(response, "renderNow response must arrive within timeout")
       val result = response!!["result"]!!.jsonObject
       val queued = result["queued"]!!.jsonArray.map { it.jsonPrimitive.contentOrNull }
       assertEquals(listOf("preview-A"), queued)
@@ -129,15 +131,15 @@ class RenderNowAppPreviewGateTest {
       rejected.forEach {
         val reason = it["reason"]?.jsonPrimitive?.contentOrNull.orEmpty()
         assertTrue(
-          "rejection reason must explain the kind gate: '$reason'",
           "not renderable by the daemon" in reason,
+          "rejection reason must explain the kind gate: '$reason'",
         )
       }
 
       // The composable preview still renders — the gate must not swallow the rest of the batch.
       val finished =
         pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" }
-      assertNotNull("renderFinished must arrive for the plain composable preview", finished)
+      assertNotNull(finished, "renderFinished must arrive for the plain composable preview")
       // And nothing failed: the gated previews were never submitted to the host, so the only
       // terminal render event in the stream is preview-A's success above.
       assertTrue(received.none { it["method"]?.jsonPrimitive?.contentOrNull == "renderFailed" })
@@ -159,34 +161,36 @@ class RenderNowAppPreviewGateTest {
       serverThread.join(5_000)
     }
   }
+}
 
-  private fun writeFrame(out: PipedOutputStream, jsonStr: String) {
-    val payload = jsonStr.toByteArray(Charsets.UTF_8)
-    out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
-    out.write(payload)
-    out.flush()
-  }
+private val json = Json { ignoreUnknownKeys = true }
 
-  private fun pollUntil(
-    queue: LinkedBlockingQueue<JsonObject>,
-    timeoutMs: Long = 10_000,
-    matcher: (JsonObject) -> Boolean,
-  ): JsonObject? {
-    val unmatched = mutableListOf<JsonObject>()
-    val deadline = System.currentTimeMillis() + timeoutMs
-    try {
-      while (System.currentTimeMillis() < deadline) {
-        val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
-        val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
-        if (matcher(msg)) return msg
-        // Notifications and responses can arrive in either order. Preserve messages that belong
-        // to the next assertion instead of silently consuming them while looking for this one.
-        unmatched += msg
-      }
-      return null
-    } finally {
-      unmatched.forEach { queue.offer(it) }
+private fun writeFrame(out: PipedOutputStream, jsonStr: String) {
+  val payload = jsonStr.toByteArray(Charsets.UTF_8)
+  out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
+  out.write(payload)
+  out.flush()
+}
+
+private fun pollUntil(
+  queue: LinkedBlockingQueue<JsonObject>,
+  timeoutMs: Long = 10_000,
+  matcher: (JsonObject) -> Boolean,
+): JsonObject? {
+  val unmatched = mutableListOf<JsonObject>()
+  val deadline = System.currentTimeMillis() + timeoutMs
+  try {
+    while (System.currentTimeMillis() < deadline) {
+      val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
+      val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
+      if (matcher(msg)) return msg
+      // Notifications and responses can arrive in either order. Preserve messages that belong
+      // to the next assertion instead of silently consuming them while looking for this one.
+      unmatched += msg
     }
+    return null
+  } finally {
+    unmatched.forEach { queue.offer(it) }
   }
 }
 

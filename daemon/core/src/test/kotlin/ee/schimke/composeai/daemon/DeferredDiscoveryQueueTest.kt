@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.atomic.AtomicInteger
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Targeted tests for [DeferredDiscoveryQueue]. Pins the queue + watchdog race semantics that matter
@@ -11,47 +11,8 @@ import org.junit.Test
  * starts a watchdog, but the queue is correctness-safe whether the watchdog or an external [drain]
  * caller wins. Tests use a manual scheduler so the race is deterministic.
  */
-class DeferredDiscoveryQueueTest {
-
-  /**
-   * Manual scheduler: collects every (delayMs, action) pair the queue scheduled. Tests fire the
-   * actions explicitly so timing is deterministic; nothing depends on real wall-clock waits.
-   */
-  private class ManualScheduler {
-    private val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
-
-    fun schedule(delayMs: Long, action: () -> Unit) {
-      scheduled.add(delayMs to action)
-    }
-
-    fun count(): Int = scheduled.size
-
-    fun lastDelay(): Long = scheduled.last().first
-
-    /** Fire one selected timer so a stale watchdog can race a later enqueue. */
-    fun fireFirst() {
-      scheduled.removeAt(0).second()
-    }
-
-    /** Fire every queued action in scheduled order. */
-    fun fireAll() {
-      val snapshot = scheduled.toList()
-      scheduled.clear()
-      for ((_, action) in snapshot) action()
-    }
-  }
-
-  private fun newQueue(
-    watchdogMs: Long = 250L,
-    scheduler: ManualScheduler = ManualScheduler(),
-    runForPath: (String) -> Unit = {},
-  ): Pair<DeferredDiscoveryQueue, ManualScheduler> {
-    val q = DeferredDiscoveryQueue(watchdogMs, runForPath, scheduler::schedule)
-    return q to scheduler
-  }
-
-  @Test
-  fun `enqueue records the path and schedules a watchdog with the configured delay`() {
+val DeferredDiscoveryQueueTest by testSuite {
+  test("enqueue records the path and schedules a watchdog with the configured delay") {
     val (q, scheduler) = newQueue(watchdogMs = 250L)
     q.enqueue("/a.kt")
     assertEquals(1, q.pendingCount())
@@ -59,8 +20,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(250L, scheduler.lastDelay())
   }
 
-  @Test
-  fun `drain runs the per-path action for every queued entry then leaves the queue empty`() {
+  test("drain runs the per-path action for every queued entry then leaves the queue empty") {
     val ran = mutableListOf<String>()
     val (q, _) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/a.kt")
@@ -71,8 +31,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(0, q.pendingCount())
   }
 
-  @Test
-  fun `the watchdog drains the queue when no external drain caller arrived`() {
+  test("the watchdog drains the queue when no external drain caller arrived") {
     val ran = mutableListOf<String>()
     val (q, scheduler) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/a.kt")
@@ -82,8 +41,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(0, q.pendingCount())
   }
 
-  @Test
-  fun `an external drain before the watchdog leaves the watchdog with nothing to do`() {
+  test("an external drain before the watchdog leaves the watchdog with nothing to do") {
     val ran = mutableListOf<String>()
     val (q, scheduler) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/a.kt")
@@ -95,8 +53,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(listOf("/a.kt"), ran)
   }
 
-  @Test
-  fun `same path enqueued multiple times coalesces into one pending entry and runs once`() {
+  test("same path enqueued multiple times coalesces into one pending entry and runs once") {
     val ran = mutableListOf<String>()
     val (q, scheduler) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/a.kt")
@@ -114,8 +71,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(listOf("/a.kt"), ran)
   }
 
-  @Test
-  fun `enqueue schedules one watchdog per call (one chance per save to fire)`() {
+  test("enqueue schedules one watchdog per call (one chance per save to fire)") {
     val (q, scheduler) = newQueue()
     q.enqueue("/a.kt")
     q.enqueue("/b.kt")
@@ -125,8 +81,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(3, scheduler.count())
   }
 
-  @Test
-  fun `the runForPath thrower does not poison the rest of the drain`() {
+  test("the runForPath thrower does not poison the rest of the drain") {
     // Per the production scan path's outer try/catch, a single bad path logs and continues.
     // The queue itself should not swallow drains for the survivors.
     val ran = mutableListOf<String>()
@@ -150,16 +105,14 @@ class DeferredDiscoveryQueueTest {
     assertEquals(1, errors.get())
   }
 
-  @Test
-  fun `drain on an empty queue is a no-op`() {
+  test("drain on an empty queue is a no-op") {
     val ran = mutableListOf<String>()
     val (q, _) = newQueue(runForPath = { ran.add(it) })
     q.drain()
     assertTrue(ran.isEmpty())
   }
 
-  @Test
-  fun `concurrent drain callers each handle a distinct subset of the queue`() {
+  test("concurrent drain callers each handle a distinct subset of the queue") {
     // Two threads racing drain() must between them run every queued path exactly once. Mirrors
     // the production race: emitRenderFinished and the watchdog can both call drain() at once.
     val ran = java.util.concurrent.ConcurrentLinkedQueue<String>()
@@ -185,8 +138,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(0, q.pendingCount())
   }
 
-  @Test
-  fun `a stale watchdog cannot run a later save before its own render or deadline`() {
+  test("a stale watchdog cannot run a later save before its own render or deadline") {
     val ran = mutableListOf<String>()
     val (q, scheduler) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/first.kt")
@@ -199,8 +151,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(listOf("/first.kt", "/second.kt"), ran)
   }
 
-  @Test
-  fun `a render drain excludes saves enqueued after the frame boundary`() {
+  test("a render drain excludes saves enqueued after the frame boundary") {
     val ran = mutableListOf<String>()
     val (q, scheduler) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/before.kt")
@@ -217,8 +168,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(listOf("/before.kt", "/after.kt"), ran)
   }
 
-  @Test
-  fun `re-enqueuing the same path after a frame boundary supersedes the earlier entry`() {
+  test("re-enqueuing the same path after a frame boundary supersedes the earlier entry") {
     val ran = mutableListOf<String>()
     val (q, scheduler) = newQueue(runForPath = { ran.add(it) })
     q.enqueue("/same.kt")
@@ -236,8 +186,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(listOf("/same.kt"), ran)
   }
 
-  @Test
-  fun `the initial render cannot drain the first save reacting to its notification`() {
+  test("the initial render cannot drain the first save reacting to its notification") {
     val ran = mutableListOf<String>()
     val (q, _) = newQueue(runForPath = { ran.add(it) })
     val initialFrameBoundary = q.currentSequence()
@@ -249,8 +198,7 @@ class DeferredDiscoveryQueueTest {
     assertEquals(listOf("/first-edit.kt"), ran)
   }
 
-  @Test
-  fun `SerializedDiscoveryRunner runs scans one at a time and coalesces rapid duplicates`() {
+  test("SerializedDiscoveryRunner runs scans one at a time and coalesces rapid duplicates") {
     val firstStarted = java.util.concurrent.CountDownLatch(1)
     val releaseFirst = java.util.concurrent.CountDownLatch(1)
     val done = java.util.concurrent.CountDownLatch(3)
@@ -294,4 +242,41 @@ class DeferredDiscoveryQueueTest {
     assertEquals(1, workerLaunches.get())
     assertEquals(listOf("/a.kt", "/a.kt", "/b.kt"), runs.toList())
   }
+}
+
+/**
+ * Manual scheduler: collects every (delayMs, action) pair the queue scheduled. Tests fire the
+ * actions explicitly so timing is deterministic; nothing depends on real wall-clock waits.
+ */
+private class ManualScheduler {
+  private val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
+
+  fun schedule(delayMs: Long, action: () -> Unit) {
+    scheduled.add(delayMs to action)
+  }
+
+  fun count(): Int = scheduled.size
+
+  fun lastDelay(): Long = scheduled.last().first
+
+  /** Fire one selected timer so a stale watchdog can race a later enqueue. */
+  fun fireFirst() {
+    scheduled.removeAt(0).second()
+  }
+
+  /** Fire every queued action in scheduled order. */
+  fun fireAll() {
+    val snapshot = scheduled.toList()
+    scheduled.clear()
+    for ((_, action) in snapshot) action()
+  }
+}
+
+private fun newQueue(
+  watchdogMs: Long = 250L,
+  scheduler: ManualScheduler = ManualScheduler(),
+  runForPath: (String) -> Unit = {},
+): Pair<DeferredDiscoveryQueue, ManualScheduler> {
+  val q = DeferredDiscoveryQueue(watchdogMs, runForPath, scheduler::schedule)
+  return q to scheduler
 }

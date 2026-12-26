@@ -17,6 +17,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -36,7 +37,6 @@ dependencies {
   // extracted preview server gains nothing new on its dependency floor by seeing it.
   api(libs.composeai.common.io)
 
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
 }
 

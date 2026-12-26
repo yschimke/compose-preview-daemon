@@ -1,9 +1,9 @@
 package ee.schimke.composeai.scroll
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assume.assumeTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Developer harness — re-stitches every `<id>_slices/` directory the renderer kept on disk
@@ -13,9 +13,8 @@ import org.junit.Test
  * per line). Writes `restitched.png` beside them and prints every seam's verdict. Skipped unless
  * the variable is set.
  */
-class ScrollSliceStitcherHarnessTest {
-  @Test
-  fun restitch() {
+val ScrollSliceStitcherHarnessTest by testSuite {
+  test("restitch") {
     val root = System.getenv("COMPOSEAI_STITCH_HARNESS_DIR")?.let(::File)
     assumeTrue(root != null && root.isDirectory)
     val dirs =

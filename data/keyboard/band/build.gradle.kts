@@ -44,7 +44,6 @@ dependencies {
   testImplementation(libs.jetbrains.compose.runtime)
   testImplementation(libs.jetbrains.compose.ui)
   testImplementation(libs.jetbrains.compose.foundation)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

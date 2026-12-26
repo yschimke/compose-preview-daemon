@@ -4,9 +4,9 @@ package ee.schimke.composeai.daemon.remotecompose.androidx
 
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensityBehavior
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.remotecompose.androidx.capture.remoteDensityFrom
-import org.junit.Assert.assertNotNull
-import org.junit.Test
+import kotlin.test.assertNotNull
 
 /**
  * [remoteDensityFrom] resolves `RemoteDensity.from(RemoteCreationDisplayInfo)` reflectively, so the
@@ -14,9 +14,8 @@ import org.junit.Test
  * lines that declare it as a top-level extension (compose-preview-daemon#341). This pins that the
  * resolution finds the form the line this module builds with declares.
  */
-class RemoteDensityFromTest {
-  @Test
-  fun `resolves RemoteDensity from display info on this line`() {
+val RemoteDensityFromTest by testSuite {
+  test("resolves RemoteDensity from display info on this line") {
     val displayInfo =
       RemoteCreationDisplayInfo(
         400,

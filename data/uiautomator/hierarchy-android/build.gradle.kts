@@ -16,6 +16,7 @@ plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.uiautomator.hierarchy.android" }
@@ -31,7 +32,6 @@ dependencies {
   compileOnly(libs.compose.runtime)
   compileOnly("androidx.compose.ui:ui-test-junit4")
 
-  testImplementation(libs.junit)
   testImplementation(libs.robolectric)
   testImplementation(platform(libs.compose.bom.compat))
   testImplementation(libs.compose.ui)

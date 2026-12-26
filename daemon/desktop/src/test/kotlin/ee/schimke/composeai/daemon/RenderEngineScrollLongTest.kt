@@ -1,12 +1,10 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.After
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertTrue
 
 /**
  * Long-scroll screenshots through the **preview server** — the daemon path `compose-preview serve`
@@ -31,25 +29,23 @@ import org.junit.rules.TemporaryFolder
  * stitch entirely. That is a property of the stitcher, not of how far the scroll was driven, and is
  * why the fixture asserted here is a plain scrolling surface.
  */
-class RenderEngineScrollLongTest {
+val RenderEngineScrollLongTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
+      var previousIndexProp: String? = null
 
-  private var previousIndexProp: String? = null
+      fun restoreIndexProperty() {
+        if (previousIndexProp == null) System.clearProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
+        else System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, previousIndexProp!!)
+      }
 
-  @After
-  fun restoreIndexProperty() {
-    if (previousIndexProp == null) System.clearProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
-    else System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, previousIndexProp!!)
-  }
-
-  private val viewportPx = 420
-
-  /** A `previews.json` advertising the `render/scroll/long` product the daemon resolves. */
-  private fun installPreviewIndex(previewId: String, functionName: String, maxScrollPx: Int) {
-    val cap = if (maxScrollPx > 0) ""","maxScrollPx":$maxScrollPx""" else ""
-    val json =
-      """
+      /** A `previews.json` advertising the `render/scroll/long` product the daemon resolves. */
+      fun installPreviewIndex(previewId: String, functionName: String, maxScrollPx: Int) {
+        val cap = if (maxScrollPx > 0) ""","maxScrollPx":$maxScrollPx""" else ""
+        val json =
+          """
       {
         "previews": [
           {
@@ -68,87 +64,106 @@ class RenderEngineScrollLongTest {
         ]
       }
       """
-        .trimIndent()
-    val file = tempFolder.newFile("$previewId-previews.json").also { it.writeText(json) }
-    previousIndexProp = System.getProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
-    System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, file.absolutePath)
-  }
+            .trimIndent()
+        val file =
+          tempFolder
+            .resolve("$previewId-previews.json")
+            .apply { createNewFile() }
+            .also { it.writeText(json) }
+        previousIndexProp = System.getProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
+        System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, file.absolutePath)
+      }
 
-  /** Drives a `scroll-long` render through the daemon and returns the stitched PNG's height. */
-  private fun stitchedHeight(previewId: String, maxScrollPx: Int = 0): Int {
-    val functionName = "DateRangePickerLongScrollPreview"
-    installPreviewIndex(previewId, functionName, maxScrollPx)
-    val outputDir = tempFolder.newFolder("renders-$previewId")
-    val dataDir = tempFolder.newFolder("data-$previewId")
-    val engine = RenderEngine(outputDir = outputDir, dataDir = dataDir)
-    val host = DesktopHost(engine = engine)
-    host.start()
-    try {
-      host.submit(
-        RenderRequest.Render(
-          target =
-            RenderTarget.Spec(
-              RenderSpec(
-                className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-                functionName = "$functionName",
-                widthPx = 380,
-                heightPx = viewportPx,
-                density = 1.0f,
-                showBackground = true,
-                previewId = "$previewId",
-                outputBaseName = "$previewId",
-                renderMode = "scroll-long",
-              ),
+      /** Drives a `scroll-long` render through the daemon and returns the stitched PNG's height. */
+      fun stitchedHeight(previewId: String, maxScrollPx: Int = 0): Int {
+        val functionName = "DateRangePickerLongScrollPreview"
+        installPreviewIndex(previewId, functionName, maxScrollPx)
+        val outputDir = tempFolder.resolve("renders-$previewId").apply { mkdirs() }
+        val dataDir = tempFolder.resolve("data-$previewId").apply { mkdirs() }
+        val engine = RenderEngine(outputDir = outputDir, dataDir = dataDir)
+        val host = DesktopHost(engine = engine)
+        host.start()
+        try {
+          host.submit(
+            RenderRequest.Render(
+              target =
+                RenderTarget.Spec(
+                  RenderSpec(
+                    className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                    functionName = "$functionName",
+                    widthPx = 380,
+                    heightPx = viewportPx,
+                    density = 1.0f,
+                    showBackground = true,
+                    previewId = "$previewId",
+                    outputBaseName = "$previewId",
+                    renderMode = "scroll-long",
+                  ),
+                ),
             ),
-        ),
-        timeoutMs = 240_000,
-      )
-    } finally {
-      host.shutdown()
+            timeoutMs = 240_000,
+          )
+        } finally {
+          host.shutdown()
+        }
+        val stitched = File(File(dataDir, "render-scroll-long"), "$previewId.png")
+        assertTrue(
+          stitched.exists(),
+          "stitched long PNG must be produced: ${stitched.absolutePath}",
+        )
+        // Keep a copy outside the auto-cleaned TemporaryFolder so a capture can be eyeballed
+        // after a
+        // run. Never fails the test.
+        runCatching {
+          val keep = File("build/scroll-long-captures").also { it.mkdirs() }
+          stitched.copyTo(File(keep, "$previewId.png"), overwrite = true)
+        }
+        val image = ImageIO.read(stitched) ?: error("stitched PNG was not decodable")
+        assertTrue(
+          image.width == 380,
+          "the stitch must keep the render width (got ${image.width})",
+        )
+        return image.height
+      }
     }
-    val stitched = File(File(dataDir, "render-scroll-long"), "$previewId.png")
-    assertTrue("stitched long PNG must be produced: ${stitched.absolutePath}", stitched.exists())
-    // Keep a copy outside the auto-cleaned TemporaryFolder so a capture can be eyeballed after a
-    // run. Never fails the test.
-    runCatching {
-      val keep = File("build/scroll-long-captures").also { it.mkdirs() }
-      stitched.copyTo(File(keep, "$previewId.png"), overwrite = true)
+  }
+    .closeWith {
+      restoreIndexProperty()
+      tempFolder.deleteRecursively()
     }
-    val image = ImageIO.read(stitched) ?: error("stitched PNG was not decodable")
-    assertTrue("the stitch must keep the render width (got ${image.width})", image.width == 380)
-    return image.height
-  }
+    .asContextForEach {
+      /**
+       * The headline: a stock `DateRangePicker`'s two-year month list captured end to end, many
+       * viewports tall. The bound is deliberately far below the ~20 viewports this actually
+       * produces — enough to prove the whole list was walked, loose enough to survive M3 changing
+       * its month metrics.
+       */
+      test("a DateRangePicker's built-in month list is captured as one tall image") {
+        val height = stitchedHeight("DateRangePickerLong")
+        assertTrue(
+          height > viewportPx * 8,
+          "the stitched capture must span many viewports (got ${height}px, viewport $viewportPx)",
+        )
+      }
 
-  /**
-   * The headline: a stock `DateRangePicker`'s two-year month list captured end to end, many
-   * viewports tall. The bound is deliberately far below the ~20 viewports this actually produces —
-   * enough to prove the whole list was walked, loose enough to survive M3 changing its month
-   * metrics.
-   */
-  @Test
-  fun `a DateRangePicker's built-in month list is captured as one tall image`() {
-    val height = stitchedHeight("DateRangePickerLong")
-    assertTrue(
-      "the stitched capture must span many viewports (got ${height}px, viewport $viewportPx)",
-      height > viewportPx * 8,
-    )
-  }
-
-  /**
-   * `maxScrollPx` bounds the drive, and — because the stitch height now tracks *measured* travel —
-   * a capped capture is correspondingly shorter. This is the assertion that catches the original
-   * defect from the other side: when travel was mis-measured, height stopped tracking it.
-   */
-  @Test
-  fun `a capped drive produces a correspondingly shorter capture`() {
-    val capped = stitchedHeight("DateRangePickerCapped", maxScrollPx = 900)
-    assertTrue(
-      "a 900px cap must stay well short of the full list (got ${capped}px)",
-      capped < viewportPx * 8,
-    )
-    assertTrue(
-      "...but must still have scrolled past the first viewport (got ${capped}px)",
-      capped > viewportPx,
-    )
-  }
+      /**
+       * `maxScrollPx` bounds the drive, and — because the stitch height now tracks *measured*
+       * travel — a capped capture is correspondingly shorter. This is the assertion that catches
+       * the original defect from the other side: when travel was mis-measured, height stopped
+       * tracking it.
+       */
+      test("a capped drive produces a correspondingly shorter capture") {
+        val capped = stitchedHeight("DateRangePickerCapped", maxScrollPx = 900)
+        assertTrue(
+          capped < viewportPx * 8,
+          "a 900px cap must stay well short of the full list (got ${capped}px)",
+        )
+        assertTrue(
+          capped > viewportPx,
+          "...but must still have scrolled past the first viewport (got ${capped}px)",
+        )
+      }
+    }
 }
+
+private val viewportPx = 420

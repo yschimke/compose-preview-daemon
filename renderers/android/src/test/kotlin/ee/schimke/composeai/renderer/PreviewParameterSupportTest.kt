@@ -8,10 +8,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** Provider whose first value is deliberately distinct from the second — see the test kdoc. */
 class TintProviderFixture : PreviewParameterProvider<Long> {
@@ -41,77 +41,91 @@ private fun PrivateTintedSquareFixture(@PreviewParameter(TintProviderFixture::cl
  * right JVM overload is found and which provider value is bound. The end-to-end "does it produce
  * pixels" half lives in `:daemon:android`'s `RenderEngineTest`.
  */
-class PreviewParameterSupportTest {
-
-  private val fixtureClass: Class<*> =
-    Class.forName("ee.schimke.composeai.renderer.PreviewParameterSupportTestKt")
-
-  @Test
-  fun resolvesParameterlessPreviewWithNoArgs() {
-    val resolved =
-      PreviewParameterSupport.resolve(fixtureClass, "PlainSquareFixture", providerClassName = null)
-    assertEquals(emptyList<Any?>(), resolved.args)
-    // `(Composer, int)` — no leading value parameter.
-    assertEquals(2, resolved.method.asMethod().parameterCount)
-  }
-
-  @Test
-  fun resolvesParameterizedPreviewToItsFirstProviderValue() {
-    // Before the fix this shape was resolved with the parameterless lookup, which matches only
-    // `foo(Composer, int)` and therefore threw `NoSuchMethodException` — the failure reported in
-    // issue #3027. The daemon renders one frame per preview id, so the FIRST value is the contract.
-    val resolved =
-      PreviewParameterSupport.resolve(
-        fixtureClass,
-        "TintedSquareFixture",
-        providerClassName = TintProviderFixture::class.java.name,
-      )
-    assertEquals(listOf<Any?>(0xFF43A047L), resolved.args)
-    val jvmMethod = resolved.method.asMethod()
-    assertEquals("TintedSquareFixture", jvmMethod.name)
-    // `(long, Composer, int)` — the parameterized overload, not the parameterless one.
-    assertEquals(Long::class.javaPrimitiveType, jvmMethod.parameterTypes.first())
-  }
-
-  @Test
-  fun resolvedMethodIsOpenedForReflectiveInvocation() {
-    // A `private fun` preview resolves fine but `ComposableMethod.invoke` throws
-    // IllegalAccessException unless the method is opened. `resolve` does it for every caller, so
-    // the daemon's scroll / figma-svg-long / held-session paths can't each forget to.
-    val resolved =
-      PreviewParameterSupport.resolve(
-        fixtureClass,
-        "PrivateTintedSquareFixture",
-        providerClassName = TintProviderFixture::class.java.name,
-      )
-    assertTrue("private preview method must be accessible", resolved.method.asMethod().isAccessible)
-
-    val plain =
-      PreviewParameterSupport.resolve(fixtureClass, "PlainSquareFixture", providerClassName = null)
-    assertTrue("parameterless path opens its method too", plain.method.asMethod().isAccessible)
-  }
-
-  @Test
-  fun limitedToOneValueEvenForAnUnboundedProvider() {
-    // `take(1)` on the sequence, so an infinite `generateSequence` provider terminates.
-    val values = PreviewParameterSupport.loadValues(TintProviderFixture::class.java.name, limit = 1)
-    assertEquals(listOf<Any?>(0xFF43A047L), values)
-  }
-
-  @Test
-  fun missingProviderClassFailsWithAnActionableMessage() {
-    try {
-      PreviewParameterSupport.resolve(
-        fixtureClass,
-        "TintedSquareFixture",
-        providerClassName = "com.example.NotOnTheClasspath",
-      )
-      fail("expected a PreviewParameterLoadException")
-    } catch (e: PreviewParameterLoadException) {
-      assertTrue(
-        "message should name the missing provider: ${e.message}",
-        e.message!!.contains("com.example.NotOnTheClasspath"),
-      )
+val PreviewParameterSupportTest by testSuite {
+  testFixture {
+    object {
+      val fixtureClass: Class<*> =
+        Class.forName("ee.schimke.composeai.renderer.PreviewParameterSupportTestKt")
     }
   }
+    .asContextForEach {
+      test("resolves parameterless preview with no args") {
+        val resolved =
+          PreviewParameterSupport.resolve(
+            fixtureClass,
+            "PlainSquareFixture",
+            providerClassName = null,
+          )
+        assertEquals(emptyList<Any?>(), resolved.args)
+        // `(Composer, int)` — no leading value parameter.
+        assertEquals(2, resolved.method.asMethod().parameterCount)
+      }
+
+      test("resolves parameterized preview to its first provider value") {
+        // Before the fix this shape was resolved with the parameterless lookup, which matches only
+        // `foo(Composer, int)` and therefore threw `NoSuchMethodException` — the failure reported
+        // in
+        // issue #3027. The daemon renders one frame per preview id, so the FIRST value is the
+        // contract.
+        val resolved =
+          PreviewParameterSupport.resolve(
+            fixtureClass,
+            "TintedSquareFixture",
+            providerClassName = TintProviderFixture::class.java.name,
+          )
+        assertEquals(listOf<Any?>(0xFF43A047L), resolved.args)
+        val jvmMethod = resolved.method.asMethod()
+        assertEquals("TintedSquareFixture", jvmMethod.name)
+        // `(long, Composer, int)` — the parameterized overload, not the parameterless one.
+        assertEquals(Long::class.javaPrimitiveType, jvmMethod.parameterTypes.first())
+      }
+
+      test("resolved method is opened for reflective invocation") {
+        // A `private fun` preview resolves fine but `ComposableMethod.invoke` throws
+        // IllegalAccessException unless the method is opened. `resolve` does it for every caller,
+        // so
+        // the daemon's scroll / figma-svg-long / held-session paths can't each forget to.
+        val resolved =
+          PreviewParameterSupport.resolve(
+            fixtureClass,
+            "PrivateTintedSquareFixture",
+            providerClassName = TintProviderFixture::class.java.name,
+          )
+        assertTrue(
+          resolved.method.asMethod().isAccessible,
+          "private preview method must be accessible",
+        )
+
+        val plain =
+          PreviewParameterSupport.resolve(
+            fixtureClass,
+            "PlainSquareFixture",
+            providerClassName = null,
+          )
+        assertTrue(plain.method.asMethod().isAccessible, "parameterless path opens its method too")
+      }
+
+      test("limited to one value even for an unbounded provider") {
+        // `take(1)` on the sequence, so an infinite `generateSequence` provider terminates.
+        val values =
+          PreviewParameterSupport.loadValues(TintProviderFixture::class.java.name, limit = 1)
+        assertEquals(listOf<Any?>(0xFF43A047L), values)
+      }
+
+      test("missing provider class fails with an actionable message") {
+        try {
+          PreviewParameterSupport.resolve(
+            fixtureClass,
+            "TintedSquareFixture",
+            providerClassName = "com.example.NotOnTheClasspath",
+          )
+          fail("expected a PreviewParameterLoadException")
+        } catch (e: PreviewParameterLoadException) {
+          assertTrue(
+            e.message!!.contains("com.example.NotOnTheClasspath"),
+            "message should name the missing provider: ${e.message}",
+          )
+        }
+      }
+    }
 }

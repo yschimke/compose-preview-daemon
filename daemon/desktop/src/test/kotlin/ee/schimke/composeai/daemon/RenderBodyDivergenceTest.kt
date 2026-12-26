@@ -1,11 +1,10 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Measures whether the **two duplicated desktop render bodies still agree pixel-for-pixel**.
@@ -37,130 +36,144 @@ import org.junit.rules.TemporaryFolder
  * where the standalone renderer emits one file per value. That is the blocker on routing
  * `composePreviewRender` here, and it is a capability to add rather than a divergence to repair.
  */
-class RenderBodyDivergenceTest {
+val RenderBodyDivergenceTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  @Test
-  fun theDaemonAndStandaloneRenderBodiesProduceTheSamePng() {
-    val daemonPng = renderViaDaemon()
-    val standalonePng = renderViaStandaloneRenderer()
-
-    assertTrue("daemon render produced no bytes", daemonPng.isNotEmpty())
-    assertTrue("standalone render produced no bytes", standalonePng.isNotEmpty())
-
-    val daemon = decode(daemonPng, "daemon")
-    val standalone = decode(standalonePng, "standalone")
-
-    // Decoded pixels, not the compressed bytes. The claim under test is that the two render bodies
-    // *draw* the same thing; a future change to either path's encoder settings or ancillary chunks
-    // would move the bytes without moving a single pixel, and failing here for that would block the
-    // refactor this gate exists to unblock.
-    assertEquals(
-      "render dimensions differ: standalone ${standalone.width}x${standalone.height} vs " +
-        "daemon ${daemon.width}x${daemon.height}",
-      standalone.width to standalone.height,
-      daemon.width to daemon.height,
-    )
-    val differing = (standalone.argb.indices).count { standalone.argb[it] != daemon.argb[it] }
-    assertEquals(
-      "the daemon's duplicated render body must draw the same pixels as :renderer-desktop's " +
-        "renderPreview — they are hand-synced copies, and any drift moves every baked PNG the " +
-        "moment a caller is routed from one to the other ($differing of ${standalone.argb.size} " +
-        "pixels differ)",
-      0,
-      differing,
-    )
-
-    // Identical pixels but different bytes is not a failure, and is worth knowing about: it means
-    // the encodings have parted company, so a routing switch would still churn every committed
-    // catalog PNG in git even though nothing looks different.
-    if (!daemonPng.contentEquals(standalonePng)) {
-      System.err.println(
-        "note: pixels agree but PNG encodings differ — daemon ${daemonPng.size} bytes vs " +
-          "standalone ${standalonePng.size} bytes, first difference at byte " +
-          "${firstDifference(daemonPng, standalonePng)}",
-      )
-    }
-  }
-
-  private class Decoded(val width: Int, val height: Int, val argb: IntArray)
-
-  private fun decode(png: ByteArray, label: String): Decoded {
-    val image =
-      requireNotNull(javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png))) {
-        "$label render did not decode as a PNG"
-      }
-    val argb = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
-    return Decoded(image.width, image.height, argb)
-  }
-
-  private fun renderViaDaemon(): ByteArray {
-    val outputDir = tempFolder.newFolder("daemon-renders")
-    val host = DesktopHost(engine = RenderEngine(outputDir = outputDir))
-    host.start()
-    try {
-      val result =
-        host.submit(
-          RenderRequest.Render(
-            target =
-              RenderTarget.Spec(
-                RenderSpec(
-                  className = FIXTURE_CLASS,
-                  functionName = FIXTURE_FUNCTION,
-                  widthPx = WIDTH,
-                  heightPx = HEIGHT,
-                  density = DENSITY,
-                  showBackground = true,
-                  outputBaseName = "divergence-daemon",
-                ),
+      fun renderViaDaemon(): ByteArray {
+        val outputDir = tempFolder.resolve("daemon-renders").apply { mkdirs() }
+        val host = DesktopHost(engine = RenderEngine(outputDir = outputDir))
+        host.start()
+        try {
+          val result =
+            host.submit(
+              RenderRequest.Render(
+                target =
+                  RenderTarget.Spec(
+                    RenderSpec(
+                      className = FIXTURE_CLASS,
+                      functionName = FIXTURE_FUNCTION,
+                      widthPx = WIDTH,
+                      heightPx = HEIGHT,
+                      density = DENSITY,
+                      showBackground = true,
+                      outputBaseName = "divergence-daemon",
+                    ),
+                  ),
               ),
+              timeoutMs = 120_000,
+            )
+          val path =
+            requireNotNull(result.artifact.pathOrNull()) { "daemon render returned no pngPath" }
+          return File(path).readBytes()
+        } finally {
+          host.shutdown(timeoutMs = 30_000)
+        }
+      }
+
+      /**
+       * Drive `:renderer-desktop`'s `main()` in-process. It is the same entry point
+       * `RenderPreviewsTask.invokeRenderer` spawns per capture, and on the success path it only
+       * writes the file and returns — `exitProcess` is reached solely on argument/render failure,
+       * which would fail this test loudly rather than silently killing the JVM.
+       */
+      fun renderViaStandaloneRenderer(): ByteArray {
+        val outputFile =
+          File(
+            tempFolder.resolve("standalone-renders").apply { mkdirs() },
+            "divergence-standalone.png",
+          )
+        ee.schimke.composeai.renderer.main(
+          arrayOf(
+            FIXTURE_CLASS,
+            FIXTURE_FUNCTION,
+            WIDTH.toString(),
+            HEIGHT.toString(),
+            DENSITY.toString(),
+            /* showBackground = */ "true",
+            /* backgroundColor = */ "0",
+            outputFile.absolutePath,
           ),
-          timeoutMs = 120_000,
         )
-      val path =
-        requireNotNull(result.artifact.pathOrNull()) { "daemon render returned no pngPath" }
-      return File(path).readBytes()
-    } finally {
-      host.shutdown(timeoutMs = 30_000)
+        assertTrue(outputFile.isFile, "standalone renderer wrote no file")
+        return outputFile.readBytes()
+      }
     }
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("the daemon and standalone render bodies produce the same png") {
+        val daemonPng = renderViaDaemon()
+        val standalonePng = renderViaStandaloneRenderer()
 
-  /**
-   * Drive `:renderer-desktop`'s `main()` in-process. It is the same entry point
-   * `RenderPreviewsTask.invokeRenderer` spawns per capture, and on the success path it only writes
-   * the file and returns — `exitProcess` is reached solely on argument/render failure, which would
-   * fail this test loudly rather than silently killing the JVM.
-   */
-  private fun renderViaStandaloneRenderer(): ByteArray {
-    val outputFile = File(tempFolder.newFolder("standalone-renders"), "divergence-standalone.png")
-    ee.schimke.composeai.renderer.main(
-      arrayOf(
-        FIXTURE_CLASS,
-        FIXTURE_FUNCTION,
-        WIDTH.toString(),
-        HEIGHT.toString(),
-        DENSITY.toString(),
-        /* showBackground = */ "true",
-        /* backgroundColor = */ "0",
-        outputFile.absolutePath,
-      ),
-    )
-    assertTrue("standalone renderer wrote no file", outputFile.isFile)
-    return outputFile.readBytes()
-  }
+        assertTrue(daemonPng.isNotEmpty(), "daemon render produced no bytes")
+        assertTrue(standalonePng.isNotEmpty(), "standalone render produced no bytes")
 
-  private fun firstDifference(a: ByteArray, b: ByteArray): Int {
-    val n = minOf(a.size, b.size)
-    for (i in 0 until n) if (a[i] != b[i]) return i
-    return n
-  }
+        val daemon = decode(daemonPng, "daemon")
+        val standalone = decode(standalonePng, "standalone")
 
-  private companion object {
-    const val FIXTURE_CLASS = "ee.schimke.composeai.daemon.RedFixturePreviewsKt"
-    const val FIXTURE_FUNCTION = "RedSquare"
-    const val WIDTH = 64
-    const val HEIGHT = 64
-    const val DENSITY = 1.0f
-  }
+        // Decoded pixels, not the compressed bytes. The claim under test is that the two render
+        // bodies
+        // *draw* the same thing; a future change to either path's encoder settings or ancillary
+        // chunks
+        // would move the bytes without moving a single pixel, and failing here for that would block
+        // the
+        // refactor this gate exists to unblock.
+        assertEquals(
+          standalone.width to standalone.height,
+          daemon.width to daemon.height,
+          "render dimensions differ: standalone ${standalone.width}x${standalone.height} vs " +
+            "daemon ${daemon.width}x${daemon.height}",
+        )
+        val differing = (standalone.argb.indices).count { standalone.argb[it] != daemon.argb[it] }
+        assertEquals(
+          0,
+          differing,
+          "the daemon's duplicated render body must draw the same pixels as :renderer-desktop's " +
+            "renderPreview — they are hand-synced copies, and any drift moves every baked PNG the " +
+            "moment a caller is routed from one to the other ($differing of ${standalone.argb.size} " +
+            "pixels differ)",
+        )
+
+        // Identical pixels but different bytes is not a failure, and is worth knowing about: it
+        // means
+        // the encodings have parted company, so a routing switch would still churn every committed
+        // catalog PNG in git even though nothing looks different.
+        if (!daemonPng.contentEquals(standalonePng)) {
+          System.err.println(
+            "note: pixels agree but PNG encodings differ — daemon ${daemonPng.size} bytes vs " +
+              "standalone ${standalonePng.size} bytes, first difference at byte " +
+              "${firstDifference(daemonPng, standalonePng)}",
+          )
+        }
+      }
+    }
+}
+
+private class Decoded(val width: Int, val height: Int, val argb: IntArray)
+
+private const val FIXTURE_CLASS = "ee.schimke.composeai.daemon.RedFixturePreviewsKt"
+
+private const val FIXTURE_FUNCTION = "RedSquare"
+
+private const val WIDTH = 64
+
+private const val HEIGHT = 64
+
+private const val DENSITY = 1.0f
+
+private fun decode(png: ByteArray, label: String): Decoded {
+  val image =
+    requireNotNull(javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png))) {
+      "$label render did not decode as a PNG"
+    }
+  val argb = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
+  return Decoded(image.width, image.height, argb)
+}
+
+private fun firstDifference(a: ByteArray, b: ByteArray): Int {
+  val n = minOf(a.size, b.size)
+  for (i in 0 until n) if (a[i] != b[i]) return i
+  return n
 }

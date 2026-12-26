@@ -1,13 +1,11 @@
 package ee.schimke.composeai.motion
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-class InteractionScriptTest {
-
-  @Test
-  fun `a tap expands to a press and a release around the lead-in`() {
+val InteractionScriptTest by testSuite {
+  test("a tap expands to a press and a release around the lead-in") {
     val timeline =
       InteractionScript.timeline(
         gesture = MotionGesture.TAP,
@@ -28,8 +26,7 @@ class InteractionScriptTest {
     assertEquals(250 + TAP_PRESS_MS + 700, timeline.durationMs)
   }
 
-  @Test
-  fun `a press-and-hold dwells for holdMs rather than the tap press`() {
+  test("a press-and-hold dwells for holdMs rather than the tap press") {
     val timeline =
       InteractionScript.timeline(
         gesture = MotionGesture.PRESS_AND_HOLD,
@@ -45,8 +42,7 @@ class InteractionScriptTest {
     assertEquals(250 + 600 + 700, timeline.durationMs)
   }
 
-  @Test
-  fun `repeating a target repeats the gesture on it, which is how a toggle is spelled`() {
+  test("repeating a target repeats the gesture on it, which is how a toggle is spelled") {
     val timeline =
       InteractionScript.timeline(
         gesture = MotionGesture.TAP,
@@ -62,8 +58,7 @@ class InteractionScriptTest {
     assertEquals(250 + TAP_PRESS_MS + 700, timeline.events[2].atMs)
   }
 
-  @Test
-  fun `a script longer than the cap still reports what it asked for`() {
+  test("a script longer than the cap still reports what it asked for") {
     val timeline =
       InteractionScript.timeline(
         gesture = MotionGesture.PRESS_AND_HOLD,
@@ -77,8 +72,7 @@ class InteractionScriptTest {
     assertEquals(MAX_INTERACTION_DURATION_MS, timeline.cappedDurationMs)
   }
 
-  @Test
-  fun `the canonical frame rates snap to exact rationals and everything else stays literal`() {
+  test("the canonical frame rates snap to exact rationals and everything else stays literal") {
     assertEquals(1.toShort() to 60.toShort(), apngDelayFor(16))
     assertEquals(1.toShort() to 60.toShort(), apngDelayFor(17))
     assertEquals(1.toShort() to 50.toShort(), apngDelayFor(20))

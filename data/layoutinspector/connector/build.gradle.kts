@@ -16,6 +16,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -45,7 +46,6 @@ dependencies {
   // `Arrangement.spacedBy(...)`) to check that the private field names `ModifierTokenResolver`
   // reflects on still exist in the pinned Compose. That needs foundation, not just ui.
   testImplementation(libs.jetbrains.compose.foundation)
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

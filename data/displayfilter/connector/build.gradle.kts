@@ -4,6 +4,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -15,8 +16,6 @@ dependencies {
   // DataProductRegistry transitively, as every other connector does.
   api(project(":daemon-connector-api"))
   api(libs.kotlinx.serialization.json)
-
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

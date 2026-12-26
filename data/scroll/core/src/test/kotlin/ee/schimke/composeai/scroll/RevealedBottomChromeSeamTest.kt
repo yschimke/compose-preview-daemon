@@ -1,13 +1,12 @@
 package ee.schimke.composeai.scroll
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The last stride of a Wear `TransformingLazyColumn` walk lands at the content end, and landing
@@ -27,55 +26,63 @@ import org.junit.rules.TemporaryFolder
  * of misalignment: it is a contiguous run of disagreeing rows at the bottom of the overlap, and the
  * stitcher scores the rows above it.
  */
-class RevealedBottomChromeSeamTest {
-  @get:Rule val tmp: TemporaryFolder = TemporaryFolder()
+val RevealedBottomChromeSeamTest by testSuite {
+  testFixture {
+    object {
+      val tmp: File = createTempDirectory().toFile()
 
-  private val viewport = 454
-  private val trueShift = 156f
-
-  private fun fixture(name: String): File {
-    val resource =
-      checkNotNull(javaClass.getResource("/wear-edge-reveal/$name")) { "missing fixture $name" }
-    return File(resource.toURI())
+      fun stitch(measured: Boolean, hint: Float): Pair<ScrollSeam, BufferedImage> {
+        val slices =
+          listOf(
+            SliceCapture(0f, fixture("prev.png"), measured = measured),
+            SliceCapture(hint, fixture("next.png"), measured = measured),
+          )
+        val out = tmp.resolve("reveal_${measured}_${hint.toInt()}.png").apply { createNewFile() }
+        val seams = mutableListOf<ScrollSeam>()
+        stitchSlices(slices, viewport, out) { seams += it } ?: error("stitchSlices returned null")
+        return seams.single() to ImageIO.read(out)
+      }
+    }
   }
+    .closeWith { tmp.deleteRecursively() }
+    .asContextForEach {
+      test("a revealed EdgeButton at the foot of the last slice does not fail the seam") {
+        val (seam, _) = stitch(measured = true, hint = trueShift)
+        assertEquals(trueShift.toInt(), seam.shiftPx, seam.describe())
+        assertEquals(ScrollSeam.Verdict.VERIFIED, seam.verdict, seam.describe())
+        assertTrue(
+          seam.weightedSadPerPixel < 1.0,
+          "the residual over the list rows is a pixel-exact translation: ${seam.describe()}",
+        )
+      }
 
-  private fun stitch(measured: Boolean, hint: Float): Pair<ScrollSeam, BufferedImage> {
-    val slices =
-      listOf(
-        SliceCapture(0f, fixture("prev.png"), measured = measured),
-        SliceCapture(hint, fixture("next.png"), measured = measured),
-      )
-    val out = tmp.newFile("reveal_${measured}_${hint.toInt()}.png")
-    val seams = mutableListOf<ScrollSeam>()
-    stitchSlices(slices, viewport, out) { seams += it } ?: error("stitchSlices returned null")
-    return seams.single() to ImageIO.read(out)
-  }
+      test("the revealed band cannot drag a reported hint to a wrong shift") {
+        // The scroller's own word for the stride — `driveScrollByViewport` credits the full 363 px
+        // plan
+        // when it cannot measure — so the matcher searches the wide window and must still land on
+        // 156.
+        val (seam, stitched) = stitch(measured = false, hint = 363f)
+        assertEquals(trueShift.toInt(), seam.shiftPx, seam.describe())
+        assertEquals(ScrollSeam.Verdict.VERIFIED, seam.verdict, seam.describe())
+        assertEquals(viewport + trueShift.toInt(), stitched.height)
+      }
 
-  @Test
-  fun `a revealed EdgeButton at the foot of the last slice does not fail the seam`() {
-    val (seam, _) = stitch(measured = true, hint = trueShift)
-    assertEquals(seam.describe(), trueShift.toInt(), seam.shiftPx)
-    assertEquals(seam.describe(), ScrollSeam.Verdict.VERIFIED, seam.verdict)
-    assertTrue(
-      "the residual over the list rows is a pixel-exact translation: ${seam.describe()}",
-      seam.weightedSadPerPixel < 1.0,
-    )
-  }
+      test("the seam reports how many revealed rows it set aside") {
+        val (seam, _) = stitch(measured = true, hint = trueShift)
+        // 298 overlap rows, of which the bottom 48 are the button: a real count, not a guess.
+        assertTrue(seam.revealedRows in 40..60, seam.describe())
+      }
+    }
+}
 
-  @Test
-  fun `the revealed band cannot drag a reported hint to a wrong shift`() {
-    // The scroller's own word for the stride — `driveScrollByViewport` credits the full 363 px plan
-    // when it cannot measure — so the matcher searches the wide window and must still land on 156.
-    val (seam, stitched) = stitch(measured = false, hint = 363f)
-    assertEquals(seam.describe(), trueShift.toInt(), seam.shiftPx)
-    assertEquals(seam.describe(), ScrollSeam.Verdict.VERIFIED, seam.verdict)
-    assertEquals(viewport + trueShift.toInt(), stitched.height)
-  }
+private val viewport = 454
 
-  @Test
-  fun `the seam reports how many revealed rows it set aside`() {
-    val (seam, _) = stitch(measured = true, hint = trueShift)
-    // 298 overlap rows, of which the bottom 48 are the button: a real count, not a guess.
-    assertTrue(seam.describe(), seam.revealedRows in 40..60)
-  }
+private val trueShift = 156f
+
+private fun fixture(name: String): File {
+  val resource =
+    checkNotNull(object {}.javaClass.getResource("/wear-edge-reveal/$name")) {
+      "missing fixture $name"
+    }
+  return File(resource.toURI())
 }

@@ -1,18 +1,18 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.HistoryListParams
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S9 — History recording (fake mode)**. Drives the [FakeDaemonMain] with a
@@ -28,12 +28,8 @@ import org.junit.Test
  * (it serializes as either an object with all-nullable fields or as `null`), not on any specific
  * branch/commit value.
  */
-class S9HistoryRecordingTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test
-  fun s9_history_recording_fake_mode() {
+val S9HistoryRecordingTest by testSuite {
+  test("s9 history recording fake mode") {
     val moduleBuildDir = File("build")
     val fixtureDir =
       File(moduleBuildDir, "daemon-harness/fixtures/s9").apply {
@@ -76,9 +72,9 @@ class S9HistoryRecordingTest {
       // Sidecar on disk — under <historyDir>/preview-1/<entryId>.json. The previewId "preview-1"
       // sanitises to itself (alnum + '-').
       val sidecarFile = File(File(historyDir, "preview-1"), "$entryId.json")
-      assertTrue("sidecar must exist on disk: $sidecarFile", sidecarFile.exists())
+      assertTrue(sidecarFile.exists(), "sidecar must exist on disk: $sidecarFile")
       val sidecarText = sidecarFile.readText()
-      assertTrue("sidecar must be valid JSON", sidecarText.startsWith("{"))
+      assertTrue(sidecarText.startsWith("{"), "sidecar must be valid JSON")
       // We re-decode to assert producer/trigger came through the disk write too.
       val parsedSidecar = json.parseToJsonElement(sidecarText).jsonObject
       assertEquals("daemon", parsedSidecar["producer"]?.jsonPrimitive?.contentOrNull)
@@ -94,7 +90,7 @@ class S9HistoryRecordingTest {
       // history/read resolves the PNG path.
       val read = client.historyRead(entryId, inline = false)
       assertNotNull(read.pngPath)
-      assertTrue("history/read pngPath must exist on disk", File(read.pngPath).exists())
+      assertTrue(File(read.pngPath).exists(), "history/read pngPath must exist on disk")
 
       // Tear down.
       val exitCode = client.shutdownAndExit()
@@ -111,3 +107,5 @@ class S9HistoryRecordingTest {
     }
   }
 }
+
+private val json = Json { ignoreUnknownKeys = true }

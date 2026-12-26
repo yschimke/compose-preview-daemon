@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Pins [NavigationRecordingScriptEvents] — the Android-only navigation script-event descriptor that
@@ -14,10 +14,8 @@ import org.junit.Test
  * reject unknown actions at the kind level without a payload-shape branch. Dispatch routing is
  * pinned in [AndroidRecordingSessionTest]; this test keeps the descriptor side honest.
  */
-class NavigationRecordingScriptEventsTest {
-
-  @Test
-  fun `descriptor advertises one navigation event id per wired action`() {
+val NavigationRecordingScriptEventsTest by testSuite {
+  test("descriptor advertises one navigation event id per wired action") {
     val descriptor = NavigationRecordingScriptEvents.descriptor
     assertEquals("navigation", descriptor.id.value)
     val ids = descriptor.recordingScriptEvents.map { it.id }.toSet()
@@ -33,11 +31,10 @@ class NavigationRecordingScriptEventsTest {
       ids,
     )
     val allSupported = descriptor.recordingScriptEvents.all { it.supported }
-    assertTrue("every wired navigation event id must advertise supported = true", allSupported)
+    assertTrue(allSupported, "every wired navigation event id must advertise supported = true")
   }
 
-  @Test
-  fun `wired event set covers deep-link back and the four predictive-back phases`() {
+  test("wired event set covers deep-link back and the four predictive-back phases") {
     assertEquals(
       listOf(
         "navigation.deepLink",
@@ -51,8 +48,7 @@ class NavigationRecordingScriptEventsTest {
     )
   }
 
-  @Test
-  fun `descriptors convenience list wraps the single descriptor`() {
+  test("descriptors convenience list wraps the single descriptor") {
     assertEquals(
       listOf(NavigationRecordingScriptEvents.descriptor),
       NavigationRecordingScriptEvents.descriptors,

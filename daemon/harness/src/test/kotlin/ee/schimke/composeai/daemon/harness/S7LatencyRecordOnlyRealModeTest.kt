@@ -1,13 +1,13 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
+import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Real-mode counterpart to [S7LatencyRecordOnlyTest] — runs 5 cold/warm renders against the real
@@ -22,17 +22,15 @@ import org.junit.Test
  * test fails on perf. The `notes` column tags rows as real-mode so the v3 drift consumer can
  * distinguish them from the fake-mode rows that share the CSV.
  */
-class S7LatencyRecordOnlyRealModeTest {
-
-  @Test
-  fun s7_latency_record_only_real_mode() {
-    Assume.assumeTrue(
-      "Skipping S7LatencyRecordOnlyRealModeTest — set -Pharness.host=real to enable.",
+val S7LatencyRecordOnlyRealModeTest by testSuite {
+  test("s7 latency record only real mode") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S7LatencyRecordOnlyRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S7LatencyRecordOnlyRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping S7LatencyRecordOnlyRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val previewId = "red-square"
@@ -87,7 +85,7 @@ class S7LatencyRecordOnlyRealModeTest {
       }
 
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S7LatencyRecordOnlyRealModeTest failed; daemon stderr:\n${client.dumpStderr()}",

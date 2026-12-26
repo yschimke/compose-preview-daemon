@@ -1,30 +1,28 @@
 package ee.schimke.composeai.daemon.client
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.SystemPropertyArgs
 import ee.schimke.composeai.daemon.config.DaemonProperties
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.concurrent.TimeUnit
-import org.junit.Test
 
 /**
  * A daemon's `-D` arguments stay inline until one would exceed Linux's per-argument `execve` limit
  * (`MAX_ARG_STRLEN`, 128 KiB), which `composeai.daemon.userClassDirs` does on a target with ~1,500
  * runtime jars (compose-ai-tools#5945). Then they all move to an argfile the launcher expands.
  */
-class SystemPropertyArgsTest {
-  @Test
-  fun `ordinary properties stay on the command line unchanged`() {
+val SystemPropertyArgsTest by testSuite {
+  test("ordinary properties stay on the command line unchanged") {
     val properties = mapOf("composeai.test.a" to "1", "composeai.test.b" to "two words")
     assertThat(SubprocessDaemonClientFactory.systemPropertyArgs(properties))
       .containsExactly("-Dcomposeai.test.a=1", "-Dcomposeai.test.b=two words")
       .inOrder()
   }
 
-  @Test
-  fun `a property past the execve limit reaches the JVM through an argfile`() {
+  test("a property past the execve limit reaches the JVM through an argfile") {
     val dirs =
       (0 until 1_500).joinToString(File.pathSeparator) {
         "/home/builder/.cache/bazel/execroot/workspace/bazel-out/k8-fastbuild/bin/third_party/lib$it/lib$it.jar"
@@ -60,8 +58,7 @@ class SystemPropertyArgsTest {
     }
   }
 
-  @Test
-  fun `sweepStaleArgFiles removes dead-PID and aged legacy argfiles while preserving live ones`() {
+  test("sweepStaleArgFiles removes dead-PID and aged legacy argfiles while preserving live ones") {
     val dir = Files.createTempDirectory("sweep-argfiles-test").toFile()
     try {
       val now = 1_000_000_000L
@@ -107,8 +104,7 @@ class SystemPropertyArgsTest {
     }
   }
 
-  @Test
-  fun `sweepStaleArgFiles skips top-level symlinks and never follows nested symlinks`() {
+  test("sweepStaleArgFiles skips top-level symlinks and never follows nested symlinks") {
     val tmp = Files.createTempDirectory("sweep-argfiles-symlink-test").toFile()
     val outsideDir = Files.createTempDirectory("sweep-argfiles-outside-dir").toFile()
     val outsideNestedDir = Files.createTempDirectory("sweep-argfiles-outside-nested").toFile()
@@ -157,8 +153,7 @@ class SystemPropertyArgsTest {
     }
   }
 
-  @Test
-  fun `deleteRecursivelyNoFollow refuses top-level symlinks`() {
+  test("deleteRecursivelyNoFollow refuses top-level symlinks") {
     val tmp = Files.createTempDirectory("delete-nofollow-top-test").toFile()
     val outside = Files.createTempDirectory("delete-nofollow-outside").toFile()
     val keep = File(outside, "keep.txt").apply { writeText("keep") }
@@ -176,8 +171,7 @@ class SystemPropertyArgsTest {
     }
   }
 
-  @Test
-  fun `extractArgFiles matches only composeai props and cp argfiles`() {
+  test("extractArgFiles matches only composeai props and cp argfiles") {
     val extracted =
       SystemPropertyArgs.extractArgFiles(
         listOf(

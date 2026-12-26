@@ -4,6 +4,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -15,7 +16,6 @@ dependencies {
   // the alpha `androidx.compose.remote.*` artifacts.
   api(libs.composeai.daemon.protocol)
   api(libs.kotlinx.serialization.json)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

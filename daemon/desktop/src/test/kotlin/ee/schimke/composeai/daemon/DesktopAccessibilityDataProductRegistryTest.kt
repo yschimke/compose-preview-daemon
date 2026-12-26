@@ -1,16 +1,15 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-class DesktopAccessibilityDataProductRegistryTest {
-  @Test
-  fun `producer writes parseable empty desktop payloads and removes stale overlays`() {
+val DesktopAccessibilityDataProductRegistryTest by testSuite {
+  test("producer writes parseable empty desktop payloads and removes stale overlays") {
     val root = Files.createTempDirectory("a11y").toFile()
     val previewDir = root.resolve("preview").apply { mkdirs() }
     val staleOverlay =
@@ -31,8 +30,7 @@ class DesktopAccessibilityDataProductRegistryTest {
     assertFalse(staleOverlay.exists())
   }
 
-  @Test
-  fun `registry advertises only desktop a11y products with their required transports`() {
+  test("registry advertises only desktop a11y products with their required transports") {
     val registry =
       DesktopAccessibilityDataProductRegistry(Files.createTempDirectory("a11y").toFile())
 
@@ -56,8 +54,7 @@ class DesktopAccessibilityDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `files extras and inline policy preserve the overlay as a PNG path`() {
+  test("files extras and inline policy preserve the overlay as a PNG path") {
     val root = Files.createTempDirectory("a11y").toFile()
     val previewDir = root.resolve("preview").apply { mkdirs() }
     val overlay =
@@ -87,12 +84,12 @@ class DesktopAccessibilityDataProductRegistryTest {
     assertEquals("image/png", extra.mediaType)
     assertEquals(3L, extra.sizeBytes)
   }
+}
 
-  @Suppress("UNCHECKED_CAST")
-  private fun <T> Any.call(name: String, vararg args: Any?): T {
-    val method =
-      javaClass.declaredMethods.single { it.name == name && it.parameterCount == args.size }
-    method.isAccessible = true
-    return method.invoke(this, *args) as T
-  }
+@Suppress("UNCHECKED_CAST")
+private fun <T> Any.call(name: String, vararg args: Any?): T {
+  val method =
+    javaClass.declaredMethods.single { it.name == name && it.parameterCount == args.size }
+  method.isAccessible = true
+  return method.invoke(this, *args) as T
 }

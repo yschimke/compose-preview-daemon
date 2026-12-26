@@ -1,12 +1,11 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.ByteBuffer
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Verifies the live-daemon `kind=LOTTIE` animated path: a [RenderSpec] carrying `kind="LOTTIE"`,
@@ -17,60 +16,65 @@ import org.junit.rules.TemporaryFolder
  *
  * The fixture `lottie/test-square.json` declares 30 frames at 30fps → a 1000ms intrinsic window.
  */
-class RenderEngineLottieGifTest {
-
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  @Test
-  fun lottieGifModeProducesAnimatedApng() {
-    val outputDir = tempFolder.newFolder("renders")
-    val engine = RenderEngine(outputDir = outputDir)
-    val spec =
-      RenderSpec(
-        previewId = "lottie__test",
-        renderMode = RenderEngine.LOTTIE_GIF_RENDER_MODE,
-        className = "",
-        functionName = "test-square.json",
-        kind = "LOTTIE",
-        assetPath = "lottie/test-square.json",
-        widthPx = 48,
-        heightPx = 48,
-        density = 1.0f,
-        showBackground = true,
-        outputBaseName = "lottie-test",
-      )
-
-    val result = engine.render(spec, requestId = 7L, classLoader = javaClass.classLoader)
-
-    val apngFile = File(result.artifact.pathOrNull()!!)
-    assertTrue(
-      "rendered APNG must exist and be non-empty",
-      apngFile.exists() && apngFile.length() > 0,
-    )
-    assertTrue(
-      "animated companion must be an `_animated.png`",
-      apngFile.name.endsWith("_animated.png"),
-    )
-
-    // 1000ms intrinsic / 40ms default interval → 25 frames, recorded in the APNG `acTL` chunk.
-    assertEquals(25, apngNumFrames(apngFile))
+val RenderEngineLottieGifTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
+    }
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("lottie gif mode produces animated apng") {
+        val outputDir = tempFolder.resolve("renders").apply { mkdirs() }
+        val engine = RenderEngine(outputDir = outputDir)
+        val spec =
+          RenderSpec(
+            previewId = "lottie__test",
+            renderMode = RenderEngine.LOTTIE_GIF_RENDER_MODE,
+            className = "",
+            functionName = "test-square.json",
+            kind = "LOTTIE",
+            assetPath = "lottie/test-square.json",
+            widthPx = 48,
+            heightPx = 48,
+            density = 1.0f,
+            showBackground = true,
+            outputBaseName = "lottie-test",
+          )
 
-  /** Read an APNG's `acTL` chunk and return its `numFrames` field. */
-  private fun apngNumFrames(file: File): Int {
-    val bytes = file.readBytes()
-    val marker = "acTL".toByteArray(Charsets.US_ASCII)
-    for (i in 8 until bytes.size - 8) {
-      if (
-        bytes[i] == marker[0] &&
-          bytes[i + 1] == marker[1] &&
-          bytes[i + 2] == marker[2] &&
-          bytes[i + 3] == marker[3]
-      ) {
-        // acTL data follows the 4-byte type: numFrames (4) then numPlays (4).
-        return ByteBuffer.wrap(bytes, i + 4, 4).int
+        val result =
+          engine.render(spec, requestId = 7L, classLoader = object {}.javaClass.classLoader)
+
+        val apngFile = File(result.artifact.pathOrNull()!!)
+        assertTrue(
+          apngFile.exists() && apngFile.length() > 0,
+          "rendered APNG must exist and be non-empty",
+        )
+        assertTrue(
+          apngFile.name.endsWith("_animated.png"),
+          "animated companion must be an `_animated.png`",
+        )
+
+        // 1000ms intrinsic / 40ms default interval → 25 frames, recorded in the APNG `acTL` chunk.
+        assertEquals(25, apngNumFrames(apngFile))
       }
     }
-    error("APNG has no acTL chunk: ${file.absolutePath}")
+}
+
+/** Read an APNG's `acTL` chunk and return its `numFrames` field. */
+private fun apngNumFrames(file: File): Int {
+  val bytes = file.readBytes()
+  val marker = "acTL".toByteArray(Charsets.US_ASCII)
+  for (i in 8 until bytes.size - 8) {
+    if (
+      bytes[i] == marker[0] &&
+        bytes[i + 1] == marker[1] &&
+        bytes[i + 2] == marker[2] &&
+        bytes[i + 3] == marker[3]
+    ) {
+      // acTL data follows the 4-byte type: numFrames (4) then numPlays (4).
+      return ByteBuffer.wrap(bytes, i + 4, 4).int
+    }
   }
+  error("APNG has no acTL chunk: ${file.absolutePath}")
 }

@@ -1,7 +1,8 @@
 package ee.schimke.composeai.daemon.harness
 
-import org.junit.Ignore
-import org.junit.Test
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.disable
+import de.infix.testBalloon.framework.core.testSuite
 
 /**
  * B2.3 desktop real-mode soak placeholder. Disabled — pulling this in is a follow-up; the B2.3 task
@@ -20,12 +21,12 @@ import org.junit.Test
  *
  * The "skip measurement" toggle does not exist yet — adding it is part of enabling this test. Until
  * then, the unit + fake-mode harness covers B2.3's wire-format contract end-to-end.
+ *
+ * Disabled: B2.3 real-mode soak — enable with the measurement-disable toggle (B2.4 follow-up).
  */
-@Ignore("B2.3 real-mode soak — enable with the measurement-disable toggle (B2.4 follow-up).")
-class B23SoakDesktopRealModeTest {
-
-  @Test
-  fun b23_soak_real_mode_desktop_measurement_overhead_under_10ms() {
-    // Placeholder. See class KDoc.
+val B23SoakDesktopRealModeTest by
+  testSuite(testConfig = TestConfig.disable()) {
+    test("b23 soak real mode desktop measurement overhead under 10ms") {
+      // Placeholder. See class KDoc.
+    }
   }
-}

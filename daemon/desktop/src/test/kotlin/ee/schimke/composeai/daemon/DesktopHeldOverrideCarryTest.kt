@@ -1,12 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.AmbientOverride
 import ee.schimke.composeai.daemon.protocol.AmbientStateOverride
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
  * Desktop twin of `RobolectricHostHeldOverrideCarryTest` — the held (interactive / recording) lane
@@ -17,21 +17,18 @@ import org.junit.Test
  * `touchOverlay`, `permissions`, `remoteCompose` and `launcherWidget` all fell out of a live
  * session's spec (yschimke/wear-m3-catalog#33).
  */
-class DesktopHeldOverrideCarryTest {
-
-  @Test
-  fun `held session keeps the baked variant seed when the viewer sends no knob`() {
+val DesktopHeldOverrideCarryTest by testSuite {
+  test("held session keeps the baked variant seed when the viewer sends no knob") {
     val spec = host().applyOverridesForTest(variantSpec(SPLIT_SEED), PreviewOverrides())
 
-    assertNotNull("the baked seed must survive the held-session merge", spec.overrides)
+    assertNotNull(spec.overrides, "the baked seed must survive the held-session merge")
     assertEquals(
       PreviewOverrideValue.BooleanValue(true),
       spec.overrides?.namedOverrides?.get("split"),
     )
   }
 
-  @Test
-  fun `an edited knob wins over the seed it shares a key with`() {
+  test("an edited knob wins over the seed it shares a key with") {
     val spec =
       host()
         .applyOverridesForTest(
@@ -54,14 +51,13 @@ class DesktopHeldOverrideCarryTest {
       spec.overrides?.namedOverrides?.get("label"),
     )
     assertEquals(
-      "an untouched seed must not be cleared by the edit",
       PreviewOverrideValue.BooleanValue(true),
       spec.overrides?.namedOverrides?.get("split"),
+      "an untouched seed must not be cleared by the edit",
     )
   }
 
-  @Test
-  fun `held session keeps the other extension fields the spec carried`() {
+  test("held session keeps the other extension fields the spec carried") {
     val spec =
       host()
         .applyOverridesForTest(
@@ -77,20 +73,19 @@ class DesktopHeldOverrideCarryTest {
     assertEquals(AmbientOverride(state = AmbientStateOverride.AMBIENT), spec.overrides?.ambient)
     assertEquals(true, spec.overrides?.touchOverlay)
   }
-
-  private fun host() = DesktopHost(previewSpecResolver = { variantSpec(SPLIT_SEED) })
-
-  /** What `renderSpecFromInfo` resolves for a `_VARIANT_split` preview. */
-  private fun variantSpec(carried: PreviewOverrides) =
-    RenderSpec(
-      previewId = "ee.example.SelectionButtonsKt.SwitchRow_VARIANT_split",
-      className = "ee.example.SelectionButtonsKt",
-      functionName = "SwitchRow",
-      overrides = carried,
-    )
-
-  private companion object {
-    val SPLIT_SEED =
-      PreviewOverrides(namedOverrides = mapOf("split" to PreviewOverrideValue.BooleanValue(true)))
-  }
 }
+
+private val SPLIT_SEED by lazy {
+  PreviewOverrides(namedOverrides = mapOf("split" to PreviewOverrideValue.BooleanValue(true)))
+}
+
+private fun host() = DesktopHost(previewSpecResolver = { variantSpec(SPLIT_SEED) })
+
+/** What `renderSpecFromInfo` resolves for a `_VARIANT_split` preview. */
+private fun variantSpec(carried: PreviewOverrides) =
+  RenderSpec(
+    previewId = "ee.example.SelectionButtonsKt.SwitchRow_VARIANT_split",
+    className = "ee.example.SelectionButtonsKt",
+    functionName = "SwitchRow",
+    overrides = carried,
+  )

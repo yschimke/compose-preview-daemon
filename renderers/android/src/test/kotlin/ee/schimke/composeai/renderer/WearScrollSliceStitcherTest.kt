@@ -1,5 +1,6 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsNode
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsTokens
 import ee.schimke.composeai.data.layoutinspector.FigmaSvgModel
@@ -8,95 +9,17 @@ import ee.schimke.composeai.data.layoutinspector.LayoutInspectorCurvedText
 import ee.schimke.composeai.data.layoutinspector.LayoutInspectorNode
 import ee.schimke.composeai.data.layoutinspector.LayoutInspectorSize
 import ee.schimke.composeai.data.layoutinspector.WearScrollSliceStitcher
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * Pure (no-render) coverage of the production [WearScrollSliceStitcher] — the chaining, de-dup, and
  * placement math. Lives in `renderer-android`'s test set because `data-layoutinspector-core`'s own
  * test source set doesn't compile under this toolchain (a pre-existing `PreviewSlotsTest` name).
  */
-class WearScrollSliceStitcherTest {
-  private val width = 100
-
-  private fun card(id: String, top: Int, h: Int = 40): LayoutInspectorNode =
-    LayoutInspectorNode(
-      nodeId = id,
-      component = "ColumnMeasurePolicy",
-      bounds = LayoutInspectorBounds(0, top, width, top + h),
-      size = LayoutInspectorSize(width, h),
-      tokens = ComposeSemanticsTokens(backgroundColor = "#FF332E3C"),
-    )
-
-  private fun sem(vararg rows: Pair<String, Int>): ComposeSemanticsNode =
-    ComposeSemanticsNode(
-      nodeId = "root",
-      boundsInRoot = "0,0,$width,$width",
-      children =
-        rows.map { (t, top) ->
-          ComposeSemanticsNode(nodeId = t, boundsInRoot = "0,$top,$width,${top + 18}", text = t)
-        },
-    )
-
-  /**
-   * A slice: a subcomposition container of cards, optional curved TimeText, and matching semantics.
-   */
-  private fun slice(
-    cards: List<LayoutInspectorNode>,
-    timeText: Boolean = false,
-    rows: List<Pair<String, Int>>,
-  ): WearScrollSliceStitcher.Slice {
-    val container =
-      LayoutInspectorNode(
-        nodeId = "container",
-        component = "LayoutNodeSubcompositionsState",
-        bounds = LayoutInspectorBounds(0, 0, width, width),
-        size = LayoutInspectorSize(width, width),
-        children = cards,
-      )
-    val rootChildren =
-      if (timeText)
-        listOf(
-          container,
-          LayoutInspectorNode(
-            nodeId = "clock",
-            component = "CurvedLayoutKt",
-            bounds = LayoutInspectorBounds(0, 0, width, width),
-            size = LayoutInspectorSize(width, width),
-            curvedTexts =
-              listOf(
-                LayoutInspectorCurvedText(
-                  text = "10:10",
-                  centerXPx = width / 2.0,
-                  centerYPx = width / 2.0,
-                  radiusPx = width / 2.0,
-                  startAngleRadians = 0.0,
-                  sweepRadians = 1.0,
-                  clockwise = true,
-                  fontSizePx = 12.0,
-                ),
-              ),
-          ),
-        )
-      else listOf(container)
-    val root =
-      LayoutInspectorNode(
-        nodeId = "frameRoot",
-        component = "RootMeasurePolicy",
-        bounds = LayoutInspectorBounds(0, 0, width, width),
-        size = LayoutInspectorSize(width, width),
-        children = rootChildren,
-      )
-    return WearScrollSliceStitcher.Slice(root, sem(*rows.toTypedArray()))
-  }
-
-  private fun LayoutInspectorNode.find(id: String): LayoutInspectorNode? =
-    if (nodeId == id) this else children.firstNotNullOfOrNull { it.find(id) }
-
-  @Test
-  fun `chains overlapping slices and de-dups items to true positions`() {
+val WearScrollSliceStitcherTest by testSuite {
+  test("chains overlapping slices and de-dups items to true positions") {
     // Slice 0 shows A@50,B@100; slice 1 (scrolled 50) shows B@50,C@100. Shared B fixes the offset.
     val s0 =
       slice(
@@ -124,8 +47,7 @@ class WearScrollSliceStitcherTest {
     assertEquals(width, out.width)
   }
 
-  @Test
-  fun `edge crescent is placed below the last item and the tall frame masks to a capsule`() {
+  test("edge crescent is placed below the last item and the tall frame masks to a capsule") {
     val s0 = slice(listOf(card("A", 20), card("B", 80)), rows = listOf("A" to 20, "B" to 80))
     val tall = List(6) { slice(listOf(card("r$it", 20)), rows = listOf("r$it" to 20)) }
     val out =
@@ -148,3 +70,79 @@ class WearScrollSliceStitcherTest {
     assertNull(model.roundClip)
   }
 }
+
+private val width = 100
+
+private fun card(id: String, top: Int, h: Int = 40): LayoutInspectorNode =
+  LayoutInspectorNode(
+    nodeId = id,
+    component = "ColumnMeasurePolicy",
+    bounds = LayoutInspectorBounds(0, top, width, top + h),
+    size = LayoutInspectorSize(width, h),
+    tokens = ComposeSemanticsTokens(backgroundColor = "#FF332E3C"),
+  )
+
+private fun sem(vararg rows: Pair<String, Int>): ComposeSemanticsNode =
+  ComposeSemanticsNode(
+    nodeId = "root",
+    boundsInRoot = "0,0,$width,$width",
+    children =
+      rows.map { (t, top) ->
+        ComposeSemanticsNode(nodeId = t, boundsInRoot = "0,$top,$width,${top + 18}", text = t)
+      },
+  )
+
+/**
+ * A slice: a subcomposition container of cards, optional curved TimeText, and matching semantics.
+ */
+private fun slice(
+  cards: List<LayoutInspectorNode>,
+  timeText: Boolean = false,
+  rows: List<Pair<String, Int>>,
+): WearScrollSliceStitcher.Slice {
+  val container =
+    LayoutInspectorNode(
+      nodeId = "container",
+      component = "LayoutNodeSubcompositionsState",
+      bounds = LayoutInspectorBounds(0, 0, width, width),
+      size = LayoutInspectorSize(width, width),
+      children = cards,
+    )
+  val rootChildren =
+    if (timeText)
+      listOf(
+        container,
+        LayoutInspectorNode(
+          nodeId = "clock",
+          component = "CurvedLayoutKt",
+          bounds = LayoutInspectorBounds(0, 0, width, width),
+          size = LayoutInspectorSize(width, width),
+          curvedTexts =
+            listOf(
+              LayoutInspectorCurvedText(
+                text = "10:10",
+                centerXPx = width / 2.0,
+                centerYPx = width / 2.0,
+                radiusPx = width / 2.0,
+                startAngleRadians = 0.0,
+                sweepRadians = 1.0,
+                clockwise = true,
+                fontSizePx = 12.0,
+              ),
+            ),
+        ),
+      )
+    else listOf(container)
+  val root =
+    LayoutInspectorNode(
+      nodeId = "frameRoot",
+      component = "RootMeasurePolicy",
+      bounds = LayoutInspectorBounds(0, 0, width, width),
+      size = LayoutInspectorSize(width, width),
+      children = rootChildren,
+    )
+  return WearScrollSliceStitcher.Slice(root, sem(*rows.toTypedArray()))
+}
+
+private fun LayoutInspectorNode.find(id: String): LayoutInspectorNode? =
+  if (nodeId == id) this else children.firstNotNullOfOrNull { it.find(id) }

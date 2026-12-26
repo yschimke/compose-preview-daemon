@@ -1,18 +1,18 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderMetrics
 import ee.schimke.composeai.daemon.protocol.RenderTier
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * D-harness.v2 Android counterpart of [S8CostModelMetricsRealModeTest] — verifies that the Android
@@ -27,17 +27,15 @@ import org.junit.Test
  *
  * **No baseline PNG.** Test asserts on the wire shape only.
  */
-class S8CostModelMetricsAndroidRealModeTest {
-
-  @Test
-  fun s8_cost_model_metrics_real_mode_android() {
-    Assume.assumeTrue(
-      "Skipping S8CostModelMetricsAndroidRealModeTest — set -Pharness.host=real to enable.",
+val S8CostModelMetricsAndroidRealModeTest by testSuite {
+  test("s8 cost model metrics real mode android") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S8CostModelMetricsAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S8CostModelMetricsAndroidRealModeTest — android variant; set -Ptarget=android.",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "android",
+      "Skipping S8CostModelMetricsAndroidRealModeTest — android variant; set -Ptarget=android.",
     )
 
     val previewId = "red-square"
@@ -75,23 +73,23 @@ class S8CostModelMetricsAndroidRealModeTest {
       //    on slow CI machines (Robolectric sandbox bootstrap is ~3-10s, but happens *before*
       //    the engine starts measuring).
       val tookMsField = params["tookMs"]
-      assertNotNull("renderFinished.tookMs must be present", tookMsField)
+      assertNotNull(tookMsField, "renderFinished.tookMs must be present")
       val tookMs = tookMsField!!.jsonPrimitive.contentOrNull?.toLongOrNull()
-      assertNotNull("renderFinished.tookMs must parse as Long: $tookMsField", tookMs)
+      assertNotNull(tookMs, "renderFinished.tookMs must parse as Long: $tookMsField")
       assertTrue(
+        tookMs!! in 1L..60_000L,
         "renderFinished.tookMs must be in [1, 60000] now that the wire path is plumbed: " +
           "got $tookMs (wall-clock the harness measured: $wallClockMs ms)",
-        tookMs!! in 1L..60_000L,
       )
 
       // 2. Wire-level metrics: B2.3 — the four cost-model fields must populate
       //    `renderFinished.metrics` on the Android target too.
       val wireMetrics = params["metrics"]
-      assertNotNull("renderFinished.metrics must be populated post-B2.3 (android)", wireMetrics)
+      assertNotNull(wireMetrics, "renderFinished.metrics must be populated post-B2.3 (android)")
       assertNotEquals(
-        "renderFinished.metrics must not be JsonNull (android)",
         JsonNull,
         wireMetrics,
+        "renderFinished.metrics must not be JsonNull (android)",
       )
       val metricsObj = wireMetrics!!.jsonObject
       val heapAfterGcMb =
@@ -105,22 +103,22 @@ class S8CostModelMetricsAndroidRealModeTest {
           ?.toLongOrNull()
       val sandboxAgeMs =
         metricsObj[RenderMetrics.KEY_SANDBOX_AGE_MS]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
-      assertNotNull("metrics.heapAfterGcMb must be a Long", heapAfterGcMb)
-      assertNotNull("metrics.nativeHeapMb must be a Long", nativeHeapMb)
-      assertNotNull("metrics.sandboxAgeRenders must be a Long", sandboxAgeRenders)
-      assertNotNull("metrics.sandboxAgeMs must be a Long", sandboxAgeMs)
+      assertNotNull(heapAfterGcMb, "metrics.heapAfterGcMb must be a Long")
+      assertNotNull(nativeHeapMb, "metrics.nativeHeapMb must be a Long")
+      assertNotNull(sandboxAgeRenders, "metrics.sandboxAgeRenders must be a Long")
+      assertNotNull(sandboxAgeMs, "metrics.sandboxAgeMs must be a Long")
       assertTrue(
-        "metrics.heapAfterGcMb in [1, 8192] for a real android render: got $heapAfterGcMb",
         heapAfterGcMb!! in 1L..8192L,
+        "metrics.heapAfterGcMb in [1, 8192] for a real android render: got $heapAfterGcMb",
       )
       assertTrue(
-        "metrics.nativeHeapMb >= 0 (0 if non-HotSpot fallback): got $nativeHeapMb",
         nativeHeapMb!! >= 0L,
+        "metrics.nativeHeapMb >= 0 (0 if non-HotSpot fallback): got $nativeHeapMb",
       )
-      assertEquals("first render's sandboxAgeRenders must be 1", 1L, sandboxAgeRenders)
+      assertEquals(1L, sandboxAgeRenders, "first render's sandboxAgeRenders must be 1")
       assertTrue(
-        "metrics.sandboxAgeMs must be non-negative: got $sandboxAgeMs",
         sandboxAgeMs!! >= 0L,
+        "metrics.sandboxAgeMs must be non-negative: got $sandboxAgeMs",
       )
 
       val recorder = LatencyRecorder(csvFile = HarnessTestSupport.LATENCY_CSV)
@@ -135,7 +133,7 @@ class S8CostModelMetricsAndroidRealModeTest {
       )
 
       val exitCode = client.shutdownAndExit(timeout = 60.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S8CostModelMetricsAndroidRealModeTest failed; daemon stderr:\n${client.dumpStderr()}",

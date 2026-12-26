@@ -1,13 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderMetrics
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-class SandboxLifecycleTest {
-  @Test
-  fun `sampled metrics read the heap only for fresh samples and reset restarts cadence`() {
+val SandboxLifecycleTest by testSuite {
+  test("sampled metrics read the heap only for fresh samples and reset restarts cadence") {
     val stats = SandboxLifecycleStats()
     var collections = 0
     val results =
@@ -29,8 +28,7 @@ class SandboxLifecycleTest {
     assertEquals(1L, next[RenderMetrics.KEY_SANDBOX_AGE_RENDERS])
   }
 
-  @Test
-  fun `stats count renders and reset both counters`() {
+  test("stats count renders and reset both counters") {
     val stats = SandboxLifecycleStats(System.nanoTime() - 25_000_000L)
 
     assertTrue(stats.ageMs() >= 20)
@@ -44,8 +42,7 @@ class SandboxLifecycleTest {
     assertTrue(stats.ageMs() < 1_000)
   }
 
-  @Test
-  fun `measurement reports the complete wire contract and advances sandbox age`() {
+  test("measurement reports the complete wire contract and advances sandbox age") {
     val stats = SandboxLifecycleStats()
 
     val first = SandboxMeasurement.collect(stats, tookMs = 17)
@@ -68,58 +65,53 @@ class SandboxLifecycleTest {
     assertTrue(first.getValue(RenderMetrics.KEY_NATIVE_HEAP_MB) >= 0)
   }
 
-  @Test
-  fun `measuring does not collect garbage`() {
+  test("measuring does not collect garbage") {
     val before = gcCount()
     repeat(5) { SandboxMeasurement.collect(SandboxLifecycleStats(), tookMs = 1) }
     // Allocation may trigger an ordinary young collection, but five explicit full collections
     // would show up as at least five; a JVM idle enough to run none is the common case.
-    assertTrue("measurement requested collections", gcCount() - before < 5)
+    assertTrue(gcCount() - before < 5, "measurement requested collections")
   }
 
-  @Test
-  fun `heap after the last GC is reported without requesting one`() {
+  test("heap after the last GC is reported without requesting one") {
     System.gc()
     val after = heapAfterLastGcMb()
     assertTrue(after > 0)
     val used =
       java.lang.management.ManagementFactory.getMemoryMXBean().heapMemoryUsage.used / (1024 * 1024)
-    assertTrue("post-GC heap $after MB above current use $used MB plus slack", after <= used + 64)
+    assertTrue(after <= used + 64, "post-GC heap $after MB above current use $used MB plus slack")
   }
 
-  @Test
-  fun `the idle collector collects once renders stop, and each render pushes it back`() {
+  test("the idle collector collects once renders stop, and each render pushes it back") {
     val before = gcCount()
     IdleCollector.renderCompleted(delayMs = 400, everyRenders = 0)
     Thread.sleep(150)
     IdleCollector.renderCompleted(delayMs = 400, everyRenders = 0)
     Thread.sleep(150)
-    assertEquals("collected while renders were still arriving", before, gcCount())
+    assertEquals(before, gcCount(), "collected while renders were still arriving")
     Thread.sleep(600)
-    assertTrue("no collection after renders stopped", gcCount() > before)
+    assertTrue(gcCount() > before, "no collection after renders stopped")
   }
 
-  @Test
-  fun `a daemon that never goes idle still collects every N renders`() {
+  test("a daemon that never goes idle still collects every N renders") {
     val before = gcCount()
     // Idle collection off: only the render count can trigger one.
     repeat(5) { IdleCollector.renderCompleted(delayMs = 0, everyRenders = 1) }
     val deadline = System.nanoTime() + 5_000_000_000L
     while (gcCount() == before && System.nanoTime() < deadline) Thread.sleep(20)
-    assertTrue("back-to-back renders never collected", gcCount() > before)
+    assertTrue(gcCount() > before, "back-to-back renders never collected")
   }
 
-  @Test
-  fun `the render-count collection lands on every Nth render and 0 disables it`() {
+  test("the render-count collection lands on every Nth render and 0 disables it") {
     assertEquals(
       listOf(100L, 200L),
       (1L..250L).filter { IdleCollector.shouldCollectNow(it, everyRenders = 100) },
     )
     assertTrue((1L..250L).none { IdleCollector.shouldCollectNow(it, everyRenders = 0) })
   }
-
-  private fun gcCount(): Long =
-    java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().sumOf {
-      it.collectionCount.coerceAtLeast(0)
-    }
 }
+
+private fun gcCount(): Long =
+  java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().sumOf {
+    it.collectionCount.coerceAtLeast(0)
+  }

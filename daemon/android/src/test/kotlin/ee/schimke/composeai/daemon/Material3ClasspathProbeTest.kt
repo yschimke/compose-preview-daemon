@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * The daemon's Material 3 usage — the theme capture and the `compose/theme` payload — is optional
@@ -22,19 +22,16 @@ import org.junit.Test
  * covered end-to-end by the `wear-os-samples` legs of the Integration workflow, which are the
  * Material-3-less consumers that regressed.
  */
-class Material3ClasspathProbeTest {
-
-  @Test
-  fun `reports material3 present on a loader that has it`() {
+val Material3ClasspathProbeTest by testSuite {
+  test("reports material3 present on a loader that has it") {
     // This module's own test classpath does carry Material 3.
-    assertTrue(material3OnClasspath(javaClass.classLoader!!))
+    assertTrue(material3OnClasspath(object {}.javaClass.classLoader!!))
   }
 
-  @Test
-  fun `reports material3 absent on a loader that hides it`() {
+  test("reports material3 absent on a loader that hides it") {
     // Stands in for a Wear / foundation-only consumer's render classpath.
     val hidden =
-      object : ClassLoader(javaClass.classLoader) {
+      object : ClassLoader(object {}.javaClass.classLoader) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
           if (name.startsWith("androidx.compose.material3.")) throw ClassNotFoundException(name)
           return super.loadClass(name, resolve)

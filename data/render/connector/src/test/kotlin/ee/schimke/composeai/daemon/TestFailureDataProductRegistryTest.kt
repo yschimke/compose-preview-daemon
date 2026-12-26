@@ -1,16 +1,15 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class TestFailureDataProductRegistryTest {
-  @Test
-  fun `capability advertises inline fetchable failure product`() {
+val TestFailureDataProductRegistryTest by testSuite {
+  test("capability advertises inline fetchable failure product") {
     val registry = TestFailureDataProductRegistry()
 
     val cap = registry.capabilities.single()
@@ -22,8 +21,7 @@ class TestFailureDataProductRegistryTest {
     assertTrue(!cap.requiresRerender)
   }
 
-  @Test
-  fun `fetch returns not available before a failure lands`() {
+  test("fetch returns not available before a failure lands") {
     val registry = TestFailureDataProductRegistry()
 
     assertEquals(
@@ -37,8 +35,7 @@ class TestFailureDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `onRenderFailed stores a failure postmortem payload`() {
+  test("onRenderFailed stores a failure postmortem payload") {
     val registry = TestFailureDataProductRegistry()
     val cause =
       IllegalStateException("Missing PreviewParameter value").also {
@@ -77,8 +74,7 @@ class TestFailureDataProductRegistryTest {
     assertEquals("false", snapshot["valuesCaptured"]!!.jsonPrimitive.content)
   }
 
-  @Test
-  fun `successful render clears stale failure`() {
+  test("successful render clears stale failure") {
     val registry = TestFailureDataProductRegistry()
     registry.onRenderFailed(previewId = "preview", cause = IllegalStateException("boom"))
 
@@ -98,8 +94,7 @@ class TestFailureDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `attachments are empty because failures are fetched after renderFailed`() {
+  test("attachments are empty because failures are fetched after renderFailed") {
     val registry = TestFailureDataProductRegistry()
     registry.onRenderFailed(previewId = "preview", cause = IllegalStateException("boom"))
 

@@ -39,6 +39,7 @@ plugins {
   id("org.jetbrains.kotlin.multiplatform")
   alias(libs.plugins.compose.multiplatform)
   id("org.jetbrains.kotlin.plugin.compose")
+  id("composeai.testballoon-conventions")
 }
 
 kotlin {
@@ -82,7 +83,6 @@ kotlin {
     jvmTest.dependencies {
       implementation(libs.jetbrains.compose.runtime)
       implementation(libs.jetbrains.compose.ui)
-      implementation(libs.junit)
     }
     wasmJsMain.dependencies {
       // `api`, not `compileOnly`, on Wasm alone. A Wasm library is a klib, and a project compiling

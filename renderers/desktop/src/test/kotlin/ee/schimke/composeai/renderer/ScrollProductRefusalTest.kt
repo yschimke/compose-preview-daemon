@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Fixture for the refusal tests below: no scrollable anywhere in the composition, so the LONG / GIF
@@ -31,95 +30,99 @@ fun NoScrollableFixture() {
  * (RobolectricRenderTest's `productFellThrough`): write the structured `.error.json` sidecar
  * instead. Primary captures (`renders/<id>.png`) keep the "produce SOMETHING on disk" fall-through.
  */
-class ScrollProductRefusalTest {
-
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  private val fixtureClass = "ee.schimke.composeai.renderer.ScrollProductRefusalTestKt"
-
-  private fun rendererArgs(outputFile: File, scrollMode: String): Array<String> =
-    arrayOf(
-      fixtureClass,
-      "NoScrollableFixture",
-      "100",
-      "160",
-      "1.0",
-      "true",
-      "0",
-      outputFile.absolutePath,
-      "", // wrapperClassName
-      "false", // wrapWidth
-      "false", // wrapHeight
-      "", // previewParameterProviderFqn
-      "0", // previewParameterLimit
-      "", // localeTag
-      scrollMode,
-      "VERTICAL",
-      "0", // scrollMaxScrollPx
-      "0", // scrollFrameIntervalMs
-    )
-
-  @Test
-  fun `gif data product with no scrollable writes an error sidecar, not png bytes into the gif`() {
-    val previewsRoot = tempFolder.newFolder("compose-previews")
-    val outputFile = previewsRoot.resolve("data/render-scroll-gif/NoScrollableFixture.gif")
-
-    main(rendererArgs(outputFile, scrollMode = "GIF"))
-
-    assertFalse("no .gif must be written when capture declined", outputFile.exists())
-    val sidecar = File(outputFile.parentFile, outputFile.name + ".error.json")
-    assertTrue("structured error sidecar must be written", sidecar.exists())
-    val json = sidecar.readText()
-    assertTrue(json.contains("compose-preview-error/v1"))
-    assertTrue(json.contains("no scrollable composable found"))
-    assertTrue(json.contains("refusing to"))
-    assertTrue(json.contains("data product path"))
+val ScrollProductRefusalTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
+    }
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test(
+        "gif data product with no scrollable writes an error sidecar, not png bytes into the gif",
+      ) {
+        val previewsRoot = tempFolder.resolve("compose-previews").apply { mkdirs() }
+        val outputFile = previewsRoot.resolve("data/render-scroll-gif/NoScrollableFixture.gif")
 
-  @Test
-  fun `long data product with no scrollable writes an error sidecar, not the unscrolled frame`() {
-    val previewsRoot = tempFolder.newFolder("compose-previews")
-    val outputFile = previewsRoot.resolve("data/render-scroll-long/NoScrollableFixture.png")
+        main(rendererArgs(outputFile, scrollMode = "GIF"))
 
-    main(rendererArgs(outputFile, scrollMode = "LONG"))
+        assertFalse(outputFile.exists(), "no .gif must be written when capture declined")
+        val sidecar = File(outputFile.parentFile, outputFile.name + ".error.json")
+        assertTrue(sidecar.exists(), "structured error sidecar must be written")
+        val json = sidecar.readText()
+        assertTrue(json.contains("compose-preview-error/v1"))
+        assertTrue(json.contains("no scrollable composable found"))
+        assertTrue(json.contains("refusing to"))
+        assertTrue(json.contains("data product path"))
+      }
 
-    assertFalse("no long-scroll PNG must be written when capture declined", outputFile.exists())
-    val sidecar = File(outputFile.parentFile, outputFile.name + ".error.json")
-    assertTrue("structured error sidecar must be written", sidecar.exists())
-    assertTrue(sidecar.readText().contains("no scrollable composable found"))
-  }
+      test(
+        "long data product with no scrollable writes an error sidecar, not the unscrolled frame",
+      ) {
+        val previewsRoot = tempFolder.resolve("compose-previews").apply { mkdirs() }
+        val outputFile = previewsRoot.resolve("data/render-scroll-long/NoScrollableFixture.png")
 
-  @Test
-  fun `refusal deletes a stale product left behind by a previous fall-through`() {
-    val previewsRoot = tempFolder.newFolder("compose-previews")
-    val outputFile = previewsRoot.resolve("data/render-scroll-gif/NoScrollableFixture.gif")
-    outputFile.parentFile.mkdirs()
-    // A PNG-bytes-in-.gif artefact from a run predating the refusal — must not survive.
-    outputFile.writeBytes(byteArrayOf(1, 2, 3))
+        main(rendererArgs(outputFile, scrollMode = "LONG"))
 
-    main(rendererArgs(outputFile, scrollMode = "GIF"))
+        assertFalse(outputFile.exists(), "no long-scroll PNG must be written when capture declined")
+        val sidecar = File(outputFile.parentFile, outputFile.name + ".error.json")
+        assertTrue(sidecar.exists(), "structured error sidecar must be written")
+        assertTrue(sidecar.readText().contains("no scrollable composable found"))
+      }
 
-    assertFalse("stale mislabelled product must be deleted", outputFile.exists())
-    assertTrue(File(outputFile.parentFile, outputFile.name + ".error.json").exists())
-  }
+      test("refusal deletes a stale product left behind by a previous fall-through") {
+        val previewsRoot = tempFolder.resolve("compose-previews").apply { mkdirs() }
+        val outputFile = previewsRoot.resolve("data/render-scroll-gif/NoScrollableFixture.gif")
+        outputFile.parentFile.mkdirs()
+        // A PNG-bytes-in-.gif artefact from a run predating the refusal — must not survive.
+        outputFile.writeBytes(byteArrayOf(1, 2, 3))
 
-  @Test
-  fun `primary capture keeps the single-frame fall-through`() {
-    val previewsRoot = tempFolder.newFolder("compose-previews")
-    val outputFile = previewsRoot.resolve("renders/NoScrollableFixture.png")
+        main(rendererArgs(outputFile, scrollMode = "GIF"))
 
-    main(rendererArgs(outputFile, scrollMode = "LONG"))
+        assertFalse(outputFile.exists(), "stale mislabelled product must be deleted")
+        assertTrue(File(outputFile.parentFile, outputFile.name + ".error.json").exists())
+      }
 
-    assertTrue("capture path still falls through to a single frame", outputFile.exists())
-    assertTrue(outputFile.length() > 0)
-    assertFalse(File(outputFile.parentFile, outputFile.name + ".error.json").exists())
-  }
+      test("primary capture keeps the single-frame fall-through") {
+        val previewsRoot = tempFolder.resolve("compose-previews").apply { mkdirs() }
+        val outputFile = previewsRoot.resolve("renders/NoScrollableFixture.png")
 
-  @Test
-  fun `isDataProductOutput matches the data grandparent convention`() {
-    assertTrue(isDataProductOutput(File("/x/data/render-scroll-gif/a.gif")))
-    assertTrue(isDataProductOutput(File("/x/data/render-scroll-long/a.png")))
-    assertFalse(isDataProductOutput(File("/x/renders/a.png")))
-    assertFalse(isDataProductOutput(File("a.png")))
-  }
+        main(rendererArgs(outputFile, scrollMode = "LONG"))
+
+        assertTrue(outputFile.exists(), "capture path still falls through to a single frame")
+        assertTrue(outputFile.length() > 0)
+        assertFalse(File(outputFile.parentFile, outputFile.name + ".error.json").exists())
+      }
+
+      test("isDataProductOutput matches the data grandparent convention") {
+        assertTrue(isDataProductOutput(File("/x/data/render-scroll-gif/a.gif")))
+        assertTrue(isDataProductOutput(File("/x/data/render-scroll-long/a.png")))
+        assertFalse(isDataProductOutput(File("/x/renders/a.png")))
+        assertFalse(isDataProductOutput(File("a.png")))
+      }
+    }
 }
+
+private val fixtureClass = "ee.schimke.composeai.renderer.ScrollProductRefusalTestKt"
+
+private fun rendererArgs(outputFile: File, scrollMode: String): Array<String> =
+  arrayOf(
+    fixtureClass,
+    "NoScrollableFixture",
+    "100",
+    "160",
+    "1.0",
+    "true",
+    "0",
+    outputFile.absolutePath,
+    "", // wrapperClassName
+    "false", // wrapWidth
+    "false", // wrapHeight
+    "", // previewParameterProviderFqn
+    "0", // previewParameterLimit
+    "", // localeTag
+    scrollMode,
+    "VERTICAL",
+    "0", // scrollMaxScrollPx
+    "0", // scrollFrameIntervalMs
+  )

@@ -4,12 +4,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
-class SemanticsConfigurationWireValueTest {
-  @Test
-  fun `wire value is independent of semantics property insertion order`() {
+val SemanticsConfigurationWireValueTest by testSuite {
+  test("wire value is independent of semantics property insertion order") {
     val roleFirst =
       SemanticsConfiguration().apply {
         this[SemanticsProperties.Role] = Role.Image
@@ -31,8 +30,7 @@ class SemanticsConfigurationWireValueTest {
     )
   }
 
-  @Test
-  fun `wire value preserves authored strings that resemble runtime identities`() {
+  test("wire value preserves authored strings that resemble runtime identities") {
     val custom = SemanticsPropertyKey<String>("Custom")
     val configuration = SemanticsConfiguration().apply { this[custom] = "account.name@abcdef.com" }
 
@@ -42,8 +40,7 @@ class SemanticsConfigurationWireValueTest {
     )
   }
 
-  @Test
-  fun `wire value canonicalizes short runtime identities from non-string values`() {
+  test("wire value canonicalizes short runtime identities from non-string values") {
     val custom = SemanticsPropertyKey<Any>("Custom")
     val runtimeValue =
       object {
@@ -57,8 +54,7 @@ class SemanticsConfigurationWireValueTest {
     )
   }
 
-  @Test
-  fun `wire value uses property value to break duplicate name ties`() {
+  test("wire value uses property value to break duplicate name ties") {
     val firstKey = SemanticsPropertyKey<String>("Flag")
     val secondKey = SemanticsPropertyKey<String>("Flag")
     val configuration =
@@ -78,8 +74,7 @@ class SemanticsConfigurationWireValueTest {
     assertEquals("{Flag=a, Flag=b}", ComposeLayoutInspector.canonicalWireValue(configuration))
   }
 
-  @Test
-  fun `runtime identity normalization preserves embedded and whole-key boundaries`() {
+  test("runtime identity normalization preserves embedded and whole-key boundaries") {
     val cases =
       listOf(
         "plain diagnostic value" to "plain diagnostic value",
@@ -99,9 +94,9 @@ class SemanticsConfigurationWireValueTest {
             }
         }
       assertEquals(
-        raw,
         "{Custom=$expected}",
         ComposeLayoutInspector.canonicalWireValue(configuration),
+        raw,
       )
     }
     val configuration =

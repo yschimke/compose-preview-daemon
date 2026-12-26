@@ -8,6 +8,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -17,7 +18,6 @@ dependencies {
   implementation(project(":data-recomposition-extractor"))
   implementation(libs.jetbrains.compose.runtime)
   implementation(libs.jetbrains.compose.ui)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

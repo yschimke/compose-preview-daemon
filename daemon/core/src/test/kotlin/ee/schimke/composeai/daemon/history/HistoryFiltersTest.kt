@@ -1,15 +1,13 @@
 package ee.schimke.composeai.daemon.history
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-class HistoryFiltersTest {
-
-  @Test
-  fun matches_uses_only_entry_fields_shared_by_all_sources() {
+val HistoryFiltersTest by testSuite {
+  test("matches uses only entry fields shared by all sources") {
     val local = entry(id = "local", sourceKind = "fs", sourceId = "fs:/history")
     val git =
       local.copy(id = "git", source = HistorySourceInfo(kind = "git", id = "git:preview/main"))
@@ -33,8 +31,7 @@ class HistoryFiltersTest {
     assertFalse(HistoryFilters.matches(local, shared.copy(sourceKind = "git")))
   }
 
-  @Test
-  fun matches_supports_short_commit_and_branch_regex() {
+  test("matches supports short commit and branch regex") {
     val matching =
       entry(branch = "codex/history-filters", commit = "abcdef012345", short = "abcdef0")
 
@@ -43,13 +40,11 @@ class HistoryFiltersTest {
     assertFalse(HistoryFilters.matches(matching, HistoryFilter(branchPattern = "main")))
   }
 
-  @Test
-  fun ref_is_routing_only_not_a_match_clause() {
+  test("ref is routing only not a match clause") {
     assertTrue(HistoryFilters.matches(entry(), HistoryFilter(ref = "refs/heads/preview/main")))
   }
 
-  @Test
-  fun paginate_returns_limit_bounded_slice_and_cursor_after_last_entry() {
+  test("paginate returns limit bounded slice and cursor after last entry") {
     val entries = (1..4).map { i -> entry(id = "id-$i", timestamp = "2026-04-30T10:0$i:00Z") }
 
     val first = HistoryFilters.paginate(entries, HistoryFilter(limit = 2))
@@ -62,36 +57,35 @@ class HistoryFiltersTest {
     assertNull(second.nextCursor)
   }
 
-  @Test
-  fun invalid_cursor_returns_empty_tail() {
+  test("invalid cursor returns empty tail") {
     val page = HistoryFilters.paginate(listOf(entry()), HistoryFilter(cursor = "not base64"))
 
     assertEquals(emptyList<HistoryEntry>(), page.entries)
     assertNull(page.nextCursor)
   }
-
-  private fun entry(
-    id: String = "id-1",
-    timestamp: String = "2026-04-30T10:12:34Z",
-    branch: String = "codex/history",
-    commit: String = "abcdef012345",
-    short: String = "abcdef0",
-    sourceKind: String = "fs",
-    sourceId: String = "fs:/history",
-  ): HistoryEntry =
-    HistoryEntry(
-      id = id,
-      previewId = "com.example.Card",
-      module = ":app",
-      timestamp = timestamp,
-      pngHash = "hash-$id",
-      pngSize = 12L,
-      pngPath = "$id.png",
-      producer = "daemon",
-      trigger = "renderNow",
-      source = HistorySourceInfo(kind = sourceKind, id = sourceId),
-      worktree = WorktreeInfo(path = "/repo", id = "repo", agentId = "agent-1"),
-      git = GitInfo(branch = branch, commit = commit, shortCommit = short, dirty = false),
-      renderTookMs = 7L,
-    )
 }
+
+private fun entry(
+  id: String = "id-1",
+  timestamp: String = "2026-04-30T10:12:34Z",
+  branch: String = "codex/history",
+  commit: String = "abcdef012345",
+  short: String = "abcdef0",
+  sourceKind: String = "fs",
+  sourceId: String = "fs:/history",
+): HistoryEntry =
+  HistoryEntry(
+    id = id,
+    previewId = "com.example.Card",
+    module = ":app",
+    timestamp = timestamp,
+    pngHash = "hash-$id",
+    pngSize = 12L,
+    pngPath = "$id.png",
+    producer = "daemon",
+    trigger = "renderNow",
+    source = HistorySourceInfo(kind = sourceKind, id = sourceId),
+    worktree = WorktreeInfo(path = "/repo", id = "repo", agentId = "agent-1"),
+    git = GitInfo(branch = branch, commit = commit, shortCommit = short, dirty = false),
+    renderTookMs = 7L,
+  )

@@ -1,30 +1,23 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
 
 /** The rule that decides whether a manifest's captures name the daemon's still (#6114). */
-class DeclaredRenderOutputTest {
-
-  private fun captures(vararg json: String): List<JsonObject> = json.map {
-    Json.parseToJsonElement(it).jsonObject
-  }
-
-  @Test
-  fun `a single plain capture names the still`() {
+val DeclaredRenderOutputTest by testSuite {
+  test("a single plain capture names the still") {
     assertEquals(
       "renders/Foo.png",
       DeclaredRenderOutput.stillOutput(captures("""{"renderOutput": "renders/Foo.png"}""")),
     )
   }
 
-  @Test
-  fun `settle, a static scroll and bookkeeping fields still describe the still`() {
+  test("settle, a static scroll and bookkeeping fields still describe the still") {
     assertEquals(
       "renders/Foo_SCROLL_end.png",
       DeclaredRenderOutput.stillOutput(
@@ -36,8 +29,7 @@ class DeclaredRenderOutputTest {
     )
   }
 
-  @Test
-  fun `null-valued fields do not count as behaviour`() {
+  test("null-valued fields do not count as behaviour") {
     assertEquals(
       "renders/Foo.png",
       DeclaredRenderOutput.stillOutput(
@@ -46,8 +38,7 @@ class DeclaredRenderOutputTest {
     )
   }
 
-  @Test
-  fun `a still beside a GIF capture is still unambiguous`() {
+  test("a still beside a GIF capture is still unambiguous") {
     assertEquals(
       "lottie/Foo.png",
       DeclaredRenderOutput.stillOutput(
@@ -59,8 +50,7 @@ class DeclaredRenderOutputTest {
     )
   }
 
-  @Test
-  fun `two candidate stills have no honest answer`() {
+  test("two candidate stills have no honest answer") {
     assertNull(
       DeclaredRenderOutput.stillOutput(
         captures(
@@ -71,8 +61,7 @@ class DeclaredRenderOutputTest {
     )
   }
 
-  @Test
-  fun `time steps, interactions and unknown fields are not the still`() {
+  test("time steps, interactions and unknown fields are not the still") {
     for (capture in
       listOf(
         """{"renderOutput": "renders/Foo_TIME_500ms.png", "advanceTimeMillis": 500}""",
@@ -80,12 +69,11 @@ class DeclaredRenderOutputTest {
         """{"renderOutput": "renders/Foo.png", "aFieldFromTheFuture": {}}""",
         """{"renderOutput": "renders/Foo.png", "scroll": {"mode": "LONG"}}""",
       )) {
-      assertNull(capture, DeclaredRenderOutput.stillOutput(captures(capture)))
+      assertNull(DeclaredRenderOutput.stillOutput(captures(capture)), capture)
     }
   }
 
-  @Test
-  fun `a non-PNG or empty output is never written as a PNG`() {
+  test("a non-PNG or empty output is never written as a PNG") {
     assertNull(
       DeclaredRenderOutput.stillOutput(captures("""{"renderOutput": "renders/Foo.gif"}""")),
     )
@@ -94,8 +82,7 @@ class DeclaredRenderOutputTest {
     assertNull(DeclaredRenderOutput.stillOutput(emptyList()))
   }
 
-  @Test
-  fun `a row is suffixed before the extension of the leaf`() {
+  test("a row is suffixed before the extension of the leaf") {
     assertEquals("renders/Foo_Dark.png", DeclaredRenderOutput.forRow("renders/Foo.png", "Dark"))
     assertEquals(
       "renders/a.b/Foo_PARAM_2.png",
@@ -104,8 +91,7 @@ class DeclaredRenderOutputTest {
     assertEquals("renders/Foo.png", DeclaredRenderOutput.forRow("renders/Foo.png", null))
   }
 
-  @Test
-  fun `a relative output resolves against the manifest directory, an absolute one is kept`() {
+  test("a relative output resolves against the manifest directory, an absolute one is kept") {
     val manifestDir = File("/work/bazel-out/previews")
     assertEquals(
       File("/work/bazel-out/previews/renders/Foo.png"),
@@ -121,12 +107,15 @@ class DeclaredRenderOutputTest {
     )
   }
 
-  @Test
-  fun `a Spec target round-trips its output path and still decodes without one`() {
+  test("a Spec target round-trips its output path and still decodes without one") {
     val spec = RenderSpec(className = "a.B", functionName = "c")
     val withPath = RenderTarget.Spec(spec, outputPath = "/out/Foo.png")
     assertEquals(withPath, RenderTarget.decode(RenderTarget.encode(withPath)))
     val legacy = RenderTarget.Spec(spec)
     assertNull((RenderTarget.decode(RenderTarget.encode(legacy)) as RenderTarget.Spec).outputPath)
   }
+}
+
+private fun captures(vararg json: String): List<JsonObject> = json.map {
+  Json.parseToJsonElement(it).jsonObject
 }

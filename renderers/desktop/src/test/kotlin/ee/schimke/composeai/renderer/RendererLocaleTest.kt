@@ -1,12 +1,12 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.Locale
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Unit coverage for the `localeTag` → JVM-default-`Locale` half of the batch renderer's locale
@@ -20,10 +20,8 @@ import org.junit.Test
  * reaches `stringResource(...)` on the batch `composePreviewRender` pipeline — the case that
  * previously rendered every locale identical to English.
  */
-class RendererLocaleTest {
-
-  @Test
-  fun effectiveLocaleTagPassesThroughRealTagsAndFoldsPseudolocales() {
+val RendererLocaleTest by testSuite {
+  test("effective locale tag passes through real tags and folds pseudolocales") {
     assertEquals("de", effectiveLocaleTag("de"))
     assertEquals("ar", effectiveLocaleTag("ar"))
     // Both pseudolocales wrap English copy, so they fold to `en` (ar-XB's RTL is a layout flip, not
@@ -35,26 +33,24 @@ class RendererLocaleTest {
     assertNull(effectiveLocaleTag("   "))
   }
 
-  @Test
-  fun overrideAndRestoreRoundTripsTheJvmDefaultLocale() {
+  test("override and restore round trips the jvm default locale") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
       val marker = Locale.getDefault()
 
       val previous = overrideJvmDefaultLocale("de")
-      assertSame("override should return the prior default to restore", marker, previous)
+      assertSame(marker, previous, "override should return the prior default to restore")
       assertEquals("de", Locale.getDefault().language)
 
       restoreJvmDefaultLocale(previous)
-      assertSame("restore should put the prior default back", marker, Locale.getDefault())
+      assertSame(marker, Locale.getDefault(), "restore should put the prior default back")
     } finally {
       Locale.setDefault(original)
     }
   }
 
-  @Test
-  fun overrideIsANoOpWithoutATag() {
+  test("override is a no op without a tag") {
     val original = Locale.getDefault()
     try {
       Locale.setDefault(Locale.forLanguageTag("en-US"))
@@ -78,8 +74,7 @@ class RendererLocaleTest {
    * ask [ee.schimke.composeai.data.pseudolocale.LocaleDirection], so this pins the batch renderer
    * to the same answer rather than to its own list.
    */
-  @Test
-  fun realRtlLocalesMirrorNotJustTheBidiPseudolocale() {
+  test("real rtl locales mirror not just the bidi pseudolocale") {
     // Real RTL locales, bare and region-qualified.
     assertTrue(rendersRightToLeft("ar"))
     assertTrue(rendersRightToLeft("ar-EG"))
@@ -105,16 +100,15 @@ class RendererLocaleTest {
    * the exact locale CMP `stringResource(...)` resolves against on desktop. Reading it needs no
    * render, so this proves the mechanism cheaply.
    */
-  @Test
-  fun overrideReachesComposeUiTextLocale() {
+  test("override reaches compose ui text locale") {
     val original = Locale.getDefault()
     try {
       val previous = overrideJvmDefaultLocale("de")
       assertEquals(
-        "the JVM default switch must reach androidx.compose.ui.text.intl.Locale.current, the " +
-          "locale CMP string resources read on desktop",
         "de",
         androidx.compose.ui.text.intl.Locale.current.language,
+        "the JVM default switch must reach androidx.compose.ui.text.intl.Locale.current, the " +
+          "locale CMP string resources read on desktop",
       )
       restoreJvmDefaultLocale(previous)
     } finally {

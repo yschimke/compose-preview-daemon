@@ -1,14 +1,12 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
-class PreviewKnobSeedsTest {
-
-  @Test
-  fun everyNumericAndTextKindFlattensToItsVerbatimText() {
+val PreviewKnobSeedsTest by testSuite {
+  test("every numeric and text kind flattens to its verbatim text") {
     assertEquals("hi", PreviewKnobSeeds.text(PreviewOverrideValue.StringValue("hi")))
     assertEquals("3", PreviewKnobSeeds.text(PreviewOverrideValue.IntValue(3)))
     assertEquals("true", PreviewKnobSeeds.text(PreviewOverrideValue.BooleanValue(true)))
@@ -20,13 +18,11 @@ class PreviewKnobSeedsTest {
    * string that can only fail to parse as one of the numeric kinds — reporting an unsupported kind
    * as a malformed number. Dropping it here keeps the distinction.
    */
-  @Test
-  fun aColourSeedHasNoParameterKnobEquivalent() {
+  test("a colour seed has no parameter knob equivalent") {
     assertNull(PreviewKnobSeeds.text(PreviewOverrideValue.ColorValue("#FF42A5F5")))
   }
 
-  @Test
-  fun aBagKeepsWhatItCanAndDropsWhatItCannot() {
+  test("a bag keeps what it can and drops what it cannot") {
     val bag =
       mapOf(
         "label" to PreviewOverrideValue.StringValue("hi"),
@@ -36,8 +32,7 @@ class PreviewKnobSeedsTest {
     assertEquals(mapOf("label" to "hi", "count" to "4"), PreviewKnobSeeds.texts(bag))
   }
 
-  @Test
-  fun aSeedBindsToItsParameterPositionAndLeavesTheRestAlone() {
+  test("a seed binds to its parameter position and leaves the rest alone") {
     val knobs =
       listOf(
         PreviewKnobDto("topArgb", 0, "LONG"),
@@ -55,8 +50,7 @@ class PreviewKnobSeedsTest {
     )
   }
 
-  @Test
-  fun theArrayIsSizedByTheHighestIndexNotTheKnobCount() {
+  test("the array is sized by the highest index not the knob count") {
     // A knob's index is its position in the FULL value-parameter list, which may skip positions
     // that are defaulted but not seedable (`modifier: Modifier = Modifier`). Sizing by the count
     // would place the argument at the wrong parameter.
@@ -73,8 +67,7 @@ class PreviewKnobSeedsTest {
     )
   }
 
-  @Test
-  fun anUnparseableSeedIsDroppedRatherThanCoerced() {
+  test("an unparseable seed is dropped rather than coerced") {
     // Coercing "yes" to true, or truncating "1.5" to an Int, would publish a capture that silently
     // disagrees with the value the client asked for — worse than visibly ignoring it.
     val knobs = listOf(PreviewKnobDto("enabled", 0, "BOOLEAN"), PreviewKnobDto("count", 1, "INT"))
@@ -94,8 +87,7 @@ class PreviewKnobSeedsTest {
     )
   }
 
-  @Test
-  fun aKindThisDaemonCannotBuildIsDropped() {
+  test("a kind this daemon cannot build is dropped") {
     // A newer plugin may name a knob kind an older daemon has never heard of. That parameter takes
     // its author default; the rest of the preview still seeds.
     val knobs = listOf(PreviewKnobDto("accent", 0, "COLOR"), PreviewKnobDto("label", 1, "STRING"))
@@ -111,8 +103,7 @@ class PreviewKnobSeedsTest {
     )
   }
 
-  @Test
-  fun nothingToBindIsAnEmptyListNotAnAllNullArray() {
+  test("nothing to bind is an empty list not an all null array") {
     // So a caller keeps the zero-argument invoke a plain preview has always used.
     val knobs = listOf(PreviewKnobDto("label", 0, "STRING"))
     assertEquals(emptyList<Any?>(), PreviewKnobSeeds.bind(emptyList(), null))
@@ -125,8 +116,7 @@ class PreviewKnobSeedsTest {
     )
   }
 
-  @Test
-  fun anAbsentOrEmptyBagIsEmpty() {
+  test("an absent or empty bag is empty") {
     assertEquals(emptyMap<String, String>(), PreviewKnobSeeds.texts(null))
     assertEquals(emptyMap<String, String>(), PreviewKnobSeeds.texts(emptyMap()))
   }

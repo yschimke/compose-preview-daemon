@@ -16,6 +16,7 @@ plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
   alias(libs.plugins.kotlin.jvm)
+  id("composeai.testballoon-conventions")
 }
 
 /**
@@ -80,7 +81,6 @@ dependencies {
     val configuration = if (line.name == mainLine) "compileOnly" else "${line.name}CompileOnly"
     configuration("org.jetbrains.kotlin:kotlin-compiler-embeddable:${line.version}")
   }
-  testImplementation(libs.junit)
 }
 
 // The compiler version each jar links against and the oldest of its line it supports, checked at

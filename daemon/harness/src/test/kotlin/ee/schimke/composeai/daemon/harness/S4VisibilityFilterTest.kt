@@ -1,11 +1,11 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S4 — Visibility filter** from
@@ -32,10 +32,8 @@ import org.junit.Test
  * worker threads so notification arrival order is non-deterministic. Once focus-first dispatch
  * lands (P2.5.1), this test should tighten to assert "b" arrives first.
  */
-class S4VisibilityFilterTest {
-
-  @Test
-  fun s4_visibility_filter() {
+val S4VisibilityFilterTest by testSuite {
+  test("s4 visibility filter") {
     val paths = HarnessTestSupport.scenario("s4")
     val previews = listOf("preview-a", "preview-b", "preview-c")
 
@@ -66,7 +64,7 @@ class S4VisibilityFilterTest {
       val renderNowStart = System.currentTimeMillis()
       val rn = client.renderNow(previews = previews, tier = RenderTier.FAST)
       assertEquals(previews, rn.queued)
-      assertTrue("rejected must be empty: ${rn.rejected}", rn.rejected.isEmpty())
+      assertTrue(rn.rejected.isEmpty(), "rejected must be empty: ${rn.rejected}")
 
       // 3. Collect each renderFinished by id with a generous deadline.
       val seen = mutableSetOf<String>()
@@ -85,7 +83,7 @@ class S4VisibilityFilterTest {
           arrivalLatencyMs[id] = System.currentTimeMillis() - renderNowStart
         }
       }
-      assertEquals("all three previews must complete; saw=$arrivalOrder", previews.toSet(), seen)
+      assertEquals(previews.toSet(), seen, "all three previews must complete; saw=$arrivalOrder")
 
       // 4. Order: documented as non-deterministic under v1 reality (gap with TEST-HARNESS § 3's
       //    focus-first expectation). We log the observed order to stderr for human readers and to
@@ -105,7 +103,7 @@ class S4VisibilityFilterTest {
       }
 
       val exitCode = client.shutdownAndExit()
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } finally {
       try {
         client.close()

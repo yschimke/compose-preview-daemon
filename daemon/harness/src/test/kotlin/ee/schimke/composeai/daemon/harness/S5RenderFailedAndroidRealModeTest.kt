@@ -1,16 +1,16 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * D-harness.v2 Android counterpart of [S5RenderFailedRealModeTest] — verifies that an
@@ -38,17 +38,15 @@ import org.junit.Test
  *
  * **No baseline PNG.** Test asserts on the wire shape only.
  */
-class S5RenderFailedAndroidRealModeTest {
-
-  @Test
-  fun s5_render_failed_surfacing_real_mode_android() {
-    Assume.assumeTrue(
-      "Skipping S5RenderFailedAndroidRealModeTest — set -Pharness.host=real to enable.",
+val S5RenderFailedAndroidRealModeTest by testSuite {
+  test("s5 render failed surfacing real mode android") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S5RenderFailedAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S5RenderFailedAndroidRealModeTest — android variant; set -Ptarget=android.",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "android",
+      "Skipping S5RenderFailedAndroidRealModeTest — android variant; set -Ptarget=android.",
     )
 
     val brokenId = "boom"
@@ -93,10 +91,8 @@ class S5RenderFailedAndroidRealModeTest {
         failed["params"]?.jsonObject?.get("error")?.jsonObject
           ?: error("renderFailed.params.error must be present: $failed")
       val errKind = errorObj["kind"]?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFailed.params.error.kind must be present", errKind)
+      assertNotNull(errKind, "renderFailed.params.error.kind must be present")
       assertTrue(
-        "renderFailed.params.error.kind must be one of the v1 RenderErrorKind values " +
-          "(PROTOCOL.md § 6); was $errKind",
         errKind in
           setOf(
             "internal",
@@ -109,12 +105,14 @@ class S5RenderFailedAndroidRealModeTest {
             "unsetParameter",
             "sdkMismatch",
           ),
+        "renderFailed.params.error.kind must be one of the v1 RenderErrorKind values " +
+          "(PROTOCOL.md § 6); was $errKind",
       )
       val errMsg = errorObj["message"]?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFailed.params.error.message must be present", errMsg)
+      assertNotNull(errMsg, "renderFailed.params.error.message must be present")
       assertTrue(
-        "renderFailed.params.error.message should mention the thrown 'boom': $errMsg",
         errMsg!!.contains("boom"),
+        "renderFailed.params.error.message should mention the thrown 'boom': $errMsg",
       )
 
       // 2. Healthy render — daemon stayed up after the failure.
@@ -124,10 +122,10 @@ class S5RenderFailedAndroidRealModeTest {
       val finishedGood = client.pollRenderFinishedFor(goodId, timeout = 60.seconds)
       val goodFinishedAt = System.currentTimeMillis()
       val pngPath = finishedGood["params"]?.jsonObject?.get("pngPath")?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFinished.pngPath must be present", pngPath)
+      assertNotNull(pngPath, "renderFinished.pngPath must be present")
       assertTrue(
-        "follow-up renderFinished.pngPath must be a real on-disk file, not a stub: $pngPath",
         File(pngPath!!).exists(),
+        "follow-up renderFinished.pngPath must be a real on-disk file, not a stub: $pngPath",
       )
 
       val recorder = LatencyRecorder(csvFile = HarnessTestSupport.LATENCY_CSV)
@@ -145,7 +143,7 @@ class S5RenderFailedAndroidRealModeTest {
       )
 
       val exitCode = client.shutdownAndExit(timeout = 60.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S5RenderFailedAndroidRealModeTest failed; daemon stderr:\n${client.dumpStderr()}",

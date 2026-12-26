@@ -1,7 +1,7 @@
 package ee.schimke.composeai.renderer.xr.client
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -9,7 +9,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assume.assumeTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Real end-to-end: drives the actual native `xr-composite --serve` binary through [XrRenderServer]
@@ -18,24 +18,12 @@ import org.junit.Assume.assumeTrue
  * the XR CI job (Xvfb + the dist binary) and locally under `xvfb-run`, and skips cleanly everywhere
  * else.
  */
-class XrRenderServerIntegrationTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  private fun repoRoot(): File {
-    var dir = File(".").absoluteFile
-    while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
-      dir = dir.parentFile
-    }
-    return dir
-  }
-
-  @Test
-  fun rendersFixtureAndUpdatesPanelPerFrame() {
+val XrRenderServerIntegrationTest by testSuite {
+  test("renders fixture and updates panel per frame") {
     val binary = XrCompositeBinary.resolve()
-    assumeTrue("XR_COMPOSITE_BIN not set / not found — skipping native integration", binary != null)
+    assumeTrue(binary != null, "XR_COMPOSITE_BIN not set / not found — skipping native integration")
     val materials = XrCompositeBinary.resolveMaterials(binary!!)
-    assumeTrue("xr-composite materials not found — skipping", materials != null)
+    assumeTrue(materials != null, "xr-composite materials not found — skipping")
 
     val fixtureDir = File(repoRoot(), "schema/fixtures/spatial-scene")
     val scene = json.parseToJsonElement(File(fixtureDir, "scene.json").readText())
@@ -57,12 +45,11 @@ class XrRenderServerIntegrationTest {
     }
   }
 
-  @Test
-  fun multipleSessionsShareOneProcess() {
+  test("multiple sessions share one process") {
     val binary = XrCompositeBinary.resolve()
-    assumeTrue("XR_COMPOSITE_BIN not set / not found — skipping native integration", binary != null)
+    assumeTrue(binary != null, "XR_COMPOSITE_BIN not set / not found — skipping native integration")
     val materials = XrCompositeBinary.resolveMaterials(binary!!)
-    assumeTrue("xr-composite materials not found — skipping", materials != null)
+    assumeTrue(materials != null, "xr-composite materials not found — skipping")
 
     val fixtureDir = File(repoRoot(), "schema/fixtures/spatial-scene")
     val scene = json.parseToJsonElement(File(fixtureDir, "scene.json").readText())
@@ -85,34 +72,44 @@ class XrRenderServerIntegrationTest {
       server.stop("b")
     }
   }
+}
 
-  private fun movePanel(id: String, x: Int, y: Int) = buildJsonArray {
-    add(
-      buildJsonObject {
-        put("id", id)
-        put(
-          "poseInRoot",
-          buildJsonObject {
-            put(
-              "translation",
-              buildJsonObject {
-                put("x", x)
-                put("y", y)
-                put("z", 0)
-              },
-            )
-            put(
-              "rotation",
-              buildJsonObject {
-                put("x", 0)
-                put("y", 0)
-                put("z", 0)
-                put("w", 1)
-              },
-            )
-          },
-        )
-      },
-    )
+private val json = Json { ignoreUnknownKeys = true }
+
+private fun repoRoot(): File {
+  var dir = File(".").absoluteFile
+  while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+    dir = dir.parentFile
   }
+  return dir
+}
+
+private fun movePanel(id: String, x: Int, y: Int) = buildJsonArray {
+  add(
+    buildJsonObject {
+      put("id", id)
+      put(
+        "poseInRoot",
+        buildJsonObject {
+          put(
+            "translation",
+            buildJsonObject {
+              put("x", x)
+              put("y", y)
+              put("z", 0)
+            },
+          )
+          put(
+            "rotation",
+            buildJsonObject {
+              put("x", 0)
+              put("y", 0)
+              put("z", 0)
+              put("w", 1)
+            },
+          )
+        },
+      )
+    },
+  )
 }

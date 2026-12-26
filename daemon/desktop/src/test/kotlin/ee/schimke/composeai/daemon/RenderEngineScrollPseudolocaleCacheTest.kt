@@ -1,11 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import org.junit.After
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertTrue
 
 /**
  * A `scroll-long` render must compose inside a locale scope (#4384 / #4385 review).
@@ -25,75 +23,63 @@ import org.junit.rules.TemporaryFolder
  * Uses [DarkAwareLongScrollPreview] — the cheapest scrolling fixture in the suite — since what is
  * being asserted is which code ran, not what it drew.
  */
-class RenderEngineScrollPseudolocaleCacheTest {
+val RenderEngineScrollPseudolocaleCacheTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
+      var previousIndexProp: String? = null
 
-  private var previousIndexProp: String? = null
+      fun restoreState() {
+        if (previousIndexProp == null) System.clearProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
+        else System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, previousIndexProp!!)
+      }
 
-  @After
-  fun restoreState() {
-    if (previousIndexProp == null) System.clearProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
-    else System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, previousIndexProp!!)
-  }
-
-  @Test
-  fun scrollModeRendersComposeInsideALocaleScope() {
-    val before = RenderEngine.pseudolocaleCacheClears
-
-    renderScrollLong("scroll-cache-guard", localeTag = "en-XA")
-
-    assertTrue(
-      "a pseudolocale scroll-long render must go through withPreviewLocale, so it holds the gate " +
-        "and drops its transformed string items on the way out — dispatched outside the gate the " +
-        "counter never moves (#4384 / #4385 review)",
-      RenderEngine.pseudolocaleCacheClears > before,
-    )
-  }
-
-  /** Drives one `scroll-long` render through the daemon host and asserts it produced its PNG. */
-  private fun renderScrollLong(previewId: String, localeTag: String? = null) {
-    val functionName = "DarkAwareLongScrollPreview"
-    installPreviewIndex(previewId, functionName)
-    val outputDir = tempFolder.newFolder("renders-$previewId")
-    val dataDir = tempFolder.newFolder("data-$previewId")
-    val host = DesktopHost(engine = RenderEngine(outputDir = outputDir, dataDir = dataDir))
-    host.start()
-    try {
-      host.submit(
-        RenderRequest.Render(
-          target =
-            RenderTarget.Spec(
-              RenderSpec(
-                className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-                functionName = functionName,
-                widthPx = 200,
-                heightPx = 200,
-                density = 1.0f,
-                showBackground = true,
-                localeTag = localeTag,
-                previewId = previewId,
-                outputBaseName = previewId,
-                renderMode = "scroll-long",
-              ),
+      /**
+       * Drives one `scroll-long` render through the daemon host and asserts it produced its PNG.
+       */
+      fun renderScrollLong(previewId: String, localeTag: String? = null) {
+        val functionName = "DarkAwareLongScrollPreview"
+        installPreviewIndex(previewId, functionName)
+        val outputDir = tempFolder.resolve("renders-$previewId").apply { mkdirs() }
+        val dataDir = tempFolder.resolve("data-$previewId").apply { mkdirs() }
+        val host = DesktopHost(engine = RenderEngine(outputDir = outputDir, dataDir = dataDir))
+        host.start()
+        try {
+          host.submit(
+            RenderRequest.Render(
+              target =
+                RenderTarget.Spec(
+                  RenderSpec(
+                    className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+                    functionName = functionName,
+                    widthPx = 200,
+                    heightPx = 200,
+                    density = 1.0f,
+                    showBackground = true,
+                    localeTag = localeTag,
+                    previewId = previewId,
+                    outputBaseName = previewId,
+                    renderMode = "scroll-long",
+                  ),
+                ),
             ),
-        ),
-        timeoutMs = 240_000,
-      )
-    } finally {
-      host.shutdown()
-    }
-    val stitched = File(File(dataDir, "render-scroll-long"), "$previewId.png")
-    assertTrue(
-      "the scroll render must actually have run: ${stitched.absolutePath}",
-      stitched.exists(),
-    )
-  }
+            timeoutMs = 240_000,
+          )
+        } finally {
+          host.shutdown()
+        }
+        val stitched = File(File(dataDir, "render-scroll-long"), "$previewId.png")
+        assertTrue(
+          stitched.exists(),
+          "the scroll render must actually have run: ${stitched.absolutePath}",
+        )
+      }
 
-  /** A `previews.json` advertising the `render/scroll/long` product the daemon resolves. */
-  private fun installPreviewIndex(previewId: String, functionName: String) {
-    val json =
-      """
+      /** A `previews.json` advertising the `render/scroll/long` product the daemon resolves. */
+      fun installPreviewIndex(previewId: String, functionName: String) {
+        val json =
+          """
       {
         "previews": [
           {
@@ -112,9 +98,33 @@ class RenderEngineScrollPseudolocaleCacheTest {
         ]
       }
       """
-        .trimIndent()
-    val file = tempFolder.newFile("$previewId-previews.json").also { it.writeText(json) }
-    previousIndexProp = System.getProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
-    System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, file.absolutePath)
+            .trimIndent()
+        val file =
+          tempFolder
+            .resolve("$previewId-previews.json")
+            .apply { createNewFile() }
+            .also { it.writeText(json) }
+        previousIndexProp = System.getProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP)
+        System.setProperty(PreviewIndex.PREVIEWS_JSON_PATH_PROP, file.absolutePath)
+      }
+    }
   }
+    .closeWith {
+      restoreState()
+      tempFolder.deleteRecursively()
+    }
+    .asContextForEach {
+      test("scroll mode renders compose inside a locale scope") {
+        val before = RenderEngine.pseudolocaleCacheClears
+
+        renderScrollLong("scroll-cache-guard", localeTag = "en-XA")
+
+        assertTrue(
+          RenderEngine.pseudolocaleCacheClears > before,
+          "a pseudolocale scroll-long render must go through withPreviewLocale, so it holds the gate " +
+            "and drops its transformed string items on the way out — dispatched outside the gate the " +
+            "counter never moves (#4384 / #4385 review)",
+        )
+      }
+    }
 }

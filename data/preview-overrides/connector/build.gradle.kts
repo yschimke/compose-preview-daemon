@@ -18,6 +18,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -38,7 +39,6 @@ dependencies {
 
   testImplementation(libs.jetbrains.compose.runtime)
   testImplementation(libs.jetbrains.compose.ui)
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

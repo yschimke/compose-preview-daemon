@@ -24,6 +24,7 @@ plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -33,8 +34,6 @@ dependencies {
   // Compottie — the KMP Lottie runtime. `api` so consumers can reference `LottieComposition` /
   // dynamic-property helpers directly when they want finer control than `LottiePreview` exposes.
   api(libs.compottie)
-
-  testImplementation(libs.junit)
 }
 
 // Apps compile against this, so build it for an older Kotlin than the one this repository uses.

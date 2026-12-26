@@ -3,9 +3,8 @@ plugins {
   id("composeai.maven-publishing")
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
+  id("composeai.testballoon-conventions")
 }
-
-dependencies { testImplementation(libs.junit) }
 
 composeAiMavenPublishing {
   coordinates(

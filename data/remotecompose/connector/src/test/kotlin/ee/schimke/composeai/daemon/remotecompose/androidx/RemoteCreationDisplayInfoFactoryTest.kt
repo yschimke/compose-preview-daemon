@@ -4,9 +4,9 @@ package ee.schimke.composeai.daemon.remotecompose.androidx
 
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensityBehavior
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.remotecompose.androidx.capture.remoteCreationDisplayInfo
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * [remoteCreationDisplayInfo] resolves the `RemoteCreationDisplayInfo(...)` factory reflectively,
@@ -14,9 +14,8 @@ import org.junit.Test
  * pins that, on the line this module builds with, it builds the same value as the direct call with
  * `densityBehavior = Legacy` that the capture used to make.
  */
-class RemoteCreationDisplayInfoFactoryTest {
-  @Test
-  fun `builds the Legacy display info a direct call builds`() {
+val RemoteCreationDisplayInfoFactoryTest by testSuite {
+  test("builds the Legacy display info a direct call builds") {
     assertEquals(
       RemoteCreationDisplayInfo(
         400,

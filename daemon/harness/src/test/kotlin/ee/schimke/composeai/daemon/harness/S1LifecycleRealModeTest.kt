@@ -1,27 +1,27 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Real-mode counterpart to [S1LifecycleTest] — drives the same `initialize → initialized →
  * renderNow → renderStarted → renderFinished → shutdown → exit` lifecycle, but spawns the actual
  * `:daemon:desktop` `DaemonMain` via [RealDesktopHarnessLauncher] rather than [FakeDaemonMain].
  *
- * **Skipped under fake mode.** `JUnit Assume.assumeTrue(harnessHost == "real")` short-circuits the
- * test under the default `-Pharness.host=fake`. Run with `./gradlew :daemon:harness:test
+ * **Skipped under fake mode.** `JUnit assumeTrue(harnessHost == "real")` short-circuits the test
+ * under the default `-Pharness.host=fake`. Run with `./gradlew :daemon:harness:test
  * -Pharness.host=real --tests "*S1LifecycleRealModeTest"`.
  *
  * **Auto-capture-on-first-run baseline.** A baseline PNG lives at
@@ -38,20 +38,18 @@ import org.junit.Test
  * [HarnessClient.pollNotification]'s "subprocess exited before notification arrived" path which
  * dumps stderr.
  */
-class S1LifecycleRealModeTest {
-
-  @Test
-  fun s1_lifecycle_real_mode_happy_path() {
-    Assume.assumeTrue(
-      "Skipping S1LifecycleRealModeTest — set -Pharness.host=real to enable.",
+val S1LifecycleRealModeTest by testSuite {
+  test("s1 lifecycle real mode happy path") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S1LifecycleRealModeTest — set -Pharness.host=real to enable.",
     )
     // D-harness.v2 — this class is the desktop variant; the Android variant lives in
     // S1LifecycleAndroidRealModeTest. Skip when `-Ptarget=android` so both target classes can
     // co-exist in the same JUnit suite without fighting over the daemon spawn.
-    Assume.assumeTrue(
-      "Skipping S1LifecycleRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping S1LifecycleRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val moduleBuildDir = File("build")
@@ -123,37 +121,37 @@ class S1LifecycleRealModeTest {
         client.renderNow(previews = listOf("red-square"), tier = RenderTier.FAST)
       assertEquals(listOf("red-square"), renderNowResult.queued)
       assertTrue(
-        "renderNow.rejected must be empty: ${renderNowResult.rejected}",
         renderNowResult.rejected.isEmpty(),
+        "renderNow.rejected must be empty: ${renderNowResult.rejected}",
       )
 
       // 4. renderStarted.
       val started = client.pollNotification("renderStarted", 30.seconds)
       val startedParams = started["params"]?.jsonObject
-      assertNotNull("renderStarted must carry params", startedParams)
+      assertNotNull(startedParams, "renderStarted must carry params")
       assertEquals("red-square", startedParams!!["id"]?.jsonPrimitive?.contentOrNull)
 
       // 5. renderFinished — generous timeout for first-render Skiko-native warmup.
       val finished = client.pollNotification("renderFinished", 60.seconds)
       val finishedParams = finished["params"]?.jsonObject
-      assertNotNull("renderFinished must carry params", finishedParams)
+      assertNotNull(finishedParams, "renderFinished must carry params")
       val reportedPath = finishedParams!!["pngPath"]?.jsonPrimitive?.contentOrNull
-      assertNotNull("renderFinished.pngPath must be present", reportedPath)
+      assertNotNull(reportedPath, "renderFinished.pngPath must be present")
       val reportedPng = File(reportedPath!!)
       assertTrue(
-        "renderFinished.pngPath must reference an existing file: $reportedPath",
         reportedPng.exists(),
+        "renderFinished.pngPath must reference an existing file: $reportedPath",
       )
-      assertTrue("rendered PNG must be non-empty: $reportedPath", reportedPng.length() > 0)
+      assertTrue(reportedPng.length() > 0, "rendered PNG must be non-empty: $reportedPath")
       val wallClockMs = (System.nanoTime() - cold) / 1_000_000
       System.err.println("S1LifecycleRealModeTest: cold-spawn → renderFinished in ${wallClockMs}ms")
 
       // 6. Sanity: the rendered PNG must be mostly red (RedSquare = 0xFFEF5350).
       val img = ImageIO.read(reportedPng)
-      assertNotNull("rendered PNG must decode", img)
+      assertNotNull(img, "rendered PNG must decode")
       assertTrue(
-        "rendered PNG must be mostly red — got dominantRed=${dominantRedFraction(img!!)}",
         dominantRedFraction(img) > 0.9,
+        "rendered PNG must be mostly red — got dominantRed=${dominantRedFraction(img!!)}",
       )
 
       // 7. Auto-capture-on-first-run baseline diff (v1.5a) + regenerate-overwrite (v1.5b).
@@ -169,7 +167,7 @@ class S1LifecycleRealModeTest {
 
       // 8. shutdown + exit.
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S1LifecycleRealModeTest failed; stderr from daemon:\n" + client.dumpStderr(),
@@ -181,25 +179,25 @@ class S1LifecycleRealModeTest {
       } catch (_: Throwable) {}
     }
   }
+}
 
-  /**
-   * Fraction of pixels in [img] whose red channel is dominant (>120 and clearly above green/blue).
-   * The RedSquare composable fills with `0xFFEF5350`; any value > ~0.9 here means the render
-   * succeeded. Used as a cheap "is the image obviously the right thing?" sanity check before the
-   * pixel-diff path.
-   */
-  private fun dominantRedFraction(img: BufferedImage): Double {
-    var matching = 0
-    val total = img.width * img.height
-    for (y in 0 until img.height) {
-      for (x in 0 until img.width) {
-        val argb = img.getRGB(x, y)
-        val r = (argb shr 16) and 0xFF
-        val g = (argb shr 8) and 0xFF
-        val b = argb and 0xFF
-        if (r > 120 && (r - g) > 30 && (r - b) > 30 && abs(g - b) < 30) matching++
-      }
+/**
+ * Fraction of pixels in [img] whose red channel is dominant (>120 and clearly above green/blue).
+ * The RedSquare composable fills with `0xFFEF5350`; any value > ~0.9 here means the render
+ * succeeded. Used as a cheap "is the image obviously the right thing?" sanity check before the
+ * pixel-diff path.
+ */
+private fun dominantRedFraction(img: BufferedImage): Double {
+  var matching = 0
+  val total = img.width * img.height
+  for (y in 0 until img.height) {
+    for (x in 0 until img.width) {
+      val argb = img.getRGB(x, y)
+      val r = (argb shr 16) and 0xFF
+      val g = (argb shr 8) and 0xFF
+      val b = argb and 0xFF
+      if (r > 120 && (r - g) > 30 && (r - b) > 30 && abs(g - b) < 30) matching++
     }
-    return matching.toDouble() / total.toDouble()
   }
+  return matching.toDouble() / total.toDouble()
 }

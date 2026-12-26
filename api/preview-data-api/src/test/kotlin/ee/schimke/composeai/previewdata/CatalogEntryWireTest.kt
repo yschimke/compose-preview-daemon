@@ -1,12 +1,11 @@
 package ee.schimke.composeai.previewdata
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 
-class CatalogEntryWireTest {
-  @Test
-  fun `catalog component parallel survives manifest decoding`() {
+val CatalogEntryWireTest by testSuite {
+  test("catalog component parallel survives manifest decoding") {
     val manifest =
       Json.decodeFromString<PreviewManifest>(
         """
@@ -35,8 +34,7 @@ class CatalogEntryWireTest {
     assertEquals(false, manifest.previews.single().catalog?.referenceContentsOnly)
   }
 
-  @Test
-  fun `a variant's kit axis and value survive manifest decoding`() {
+  test("a variant's kit axis and value survive manifest decoding") {
     // The pair a variant declares when the kit spells its value differently — `type=range` against
     // the kit's `Type=Full-screen (range)`. Dropping either half here strands the declaration on
     // the annotation, which is where it sat, unread, before anything projected it.
@@ -68,8 +66,7 @@ class CatalogEntryWireTest {
     assertEquals("Full-screen (range)", catalog?.kitValue)
   }
 
-  @Test
-  fun `a component's motionPreview survives manifest decoding`() {
+  test("a component's motionPreview survives manifest decoding") {
     // Which function's recordings publish on this component. Motion is collected PER COMPONENT, so
     // a reader that dropped this field would not report an error — it would silently un-claim the
     // capture, and the catalog would publish with an empty `motion/`. That is not hypothetical:
@@ -109,8 +106,7 @@ class CatalogEntryWireTest {
     assertEquals(null, plain?.motionPreview)
   }
 
-  @Test
-  fun `catalog breakpoints survive manifest decoding`() {
+  test("catalog breakpoints survive manifest decoding") {
     // `perBreakpoint` drives a FAN-OUT: the design-artifacts export mints one catalog component per
     // breakpoint the function rendered at, so a reader that dropped the field would report one
     // component where the published catalog has several — the exact silent loss `ignoreUnknownKeys`
@@ -150,8 +146,7 @@ class CatalogEntryWireTest {
     assertEquals(false, variant?.perBreakpoint)
   }
 
-  @Test
-  fun `a catalog entry declaring no breakpoints decodes to the inert defaults`() {
+  test("a catalog entry declaring no breakpoints decodes to the inert defaults") {
     val manifest =
       Json.decodeFromString<PreviewManifest>(
         """
@@ -173,8 +168,7 @@ class CatalogEntryWireTest {
     assertEquals(true, manifest.previews.single().catalog?.referenceContentsOnly)
   }
 
-  @Test
-  fun `fixedTheme survives the wire and defaults off`() {
+  test("fixedTheme survives the wire and defaults off") {
     // `ignoreUnknownKeys` would drop the flag silently if this API didn't mirror it, and a serve
     // host reading the manifest would re-theme a specimen that discovery had already marked.
     val manifest =
@@ -206,8 +200,7 @@ class CatalogEntryWireTest {
     assertEquals(false, byId.getValue("test.ContactRow").fixedTheme)
   }
 
-  @Test
-  fun `a component's breakpointKit entries survive manifest decoding`() {
+  test("a component's breakpointKit entries survive manifest decoding") {
     // What a non-base breakpoint capture MEANS to the kit. `ignoreUnknownKeys` drops an unmirrored
     // field silently, and the degradation here has no symptom: the seed falls back to a bare
     // `breakpoint=225`, which is byte-identical to what a component declaring nothing produces —
@@ -239,8 +232,7 @@ class CatalogEntryWireTest {
     )
   }
 
-  @Test
-  fun `a component declaring no breakpointKit decodes to an empty list`() {
+  test("a component declaring no breakpointKit decodes to an empty list") {
     // The overwhelmingly common case — most kits draw every screen cell at one size and have no
     // size axis at all — and it must stay distinguishable from a dropped field rather than null.
     val manifest =

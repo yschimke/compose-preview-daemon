@@ -18,6 +18,7 @@ plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.uiautomator.connector" }
@@ -36,7 +37,6 @@ dependencies {
   // `RecordingScriptEventDescriptor` + `DataExtensionDescriptor` types.
   api(libs.composeai.data.render.core)
 
-  testImplementation(libs.junit)
   testImplementation(libs.kotlinx.serialization.json)
 }
 

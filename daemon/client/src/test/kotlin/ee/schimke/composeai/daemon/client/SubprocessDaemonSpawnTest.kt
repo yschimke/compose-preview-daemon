@@ -1,6 +1,7 @@
 package ee.schimke.composeai.daemon.client
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.SystemPropertyArgs
 import ee.schimke.composeai.daemon.config.DaemonProperties
 import ee.schimke.composeai.daemon.protocol.DaemonLaunchDescriptor
@@ -17,11 +18,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
-import org.junit.Test
 
-class SubprocessDaemonSpawnTest {
-  @Test
-  fun `bounded shutdown force kills after one total deadline`() {
+val SubprocessDaemonSpawnTest by testSuite {
+  test("bounded shutdown force kills after one total deadline") {
     val process = NonTerminatingProcess()
     val spawn = SubprocessDaemonSpawn(process)
     spawn.client(onNotification = { _, _ -> }, onClose = {})
@@ -34,8 +33,7 @@ class SubprocessDaemonSpawnTest {
     assertThat(elapsedMillis).isLessThan(1_000L)
   }
 
-  @Test
-  fun `buildLaunchCommand stages argfiles in a per-launch dir removed by cleanup`() {
+  test("buildLaunchCommand stages argfiles in a per-launch dir removed by cleanup") {
     val descriptor =
       DaemonLaunchDescriptor.Builder(
           schemaVersion = 2,
@@ -63,8 +61,7 @@ class SubprocessDaemonSpawnTest {
     assertThat(launchDir.exists()).isFalse()
   }
 
-  @Test
-  fun `launchCommand forwards sourceWatch sourceDirs when not explicitly set`() {
+  test("launchCommand forwards sourceWatch sourceDirs when not explicitly set") {
     val descriptor =
       DaemonLaunchDescriptor.Builder(
           schemaVersion = 2,
@@ -99,8 +96,7 @@ class SubprocessDaemonSpawnTest {
     }
   }
 
-  @Test
-  fun `launchCommand keeps explicit sourceDirs property over sourceWatch`() {
+  test("launchCommand keeps explicit sourceDirs property over sourceWatch") {
     val descriptor =
       DaemonLaunchDescriptor.Builder(
           schemaVersion = 2,
@@ -129,8 +125,7 @@ class SubprocessDaemonSpawnTest {
     }
   }
 
-  @Test
-  fun `SubprocessDaemonSpawn runs argfile cleanup once on first stdout byte before exit`() {
+  test("SubprocessDaemonSpawn runs argfile cleanup once on first stdout byte before exit") {
     val pipeOut = PipedOutputStream()
     val pipeIn = PipedInputStream(pipeOut)
     val exitFuture = CompletableFuture<Process>()
@@ -166,8 +161,7 @@ class SubprocessDaemonSpawnTest {
     }
   }
 
-  @Test
-  fun `SubprocessDaemonSpawn runs argfile cleanup on exit even with no stdout`() {
+  test("SubprocessDaemonSpawn runs argfile cleanup on exit even with no stdout") {
     val exitFuture = CompletableFuture<Process>()
     val process =
       ControllableProcess(stdout = ByteArrayInputStream(ByteArray(0)), exitFuture = exitFuture)
@@ -178,65 +172,65 @@ class SubprocessDaemonSpawnTest {
     exitFuture.complete(process)
     assertThat(cleanups.get()).isEqualTo(1)
   }
+}
 
-  private class ControllableProcess(
-    private val stdout: InputStream,
-    private val exitFuture: CompletableFuture<Process>,
-  ) : Process() {
-    private val stdin = ByteArrayOutputStream()
-    private val stderr = ByteArrayInputStream(ByteArray(0))
+private class ControllableProcess(
+  private val stdout: InputStream,
+  private val exitFuture: CompletableFuture<Process>,
+) : Process() {
+  private val stdin = ByteArrayOutputStream()
+  private val stderr = ByteArrayInputStream(ByteArray(0))
 
-    override fun getOutputStream(): OutputStream = stdin
+  override fun getOutputStream(): OutputStream = stdin
 
-    override fun getInputStream(): InputStream = stdout
+  override fun getInputStream(): InputStream = stdout
 
-    override fun getErrorStream(): InputStream = stderr
+  override fun getErrorStream(): InputStream = stderr
 
-    override fun waitFor(): Int = 0
+  override fun waitFor(): Int = 0
 
-    override fun waitFor(timeout: Long, unit: TimeUnit): Boolean = true
+  override fun waitFor(timeout: Long, unit: TimeUnit): Boolean = true
 
-    override fun exitValue(): Int = 0
+  override fun exitValue(): Int = 0
 
-    override fun destroy() {
-      exitFuture.complete(this)
-    }
-
-    override fun onExit(): CompletableFuture<Process> = exitFuture
+  override fun destroy() {
+    exitFuture.complete(this)
   }
 
-  private class NonTerminatingProcess : Process() {
-    private val stdin = ByteArrayOutputStream()
-    private val stdout = ByteArrayInputStream(ByteArray(0))
-    private val stderr = ByteArrayInputStream(ByteArray(0))
-    private var alive = true
+  override fun onExit(): CompletableFuture<Process> = exitFuture
+}
 
-    var forciblyDestroyed = false
-      private set
+private class NonTerminatingProcess : Process() {
+  private val stdin = ByteArrayOutputStream()
+  private val stdout = ByteArrayInputStream(ByteArray(0))
+  private val stderr = ByteArrayInputStream(ByteArray(0))
+  private var alive = true
 
-    override fun getOutputStream(): OutputStream = stdin
+  var forciblyDestroyed = false
+    private set
 
-    override fun getInputStream(): InputStream = stdout
+  override fun getOutputStream(): OutputStream = stdin
 
-    override fun getErrorStream(): InputStream = stderr
+  override fun getInputStream(): InputStream = stdout
 
-    override fun waitFor(): Int = throw InterruptedException("process does not exit")
+  override fun getErrorStream(): InputStream = stderr
 
-    override fun waitFor(timeout: Long, unit: TimeUnit): Boolean {
-      Thread.sleep(unit.toMillis(timeout))
-      return false
-    }
+  override fun waitFor(): Int = throw InterruptedException("process does not exit")
 
-    override fun exitValue(): Int = throw IllegalThreadStateException("process is still running")
-
-    override fun destroy() = Unit
-
-    override fun destroyForcibly(): Process {
-      forciblyDestroyed = true
-      alive = false
-      return this
-    }
-
-    override fun isAlive(): Boolean = alive
+  override fun waitFor(timeout: Long, unit: TimeUnit): Boolean {
+    Thread.sleep(unit.toMillis(timeout))
+    return false
   }
+
+  override fun exitValue(): Int = throw IllegalThreadStateException("process is still running")
+
+  override fun destroy() = Unit
+
+  override fun destroyForcibly(): Process {
+    forciblyDestroyed = true
+    alive = false
+    return this
+  }
+
+  override fun isAlive(): Boolean = alive
 }

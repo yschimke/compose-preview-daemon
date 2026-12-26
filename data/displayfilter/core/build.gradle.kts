@@ -3,6 +3,7 @@ plugins {
   id("composeai.maven-publishing")
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -12,7 +13,6 @@ dependencies {
   // matrices apply to the captured PNG via java.awt.image.BufferedImage so the same module
   // works for the Android (Robolectric, host JVM) and Desktop renderers.
   api(libs.composeai.data.render.core)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

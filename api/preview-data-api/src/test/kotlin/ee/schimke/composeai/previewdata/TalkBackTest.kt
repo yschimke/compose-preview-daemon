@@ -1,6 +1,6 @@
 package ee.schimke.composeai.previewdata
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -9,26 +9,8 @@ import kotlin.test.assertNull
  * originals — the field-for-field mirror is only safe if both sides agree on these exact strings
  * and boundaries. Mirrors the a11y-core suites' key cases.
  */
-class TalkBackTest {
-
-  private fun node(
-    label: String = "",
-    ref: String? = null,
-    role: String? = null,
-    states: List<String> = emptyList(),
-    merged: Boolean = true,
-  ) =
-    AccessibilityNode(
-      label = label,
-      ref = ref,
-      role = role,
-      states = states,
-      merged = merged,
-      boundsInScreen = "0,0,10,10",
-    )
-
-  @Test
-  fun utterance_button() {
+val TalkBackTest by testSuite {
+  test("utterance button") {
     assertEquals(
       "Buy now, button, double-tap to activate",
       TalkBackUtterance.compose(
@@ -37,8 +19,7 @@ class TalkBackTest {
     )
   }
 
-  @Test
-  fun utterance_checkboxUncheckedAndDisabledAndSlider() {
+  test("utterance checkbox unchecked and disabled and slider") {
     assertEquals(
       "Remember me, checkbox, not checked, double-tap to toggle",
       TalkBackUtterance.compose(
@@ -57,16 +38,7 @@ class TalkBackTest {
     )
   }
 
-  private val tree =
-    listOf(
-      node(label = "h", ref = "a/Header[0]", merged = true),
-      node(label = "c", ref = "a/Card[0]", merged = true),
-      node(label = "t", ref = "a/Text[0]", merged = false),
-      node(label = "b", ref = "a/Button[0]", merged = true),
-    )
-
-  @Test
-  fun traversal_focusStopsAndMoves() {
+  test("traversal focus stops and moves") {
     assertEquals(
       listOf("a/Header[0]", "a/Card[0]", "a/Button[0]"),
       TalkBackTraversal.focusStops(tree).map { it.ref },
@@ -78,8 +50,7 @@ class TalkBackTest {
     assertNull(TalkBackTraversal.previous(tree, "a/Header[0]"))
   }
 
-  @Test
-  fun frames_dwellAndClamp() {
+  test("frames dwell and clamp") {
     assertEquals(0, TalkBackOverlayFrames.focusedStopForFrame(0, 30, stopCount = 3, dwellMs = 900L))
     assertEquals(
       1,
@@ -90,3 +61,27 @@ class TalkBackTest {
     assertEquals(82, TalkBackOverlayFrames.totalFrames(30, stopCount = 3, dwellMs = 900L))
   }
 }
+
+private fun node(
+  label: String = "",
+  ref: String? = null,
+  role: String? = null,
+  states: List<String> = emptyList(),
+  merged: Boolean = true,
+) =
+  AccessibilityNode(
+    label = label,
+    ref = ref,
+    role = role,
+    states = states,
+    merged = merged,
+    boundsInScreen = "0,0,10,10",
+  )
+
+private val tree =
+  listOf(
+    node(label = "h", ref = "a/Header[0]", merged = true),
+    node(label = "c", ref = "a/Card[0]", merged = true),
+    node(label = "t", ref = "a/Text[0]", merged = false),
+    node(label = "b", ref = "a/Button[0]", merged = true),
+  )

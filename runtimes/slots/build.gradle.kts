@@ -31,6 +31,7 @@ plugins {
   id("org.jetbrains.kotlin.multiplatform")
   alias(libs.plugins.compose.multiplatform)
   id("org.jetbrains.kotlin.plugin.compose")
+  id("composeai.testballoon-conventions")
 }
 
 kotlin {
@@ -67,7 +68,6 @@ kotlin {
       getByName("jvmTest") {
         dependencies {
           implementation(libs.composeai.data.layoutinspector.core)
-          implementation(libs.junit)
         }
       }
   }

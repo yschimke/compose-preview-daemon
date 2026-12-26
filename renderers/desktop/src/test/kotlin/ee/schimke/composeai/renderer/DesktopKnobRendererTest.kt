@@ -1,17 +1,16 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.renderer.PreviewKnobArguments.Knob
 import ee.schimke.composeai.renderer.PreviewKnobArguments.Type
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * End-to-end proof of the **secondary override format**: a preview declares its editable knobs as
@@ -28,107 +27,113 @@ import org.junit.rules.TemporaryFolder
  * from this project. That is the format's whole point, and rendering them proves a preview written
  * as plain Compose is seedable.
  */
-class DesktopKnobRendererTest {
+val DesktopKnobRendererTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  private val fixtureClass = "ee.schimke.composeai.renderer.KnobRenderTestFixturesKt"
-
-  /** The knobs discovery records for [KnobSticker], spelled here as the renderer receives them. */
-  private val stickerKnobs = listOf(Knob("sizeDp", 0, Type.INT), Knob("dark", 1, Type.BOOLEAN))
-
-  private fun render(
-    base: String,
-    functionName: String = "KnobSticker",
-    seeds: Map<String, String> = emptyMap(),
-    knobs: List<Knob> = stickerKnobs,
-  ): BufferedImage {
-    val out = File(tempFolder.newFolder(base), "$base.png")
-    renderPreview(
-      className = fixtureClass,
-      functionName = functionName,
-      widthPx = 400,
-      heightPx = 400,
-      density = 1.0f,
-      showBackground = true,
-      backgroundColor = 0xFFFFFFFF,
-      outputFile = out,
-      wrapperClassName = null,
-      wrapWidth = true,
-      wrapHeight = true,
-      previewArgs = PreviewKnobArguments.bind(knobs, seeds),
-      localeTag = null,
-      captureGutter = PreviewCaptureGutter.None,
-    )
-    assertTrue("rendered PNG must exist: ${out.absolutePath}", out.exists() && out.length() > 0)
-    return ByteArrayInputStream(out.readBytes()).use { ImageIO.read(it) } ?: error("no decode")
+      fun render(
+        base: String,
+        functionName: String = "KnobSticker",
+        seeds: Map<String, String> = emptyMap(),
+        knobs: List<Knob> = stickerKnobs,
+      ): BufferedImage {
+        val out = File(tempFolder.resolve(base).apply { mkdirs() }, "$base.png")
+        renderPreview(
+          className = fixtureClass,
+          functionName = functionName,
+          widthPx = 400,
+          heightPx = 400,
+          density = 1.0f,
+          showBackground = true,
+          backgroundColor = 0xFFFFFFFF,
+          outputFile = out,
+          wrapperClassName = null,
+          wrapWidth = true,
+          wrapHeight = true,
+          previewArgs = PreviewKnobArguments.bind(knobs, seeds),
+          localeTag = null,
+          captureGutter = PreviewCaptureGutter.None,
+        )
+        assertTrue(
+          out.exists() && out.length() > 0,
+          "rendered PNG must exist: ${out.absolutePath}",
+        )
+        return ByteArrayInputStream(out.readBytes()).use { ImageIO.read(it) } ?: error("no decode")
+      }
+    }
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("an unseeded preview renders its author defaults") {
+        // The zero-seed case must go through the same path a plain render does: `bind` returns an
+        // empty
+        // list, the renderer invokes with no arguments, and every parameter takes its default.
+        val default = render("default")
+        assertEquals(40, default.width)
+        assertEquals(40, default.height)
+      }
 
-  private fun BufferedImage.bytes(): List<Int> =
-    (0 until height).flatMap { y -> (0 until width).map { x -> getRGB(x, y) } }
+      test("seeding a knob changes the render") {
+        val default = render("size-default")
+        val seeded = render("size-seeded", seeds = mapOf("sizeDp" to "90"))
 
-  @Test
-  fun `an unseeded preview renders its author defaults`() {
-    // The zero-seed case must go through the same path a plain render does: `bind` returns an empty
-    // list, the renderer invokes with no arguments, and every parameter takes its default.
-    val default = render("default")
-    assertEquals(40, default.width)
-    assertEquals(40, default.height)
-  }
+        assertEquals(90, seeded.width)
+        assertEquals(90, seeded.height)
+        assertNotEquals(default.width, seeded.width)
+      }
 
-  @Test
-  fun `seeding a knob changes the render`() {
-    val default = render("size-default")
-    val seeded = render("size-seeded", seeds = mapOf("sizeDp" to "90"))
+      test("an unseeded parameter keeps its author default when a sibling is seeded") {
+        // The load-bearing assertion. Seeding only `sizeDp` must leave `dark` at `false`, so the
+        // badge
+        // stays red — the same pixels as the unseeded render, merely larger. A binding that passed
+        // a
+        // zero value instead of setting the $default mask bit would render the dark colour here.
+        val seededSize = render("sibling-size", seeds = mapOf("sizeDp" to "90"))
+        val seededBoth = render("sibling-both", seeds = mapOf("sizeDp" to "90", "dark" to "false"))
 
-    assertEquals(90, seeded.width)
-    assertEquals(90, seeded.height)
-    assertNotEquals(default.width, seeded.width)
-  }
+        assertEquals(seededBoth.bytes(), seededSize.bytes())
+      }
 
-  @Test
-  fun `an unseeded parameter keeps its author default when a sibling is seeded`() {
-    // The load-bearing assertion. Seeding only `sizeDp` must leave `dark` at `false`, so the badge
-    // stays red — the same pixels as the unseeded render, merely larger. A binding that passed a
-    // zero value instead of setting the $default mask bit would render the dark colour here.
-    val seededSize = render("sibling-size", seeds = mapOf("sizeDp" to "90"))
-    val seededBoth = render("sibling-both", seeds = mapOf("sizeDp" to "90", "dark" to "false"))
+      test("seeding the other knob flips only that parameter") {
+        val light = render("colour-light", seeds = mapOf("sizeDp" to "60"))
+        val dark = render("colour-dark", seeds = mapOf("sizeDp" to "60", "dark" to "true"))
 
-    assertEquals(seededBoth.bytes(), seededSize.bytes())
-  }
+        assertEquals(light.width, dark.width)
+        assertNotEquals(light.getRGB(30, 30), dark.getRGB(30, 30))
+      }
 
-  @Test
-  fun `seeding the other knob flips only that parameter`() {
-    val light = render("colour-light", seeds = mapOf("sizeDp" to "60"))
-    val dark = render("colour-dark", seeds = mapOf("sizeDp" to "60", "dark" to "true"))
+      test("an unparseable seed renders the author default rather than a coerced value") {
+        // Dropping the seed is visible and recoverable; coercing it would publish a capture that
+        // silently disagrees with what the client asked for.
+        val default = render("bad-default")
+        val bad = render("bad-seeded", seeds = mapOf("sizeDp" to "enormous"))
 
-    assertEquals(light.width, dark.width)
-    assertNotEquals(light.getRGB(30, 30), dark.getRGB(30, 30))
-  }
+        assertEquals(default.bytes(), bad.bytes())
+      }
 
-  @Test
-  fun `an unparseable seed renders the author default rather than a coerced value`() {
-    // Dropping the seed is visible and recoverable; coercing it would publish a capture that
-    // silently disagrees with what the client asked for.
-    val default = render("bad-default")
-    val bad = render("bad-seeded", seeds = mapOf("sizeDp" to "enormous"))
+      test("a knob is bound by its position in the full parameter list") {
+        // `OffsetKnobSticker`'s seedable parameter is at index 1, behind an unseedable one. Binding
+        // it
+        // at index 0 (its position among the knobs) would pass an Int where a List is declared and
+        // fail the invoke, so a correct render here is the whole check.
+        val seeded =
+          render(
+            "offset",
+            functionName = "OffsetKnobSticker",
+            seeds = mapOf("sizeDp" to "70"),
+            knobs = listOf(Knob("sizeDp", 1, Type.INT)),
+          )
 
-    assertEquals(default.bytes(), bad.bytes())
-  }
-
-  @Test
-  fun `a knob is bound by its position in the full parameter list`() {
-    // `OffsetKnobSticker`'s seedable parameter is at index 1, behind an unseedable one. Binding it
-    // at index 0 (its position among the knobs) would pass an Int where a List is declared and
-    // fail the invoke, so a correct render here is the whole check.
-    val seeded =
-      render(
-        "offset",
-        functionName = "OffsetKnobSticker",
-        seeds = mapOf("sizeDp" to "70"),
-        knobs = listOf(Knob("sizeDp", 1, Type.INT)),
-      )
-
-    assertEquals(70, seeded.width)
-  }
+        assertEquals(70, seeded.width)
+      }
+    }
 }
+
+private val fixtureClass = "ee.schimke.composeai.renderer.KnobRenderTestFixturesKt"
+
+/** The knobs discovery records for [KnobSticker], spelled here as the renderer receives them. */
+private val stickerKnobs = listOf(Knob("sizeDp", 0, Type.INT), Knob("dark", 1, Type.BOOLEAN))
+
+private fun BufferedImage.bytes(): List<Int> =
+  (0 until height).flatMap { y -> (0 until width).map { x -> getRGB(x, y) } }

@@ -27,6 +27,7 @@ plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -40,8 +41,6 @@ dependencies {
   // env-swap path (`LocalComposeEnvironment` / `ComposeEnvironment`) isn't reachable from outside
   // the resources module at CMP 1.10.x, so this is the published handle that actually works.
   implementation(libs.jetbrains.compose.components.resources)
-
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

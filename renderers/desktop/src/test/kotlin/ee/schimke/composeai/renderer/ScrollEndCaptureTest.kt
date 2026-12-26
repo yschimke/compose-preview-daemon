@@ -10,13 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * A list whose first and last screens are unmistakably different colours: 20 red rows, then one
@@ -42,104 +41,109 @@ fun UnscrollableRedFixture() {
  * a scrollable outside the LONG / GIF code path, so an END capture was byte-identical to TOP — the
  * resting first viewport, missing whatever the screen only reveals once its list settles.
  */
-class ScrollEndCaptureTest {
+val ScrollEndCaptureTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
 
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  private val fixtureClass = "ee.schimke.composeai.renderer.ScrollEndCaptureTestKt"
-
-  private fun rendererArgs(
-    function: String,
-    outputFile: File,
-    scrollMode: String,
-    maxScrollPx: String = "0",
-  ): Array<String> =
-    arrayOf(
-      fixtureClass,
-      function,
-      "100",
-      "160",
-      "1.0",
-      "true",
-      "0",
-      outputFile.absolutePath,
-      "", // wrapperClassName
-      "false", // wrapWidth
-      "false", // wrapHeight
-      "", // previewParameterProviderFqn
-      "0", // previewParameterLimit
-      "", // localeTag
-      scrollMode,
-      "VERTICAL",
-      maxScrollPx,
-      "0", // scrollFrameIntervalMs
-    )
-
-  private fun render(
-    function: String,
-    scrollMode: String,
-    maxScrollPx: String = "0",
-  ): java.awt.image.BufferedImage {
-    val out = tempFolder.newFolder(function + scrollMode + maxScrollPx).resolve("capture.png")
-    main(rendererArgs(function, out, scrollMode, maxScrollPx))
-    assertTrue("a capture must be written to $out", out.exists())
-    return ImageIO.read(out) ?: error("capture was not decodable: $out")
-  }
-
-  /** Whether any pixel in the frame is (close to) the fixture's bottom-marker green. */
-  private fun java.awt.image.BufferedImage.hasGreenBand(): Boolean {
-    for (y in 0 until height) {
-      for (x in 0 until width) {
-        val rgb = getRGB(x, y)
-        val r = (rgb shr 16) and 0xFF
-        val g = (rgb shr 8) and 0xFF
-        val b = rgb and 0xFF
-        if (g > 180 && r < 80 && b < 80) return true
+      fun render(
+        function: String,
+        scrollMode: String,
+        maxScrollPx: String = "0",
+      ): java.awt.image.BufferedImage {
+        val out =
+          tempFolder
+            .resolve(function + scrollMode + maxScrollPx)
+            .apply { mkdirs() }
+            .resolve("capture.png")
+        main(rendererArgs(function, out, scrollMode, maxScrollPx))
+        assertTrue(out.exists(), "a capture must be written to $out")
+        return ImageIO.read(out) ?: error("capture was not decodable: $out")
       }
     }
-    return false
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("an END capture reaches the bottom of the list") {
+        assertTrue(
+          render("ColourBandedListFixture", scrollMode = "END").hasGreenBand(),
+          "the green bottom row must be on screen after the drive",
+        )
+      }
 
-  @Test
-  fun `an END capture reaches the bottom of the list`() {
-    assertTrue(
-      "the green bottom row must be on screen after the drive",
-      render("ColourBandedListFixture", scrollMode = "END").hasGreenBand(),
-    )
-  }
+      /** The control: without the drive the same list shows only its red top. */
+      test("a TOP capture stays at the resting top") {
+        assertTrue(
+          !render("ColourBandedListFixture", scrollMode = "TOP").hasGreenBand(),
+          "the unscrolled frame must not reach the green bottom row",
+        )
+      }
 
-  /** The control: without the drive the same list shows only its red top. */
-  @Test
-  fun `a TOP capture stays at the resting top`() {
-    assertTrue(
-      "the unscrolled frame must not reach the green bottom row",
-      !render("ColourBandedListFixture", scrollMode = "TOP").hasGreenBand(),
-    )
-  }
+      /**
+       * `@ScrollingPreview(maxScrollPx = …)` caps the drive, so a cap far short of the content end
+       * leaves the bottom row off screen. Guards the cap against being ignored once the loop
+       * started measuring its own progress rather than trusting the requested step.
+       */
+      test("maxScrollPx bounds the drive") {
+        assertTrue(
+          !render("ColourBandedListFixture", scrollMode = "END", maxScrollPx = "40").hasGreenBand(),
+          "a 40px cap must not reach the bottom of a 21-row list",
+        )
+      }
 
-  /**
-   * `@ScrollingPreview(maxScrollPx = …)` caps the drive, so a cap far short of the content end
-   * leaves the bottom row off screen. Guards the cap against being ignored once the loop started
-   * measuring its own progress rather than trusting the requested step.
-   */
-  @Test
-  fun `maxScrollPx bounds the drive`() {
-    assertTrue(
-      "a 40px cap must not reach the bottom of a 21-row list",
-      !render("ColourBandedListFixture", scrollMode = "END", maxScrollPx = "40").hasGreenBand(),
-    )
-  }
+      /** No scrollable ⇒ decline, and the caller's fall-through renders the ordinary frame. */
+      test("an END capture of a non-scrolling screen falls back to its top frame") {
+        val image = render("UnscrollableRedFixture", scrollMode = "END")
+        assertEquals(100, image.width, "the fall-through capture keeps the requested width")
+        val rgb = image.getRGB(image.width / 2, image.height / 2)
+        assertEquals(
+          0xFF,
+          (rgb shr 16) and 0xFF,
+          "the fixture's red fill must survive the fall-through",
+        )
+      }
+    }
+}
 
-  /** No scrollable ⇒ decline, and the caller's fall-through renders the ordinary frame. */
-  @Test
-  fun `an END capture of a non-scrolling screen falls back to its top frame`() {
-    val image = render("UnscrollableRedFixture", scrollMode = "END")
-    assertEquals("the fall-through capture keeps the requested width", 100, image.width)
-    val rgb = image.getRGB(image.width / 2, image.height / 2)
-    assertEquals(
-      "the fixture's red fill must survive the fall-through",
-      0xFF,
-      (rgb shr 16) and 0xFF,
-    )
+private val fixtureClass = "ee.schimke.composeai.renderer.ScrollEndCaptureTestKt"
+
+private fun rendererArgs(
+  function: String,
+  outputFile: File,
+  scrollMode: String,
+  maxScrollPx: String = "0",
+): Array<String> =
+  arrayOf(
+    fixtureClass,
+    function,
+    "100",
+    "160",
+    "1.0",
+    "true",
+    "0",
+    outputFile.absolutePath,
+    "", // wrapperClassName
+    "false", // wrapWidth
+    "false", // wrapHeight
+    "", // previewParameterProviderFqn
+    "0", // previewParameterLimit
+    "", // localeTag
+    scrollMode,
+    "VERTICAL",
+    maxScrollPx,
+    "0", // scrollFrameIntervalMs
+  )
+
+/** Whether any pixel in the frame is (close to) the fixture's bottom-marker green. */
+private fun java.awt.image.BufferedImage.hasGreenBand(): Boolean {
+  for (y in 0 until height) {
+    for (x in 0 until width) {
+      val rgb = getRGB(x, y)
+      val r = (rgb shr 16) and 0xFF
+      val g = (rgb shr 8) and 0xFF
+      val b = rgb and 0xFF
+      if (g > 180 && r < 80 && b < 80) return true
+    }
   }
+  return false
 }

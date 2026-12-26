@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
@@ -10,19 +11,16 @@ import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionPhase
 import ee.schimke.composeai.data.render.extensions.compose.AroundComposableHook
 import ee.schimke.composeai.data.render.extensions.compose.hasAroundComposableHook
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class WallpaperDataProductTest {
-
-  @Test
-  fun wallpaper_override_extension_declares_around_composable_hook() {
+val WallpaperDataProductTest by testSuite {
+  test("wallpaper override extension declares around composable hook") {
     val extension = WallpaperOverrideExtension(WallpaperOverride(seedColor = "#FF3366"))
     val hook: AroundComposableHook = extension
 
@@ -33,24 +31,21 @@ class WallpaperDataProductTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun wallpaper_planner_returns_around_composable_when_seed_present() {
+  test("wallpaper planner returns around composable when seed present") {
     val planner = WallpaperPreviewOverrideExtension()
     val planned =
       planner.plan(PreviewOverrides(wallpaper = WallpaperOverride(seedColor = "#FF3366")))
-    assertTrue("expected planner to produce a hook", planned is AroundComposableHook)
+    assertTrue(planned is AroundComposableHook, "expected planner to produce a hook")
     assertEquals(DataExtensionId("compose/wallpaper"), planned!!.id)
   }
 
-  @Test
-  fun wallpaper_planner_abstains_when_seed_absent() {
+  test("wallpaper planner abstains when seed absent") {
     val planner = WallpaperPreviewOverrideExtension()
     assertEquals(null, planner.plan(PreviewOverrides()))
     assertEquals(null, planner.plan(PreviewOverrides(widthPx = 64)))
   }
 
-  @Test
-  fun capabilities_advertise_compose_wallpaper_as_inline_no_rerender_product() {
+  test("capabilities advertise compose wallpaper as inline no rerender product") {
     val registry = WallpaperDataProductRegistry()
     val cap = registry.capabilities.single()
     assertEquals("compose/wallpaper", cap.kind)
@@ -61,22 +56,19 @@ class WallpaperDataProductTest {
     assertEquals(false, cap.requiresRerender)
   }
 
-  @Test
-  fun fetch_before_any_render_returns_not_available() {
+  test("fetch before any render returns not available") {
     val registry = WallpaperDataProductRegistry()
     val outcome = registry.fetch("preview-1", "compose/wallpaper", params = null, inline = true)
     assertEquals(DataProductRegistry.Outcome.NotAvailable, outcome)
   }
 
-  @Test
-  fun fetch_unknown_kind_returns_unknown() {
+  test("fetch unknown kind returns unknown") {
     val registry = WallpaperDataProductRegistry()
     val outcome = registry.fetch("preview-1", "compose/theme", params = null, inline = true)
     assertEquals(DataProductRegistry.Outcome.Unknown, outcome)
   }
 
-  @Test
-  fun on_render_with_override_captures_seed_for_subsequent_fetch() {
+  test("on render with override captures seed for subsequent fetch") {
     val registry = WallpaperDataProductRegistry()
     val result = stubRenderResult()
     val overrides = PreviewOverrides(wallpaper = WallpaperOverride(seedColor = "#FF3366FF"))
@@ -95,8 +87,7 @@ class WallpaperDataProductTest {
     assertTrue(derived["primary"]!!.jsonPrimitive.content.matches(Regex("#[0-9A-F]{8}")))
   }
 
-  @Test
-  fun on_render_propagates_palette_style_and_contrast_into_payload() {
+  test("on render propagates palette style and contrast into payload") {
     val registry = WallpaperDataProductRegistry()
     val tonalResult = stubRenderResult()
     val vibrantResult = stubRenderResult()
@@ -145,14 +136,13 @@ class WallpaperDataProductTest {
     val vibrantPrimary =
       vibrantPayload["derivedColorScheme"]!!.jsonObject["primary"]!!.jsonPrimitive.content
     assertNotEquals(
-      "vibrant + high contrast should produce a different primary than tonalSpot/default",
       tonalPrimary,
       vibrantPrimary,
+      "vibrant + high contrast should produce a different primary than tonalSpot/default",
     )
   }
 
-  @Test
-  fun on_render_without_override_drops_previous_capture() {
+  test("on render without override drops previous capture") {
     val registry = WallpaperDataProductRegistry()
     val result = stubRenderResult()
 
@@ -175,8 +165,7 @@ class WallpaperDataProductTest {
     )
   }
 
-  @Test
-  fun on_render_with_explicit_isDark_flips_derived_brightness() {
+  test("on render with explicit is dark flips derived brightness") {
     val registry = WallpaperDataProductRegistry()
     val result = stubRenderResult()
 
@@ -193,8 +182,7 @@ class WallpaperDataProductTest {
     assertEquals(true, payload["isDark"]!!.jsonPrimitive.boolean)
   }
 
-  @Test
-  fun attachments_returned_for_subscribed_kind() {
+  test("attachments returned for subscribed kind") {
     val registry = WallpaperDataProductRegistry()
     registry.onRender(
       "preview-1",
@@ -209,8 +197,7 @@ class WallpaperDataProductTest {
     assertEquals(1, attachments.single().schemaVersion)
   }
 
-  @Test
-  fun attachments_empty_when_kind_not_in_set() {
+  test("attachments empty when kind not in set") {
     val registry = WallpaperDataProductRegistry()
     registry.onRender(
       "preview-1",
@@ -221,18 +208,18 @@ class WallpaperDataProductTest {
 
     assertEquals(emptyList<Any>(), registry.attachmentsFor("preview-1", setOf("compose/theme")))
   }
-
-  private fun stubRenderResult(): RenderResult =
-    RenderResult(
-      id = 1L,
-      classLoaderHashCode = 0,
-      classLoaderName = "test",
-      previewContext =
-        PreviewContext(
-          previewId = "preview-1",
-          backend = "test",
-          renderMode = null,
-          outputBaseName = null,
-        ),
-    )
 }
+
+private fun stubRenderResult(): RenderResult =
+  RenderResult(
+    id = 1L,
+    classLoaderHashCode = 0,
+    classLoaderName = "test",
+    previewContext =
+      PreviewContext(
+        previewId = "preview-1",
+        backend = "test",
+        renderMode = null,
+        outputBaseName = null,
+      ),
+  )

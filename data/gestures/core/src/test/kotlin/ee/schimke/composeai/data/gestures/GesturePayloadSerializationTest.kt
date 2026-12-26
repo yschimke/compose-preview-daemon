@@ -1,20 +1,17 @@
 package ee.schimke.composeai.data.gestures
 
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Pins the wire shape of [GesturePayload] — the JSON returned by
  * `data/fetch?kind=compose/gestures`. MCP clients in other languages (the TypeScript MCP relay, the
  * VS Code data-product viewer) read this shape; a silent rename here would break them.
  */
-class GesturePayloadSerializationTest {
-  private val json = Json { encodeDefaults = true }
-
-  @Test
-  fun `payload roundtrips through JSON`() {
+val GesturePayloadSerializationTest by testSuite {
+  test("payload roundtrips through JSON") {
     val payload =
       GesturePayload(
         enabled = true,
@@ -32,8 +29,7 @@ class GesturePayloadSerializationTest {
     assertEquals(payload, decoded)
   }
 
-  @Test
-  fun `wire field names match the documented shape`() {
+  test("wire field names match the documented shape") {
     val payload =
       GesturePayload(
         enabled = true,
@@ -42,17 +38,18 @@ class GesturePayloadSerializationTest {
         detected = listOf("primary"),
       )
     val encoded = json.encodeToString(GesturePayload.serializer(), payload)
-    assertTrue("enabled field present: $encoded", encoded.contains("\"enabled\":true"))
-    assertTrue("hintsShown field present: $encoded", encoded.contains("\"hintsShown\":false"))
-    assertTrue("type field present: $encoded", encoded.contains("\"type\":\"scroll\""))
-    assertTrue("label field present: $encoded", encoded.contains("\"label\":\"Scroll down\""))
-    assertTrue("hintAvailable present: $encoded", encoded.contains("\"hintAvailable\":true"))
-    assertTrue("detected field present: $encoded", encoded.contains("\"detected\":[\"primary\"]"))
+    assertTrue(encoded.contains("\"enabled\":true"), "enabled field present: $encoded")
+    assertTrue(encoded.contains("\"hintsShown\":false"), "hintsShown field present: $encoded")
+    assertTrue(encoded.contains("\"type\":\"scroll\""), "type field present: $encoded")
+    assertTrue(encoded.contains("\"label\":\"Scroll down\""), "label field present: $encoded")
+    assertTrue(encoded.contains("\"hintAvailable\":true"), "hintAvailable present: $encoded")
+    assertTrue(encoded.contains("\"detected\":[\"primary\"]"), "detected field present: $encoded")
   }
 
-  @Test
-  fun `product kind is the documented compose gestures string`() {
+  test("product kind is the documented compose gestures string") {
     assertEquals("compose/gestures", Material3GestureProduct.KIND)
     assertEquals(1, Material3GestureProduct.SCHEMA_VERSION)
   }
 }
+
+private val json = Json { encodeDefaults = true }

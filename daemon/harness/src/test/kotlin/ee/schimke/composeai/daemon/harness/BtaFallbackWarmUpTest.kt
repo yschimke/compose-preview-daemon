@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.WarmCompileService
 import ee.schimke.composeai.daemon.compile.BtaCompileService
 import ee.schimke.composeai.daemon.compile.DefaultBtaCompileService
@@ -7,11 +8,10 @@ import ee.schimke.composeai.daemon.config.DaemonProperties
 import ee.schimke.composeai.daemon.protocol.SourceChangeSet
 import java.io.File
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * `compileWarmUp` on a module no warm compiler serves warms the real Build Tools API fallback
@@ -19,16 +19,16 @@ import org.junit.Test
  * snapshots the class path into the module's cache, writes nothing the module's compiles read, and
  * the first edit after it compiles through the same, already loaded, session.
  */
-class BtaFallbackWarmUpTest {
-
-  @Test
-  fun `a fallback warm-up snapshots the class path, installs nothing, and the first edit compiles`() {
+val BtaFallbackWarmUpTest by testSuite {
+  test(
+    "a fallback warm-up snapshots the class path, installs nothing, and the first edit compiles",
+  ) {
     val btaImpl =
       System.getProperty("composeai.harness.btaImplClasspath")
         .orEmpty()
         .split(File.pathSeparator)
         .filter { it.isNotBlank() }
-    Assume.assumeTrue("BTA impl classpath not resolved", btaImpl.isNotEmpty())
+    assumeTrue(btaImpl.isNotEmpty(), "BTA impl classpath not resolved")
     val stdlib = File(KotlinVersion::class.java.protectionDomain.codeSource.location.toURI())
 
     val root = Files.createTempDirectory("bta-fallback-warm-up").toFile()
@@ -57,18 +57,18 @@ class BtaFallbackWarmUpTest {
       val warmUpStart = System.nanoTime()
       val outcome = service.warmUp()
       val warmUpMs = (System.nanoTime() - warmUpStart) / 1_000_000
-      assertTrue(outcome.toString(), outcome is WarmCompileService.WarmUp.FallbackReady)
+      assertTrue(outcome is WarmCompileService.WarmUp.FallbackReady, outcome.toString())
 
       assertEquals(
-        "one snapshot per class-path entry, in the module's cache",
         1,
         File(ic, "cp-snapshots").listFiles { f -> f.name.endsWith(".bin") }!!.size,
+        "one snapshot per class-path entry, in the module's cache",
       )
-      assertFalse("the scratch directory is removed", File(ic, "warm-up-bta").exists())
-      assertFalse("the module's IC caches are untouched", File(ic, "ic").exists())
+      assertFalse(File(ic, "warm-up-bta").exists(), "the scratch directory is removed")
+      assertFalse(File(ic, "ic").exists(), "the module's IC caches are untouched")
       assertTrue(
-        "nothing is installed",
         classes.walkTopDown().none { it.isFile && it.name.endsWith(".class") },
+        "nothing is installed",
       )
 
       val compileStart = System.nanoTime()

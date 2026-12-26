@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
 
 /**
  * Resolver coverage for [PreviewManifestEntry] — the wear-clip fix lands the `params` nesting that
@@ -17,12 +17,8 @@ import org.junit.Test
  * end-to-end by the harness's S3.5 / S4 tests; this unit test sits on the desktop module because
  * desktop tests don't need a Robolectric sandbox to spin up.
  */
-class PreviewManifestEntryResolveTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test
-  fun `flat schema - harness shape - reads top-level fields`() {
+val PreviewManifestEntryResolveTest by testSuite {
+  test("flat schema - harness shape - reads top-level fields") {
     val raw =
       """{"id":"red-square","className":"X","functionName":"R","widthPx":64,""" +
         """"heightPx":64,"density":1.0,"showBackground":true,"device":"id:wearos_small_round"}"""
@@ -36,8 +32,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals("red-square", resolved.outputBaseName)
   }
 
-  @Test
-  fun `no explicit size - wraps content at the sandbox bound (AS-parity natural size)`() {
+  test("no explicit size - wraps content at the sandbox bound (AS-parity natural size)") {
     // A preview that declares no widthDp/heightDp/device renders wrap-content: the resolved size is
     // the 400x800dp sandbox bound and the wrap flags are set, so the capture (figma-svg / wireframe
     // /
@@ -55,8 +50,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals((800 * 2.625f).toInt(), resolved.heightPx)
   }
 
-  @Test
-  fun `explicit size or device pins the frame - no wrap`() {
+  test("explicit size or device pins the frame - no wrap") {
     val sized =
       json.decodeFromString(
         PreviewManifestEntry.serializer(),
@@ -77,8 +71,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals(384, device.resolved().widthPx) // 192dp × 2.0, the device's own geometry
   }
 
-  @Test
-  fun `device with no annotation dp still pins the device frame`() {
+  test("device with no annotation dp still pins the device frame") {
     // A `@Preview(device = …)` carries no widthDp/heightDp of its own, so the resolver must read
     // the device catalog. Falling through to the wrap sandbox bound is what shrank the exported
     // figma-svg away from the rendered frame (issues #2615 / #2883), and the catalog's own density
@@ -95,8 +88,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals(800, resolved.heightPx)
   }
 
-  @Test
-  fun `annotation dp override the device frame when both axes are set`() {
+  test("annotation dp override the device frame when both axes are set") {
     // The `DeviceDimensions.resolve(device, w, h)` precedence the plugin's `resolveForRender` uses;
     // a single-axis hint does NOT displace the catalog frame.
     val both =
@@ -119,8 +111,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals(454, single.resolved().heightPx)
   }
 
-  @Test
-  fun `nested schema - plugin shape - reads params block`() {
+  test("nested schema - plugin shape - reads params block") {
     // Mirrors what `DiscoverPreviewsTask` writes for a Wear preview annotated with
     // `@Preview(device = "id:wearos_small_round")` — production manifest the daemon was silently
     // dropping pre-fix. Since #3113 (Studio geometry parity) a device frame owns its own size, so
@@ -145,8 +136,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals("wear-1", resolved.outputBaseName)
   }
 
-  @Test
-  fun `flat fields override nested params when both are set`() {
+  test("flat fields override nested params when both are set") {
     // Defensive — if a future tool emits a mixed shape we'd rather honour the explicit flat px
     // than re-derive from dp. Same precedence rule on every field.
     val raw =
@@ -158,8 +148,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals(50, resolved.heightPx)
   }
 
-  @Test
-  fun `bare entry falls back to defaults - never crashes the routing path`() {
+  test("bare entry falls back to defaults - never crashes the routing path") {
     val raw = """{"id":"bare","className":"X","functionName":"R"}"""
     val entry = json.decodeFromString(PreviewManifestEntry.serializer(), raw)
     val resolved = entry.resolved()
@@ -177,8 +166,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals("bare", resolved.outputBaseName)
   }
 
-  @Test
-  fun `unknown plugin-side fields don't break decoding`() {
+  test("unknown plugin-side fields don't break decoding") {
     // The plugin's PreviewParams carries fields the daemon doesn't yet read (fontScale, locale,
     // uiMode, group, kind, etc.). With ignoreUnknownKeys = true the daemon should accept the full
     // payload and resolve only what it understands.
@@ -194,8 +182,7 @@ class PreviewManifestEntryResolveTest {
     assertEquals(384, resolved.widthPx) // 192dp (device catalog) × 2.0 default density
   }
 
-  @Test
-  fun `nested params wrapperClassName propagates into ResolvedRenderParams`() {
+  test("nested params wrapperClassName propagates into ResolvedRenderParams") {
     // Issue #1440 — the gradle plugin emits `params.wrapperClassName` from
     // `@PreviewWrapper(SomeProvider::class)` via class-file annotation scanning (the upstream
     // annotation is `AnnotationRetention.BINARY` and unavailable to runtime reflection). The
@@ -209,3 +196,5 @@ class PreviewManifestEntryResolveTest {
     assertEquals("com.example.RemotePreviewWrapper", resolved.wrapperClassName)
   }
 }
+
+private val json = Json { ignoreUnknownKeys = true }

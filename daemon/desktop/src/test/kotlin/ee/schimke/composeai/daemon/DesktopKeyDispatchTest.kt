@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
 import androidx.compose.ui.input.key.Key
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Issue #1230 — pinning test for the desktop wire-format keycode → Compose [Key] table. The
@@ -12,24 +12,20 @@ import org.junit.Test
  * (F-keys, numpad, punctuation, locks) so a drift between [InteractiveKeyCodes] /
  * [ANDROID_KEYCODE_TO_COMPOSE_KEY] and the Skiko `Key.*` constants trips here, not on a render.
  */
-class DesktopKeyDispatchTest {
-
-  @Test
-  fun translates_letters_and_digits() {
+val DesktopKeyDispatchTest by testSuite {
+  test("translates letters and digits") {
     assertEquals(Key.A, androidKeycodeToComposeKey("29"))
     assertEquals(Key.Z, androidKeycodeToComposeKey("54"))
     assertEquals(Key.Zero, androidKeycodeToComposeKey("7"))
     assertEquals(Key.Nine, androidKeycodeToComposeKey("16"))
   }
 
-  @Test
-  fun translates_function_keys() {
+  test("translates function keys") {
     assertEquals(Key.F1, androidKeycodeToComposeKey("131"))
     assertEquals(Key.F12, androidKeycodeToComposeKey("142"))
   }
 
-  @Test
-  fun translates_numpad_keys() {
+  test("translates numpad keys") {
     assertEquals(Key.NumPad0, androidKeycodeToComposeKey("144"))
     assertEquals(Key.NumPad9, androidKeycodeToComposeKey("153"))
     assertEquals(Key.NumPadDivide, androidKeycodeToComposeKey("154"))
@@ -42,8 +38,7 @@ class DesktopKeyDispatchTest {
     assertEquals(Key.NumPadEquals, androidKeycodeToComposeKey("161"))
   }
 
-  @Test
-  fun translates_punctuation() {
+  test("translates punctuation") {
     assertEquals(Key.Minus, androidKeycodeToComposeKey("69"))
     assertEquals(Key.Equals, androidKeycodeToComposeKey("70"))
     assertEquals(Key.LeftBracket, androidKeycodeToComposeKey("71"))
@@ -57,15 +52,13 @@ class DesktopKeyDispatchTest {
     assertEquals(Key.Grave, androidKeycodeToComposeKey("68"))
   }
 
-  @Test
-  fun translates_locks() {
+  test("translates locks") {
     assertEquals(Key.CapsLock, androidKeycodeToComposeKey("115"))
     assertEquals(Key.NumLock, androidKeycodeToComposeKey("143"))
     assertEquals(Key.ScrollLock, androidKeycodeToComposeKey("116"))
   }
 
-  @Test
-  fun null_or_unmapped_input_returns_null() {
+  test("null or unmapped input returns null") {
     assertNull(androidKeycodeToComposeKey(null))
     assertNull(androidKeycodeToComposeKey(""))
     assertNull(androidKeycodeToComposeKey("not-a-number"))

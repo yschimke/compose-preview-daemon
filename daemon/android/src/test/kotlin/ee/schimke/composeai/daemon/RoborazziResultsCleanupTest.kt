@@ -1,19 +1,19 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.concurrent.TimeUnit
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Unit tests for `redirectRoborazziResults` and stale `composeai-roborazzi-results*` sweeping. */
-class RoborazziResultsCleanupTest {
-
-  @Test
-  fun `sweepStaleRoborazziResultDirs removes dead-PID and aged legacy dirs while keeping live ones`() {
+val RoborazziResultsCleanupTest by testSuite {
+  test(
+    "sweepStaleRoborazziResultDirs removes dead-PID and aged legacy dirs while keeping live ones",
+  ) {
     val base = Files.createTempDirectory("roborazzi-sweep-test").toFile()
     try {
       val now = 2_000_000_000L
@@ -53,8 +53,7 @@ class RoborazziResultsCleanupTest {
     }
   }
 
-  @Test
-  fun `sweepStaleRoborazziResultDirs skips top-level symlinks and never follows nested symlinks`() {
+  test("sweepStaleRoborazziResultDirs skips top-level symlinks and never follows nested symlinks") {
     val base = Files.createTempDirectory("roborazzi-sweep-symlink-test").toFile()
     val outsideTop = Files.createTempDirectory("roborazzi-outside-top").toFile()
     val outsidePid = Files.createTempDirectory("roborazzi-outside-pid").toFile()
@@ -108,8 +107,7 @@ class RoborazziResultsCleanupTest {
     }
   }
 
-  @Test
-  fun `redirectRoborazziResults sweeps stale dirs and creates a PID-tagged directory`() {
+  test("redirectRoborazziResults sweeps stale dirs and creates a PID-tagged directory") {
     val base = Files.createTempDirectory("roborazzi-redirect-test").toFile()
     val previous = System.getProperty("roborazzi.result.dir")
     try {
@@ -118,13 +116,13 @@ class RoborazziResultsCleanupTest {
 
       redirectRoborazziResults(baseDir = base, isPidAlive = { false })
 
-      assertFalse("stale dead-PID dir must be swept on startup", deadPidDir.exists())
+      assertFalse(deadPidDir.exists(), "stale dead-PID dir must be swept on startup")
       val createdPath = System.getProperty("roborazzi.result.dir")
       val created = File(createdPath)
       assertTrue(created.isDirectory)
       assertTrue(
-        "expected PID-tagged dir name, got: ${created.name}",
         created.name.startsWith("composeai-roborazzi-results-pid${ProcessHandle.current().pid()}-"),
+        "expected PID-tagged dir name, got: ${created.name}",
       )
     } finally {
       if (previous == null) {

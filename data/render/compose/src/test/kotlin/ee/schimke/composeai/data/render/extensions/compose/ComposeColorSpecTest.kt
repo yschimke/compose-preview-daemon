@@ -1,22 +1,19 @@
 package ee.schimke.composeai.data.render.extensions.compose
 
 import androidx.compose.ui.graphics.Color
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
-class ComposeColorSpecTest {
-  @Test
-  fun resolvesRgbHexAsOpaqueColor() {
+val ComposeColorSpecTest by testSuite {
+  test("resolves rgb hex as opaque color") {
     assertEquals(Color(0xFF112233), ComposeColorSpec.resolve("#112233"))
   }
 
-  @Test
-  fun resolvesArgbHex() {
+  test("resolves argb hex") {
     assertEquals(Color(0x80112233), ComposeColorSpec.resolve("#80112233"))
   }
 
-  @Test
-  fun resolvesKnownComposeColorConstants() {
+  test("resolves known compose color constants") {
     assertEquals(Color.Black, ComposeColorSpec.resolve("Black"))
     assertEquals(Color.White, ComposeColorSpec.resolve("Color.White"))
     assertEquals(Color.Transparent, ComposeColorSpec.resolve("transparent"))

@@ -1,17 +1,17 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsNode
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsPayload
 import ee.schimke.composeai.data.layoutinspector.SemanticsPoint
 import ee.schimke.composeai.data.layoutinspector.SemanticsRefs
 import ee.schimke.composeai.data.layoutinspector.SemanticsTarget
 import ee.schimke.composeai.data.layoutinspector.TargetResolution
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Pure-JVM coverage of [MergedSemanticsTargeting] (compose-ai-tools#5945): the unmerged and merged
@@ -19,10 +19,8 @@ import org.junit.Test
  * fallback rules are pinned without booting a sandbox. `AndroidInteractiveSessionTest` drives the
  * same fixes end to end against real Material components.
  */
-class MergedSemanticsTargetingTest {
-
-  @Test
-  fun roleAndTextSplitAcrossButtonAndChildResolvesThroughTheMergedTree() {
+val MergedSemanticsTargetingTest by testSuite {
+  test("role and text split across button and child resolves through the merged tree") {
     var mergedAsked = false
     val res =
       MergedSemanticsTargeting.resolve(
@@ -32,20 +30,19 @@ class MergedSemanticsTargetingTest {
         mergedAsked = true
         mergedButton()
       }
-    assertTrue("an unmerged miss on a role+text target must consult the merged tree", mergedAsked)
-    assertTrue("expected Resolved, got $res", res is TargetResolution.Resolved)
+    assertTrue(mergedAsked, "an unmerged miss on a role+text target must consult the merged tree")
+    assertTrue(res is TargetResolution.Resolved, "expected Resolved, got $res")
     val resolved = res as TargetResolution.Resolved
     assertEquals("2", resolved.node.nodeId)
     assertEquals(SemanticsPoint(80, 30), resolved.point)
     assertEquals(
-      "the resolved node must carry the unmerged tree's ref for the same nodeId",
       refOf(unmergedButton(), "2"),
       resolved.node.ref,
+      "the resolved node must carry the unmerged tree's ref for the same nodeId",
     )
   }
 
-  @Test
-  fun anUnmergedMatchStillWinsAndTheMergedTreeIsNotConsulted() {
+  test("an unmerged match still wins and the merged tree is not consulted") {
     // Text alone matches the unmerged `Text` child — the node that resolved before this change.
     val res =
       MergedSemanticsTargeting.resolve(
@@ -58,9 +55,8 @@ class MergedSemanticsTargetingTest {
     assertEquals("3", (res as TargetResolution.Resolved).node.nodeId)
   }
 
-  @Test
-  fun tagAndRefTargetsAreNeverRetriedAgainstTheMergedTree() {
-    for (target in listOf(SemanticsTarget.Tag("nope"), SemanticsTarget.Ref("nope"))) {
+  for (target in listOf(SemanticsTarget.Tag("nope"), SemanticsTarget.Ref("nope"))) {
+    test("tag and ref targets are never retried against the merged tree: $target") {
       val res =
         MergedSemanticsTargeting.resolve(unmergedButton(), target) {
           fail("$target must not be retried against the merged tree")
@@ -70,8 +66,7 @@ class MergedSemanticsTargetingTest {
     }
   }
 
-  @Test
-  fun aMissInBothTreesIsStillNotFound() {
+  test("a miss in both trees is still not found") {
     val res =
       MergedSemanticsTargeting.resolve(
         unmergedButton(),
@@ -82,8 +77,7 @@ class MergedSemanticsTargetingTest {
     assertSame(TargetResolution.NotFound, res)
   }
 
-  @Test
-  fun aMergedAmbiguityIsReportedWithUnmergedRefs() {
+  test("a merged ambiguity is reported with unmerged refs") {
     val unmerged = twoButtons(merged = false)
     val res =
       MergedSemanticsTargeting.resolve(
@@ -92,7 +86,7 @@ class MergedSemanticsTargetingTest {
       ) {
         twoButtons(merged = true)
       }
-    assertTrue("expected Ambiguous, got $res", res is TargetResolution.Ambiguous)
+    assertTrue(res is TargetResolution.Ambiguous, "expected Ambiguous, got $res")
     val ambiguous = res as TargetResolution.Ambiguous
     assertEquals(listOf("2", "4"), ambiguous.candidates.map { it.nodeId })
     assertEquals(
@@ -101,8 +95,7 @@ class MergedSemanticsTargetingTest {
     )
   }
 
-  @Test
-  fun actionTargetWalksUpToTheNearestAncestorExposingTheAction() {
+  test("action target walks up to the nearest ancestor exposing the action") {
     // root(1) > button(2, OnClick) > icon(3, contentDescription)
     val parents = mapOf(3 to 2, 2 to 1)
     val exposing = setOf(2)
@@ -112,8 +105,7 @@ class MergedSemanticsTargetingTest {
     )
   }
 
-  @Test
-  fun actionTargetKeepsAMatchThatExposesTheActionItself() {
+  test("action target keeps a match that exposes the action itself") {
     val parents = mapOf(3 to 2, 2 to 1)
     assertEquals(
       3,
@@ -121,101 +113,97 @@ class MergedSemanticsTargetingTest {
     )
   }
 
-  @Test
-  fun actionTargetTriesCandidatesInOrderAndReturnsNullWhenNothingExposesIt() {
+  test("action target tries candidates in order and returns null when nothing exposes it") {
     val parents = mapOf(3 to 1, 5 to 4, 4 to 1)
-    assertEquals(
-      4,
-      MergedSemanticsTargeting.actionTarget(listOf(3, 5), parents::get) { it == 4 },
-    )
+    assertEquals(4, MergedSemanticsTargeting.actionTarget(listOf(3, 5), parents::get) { it == 4 })
     assertNull(MergedSemanticsTargeting.actionTarget(listOf(3, 5), parents::get) { false })
   }
-
-  private fun refOf(payload: ComposeSemanticsPayload, nodeId: String): String? {
-    fun find(n: ComposeSemanticsNode): ComposeSemanticsNode? =
-      if (n.nodeId == nodeId) n else n.children.firstNotNullOfOrNull(::find)
-    return find(payload.root)?.ref
-  }
-
-  /** `Button(onClick) { Text("Example Button") }` as the unmerged tree shows it. */
-  private fun unmergedButton(): ComposeSemanticsPayload =
-    payload(
-      node(
-        "1",
-        "0,0,200,200",
-        children =
-          listOf(
-            node(
-              "2",
-              "10,10,150,50",
-              role = "Button",
-              clickable = true,
-              children = listOf(node("3", "30,20,130,40", text = "Example Button")),
-            ),
-          ),
-      ),
-    )
-
-  /** The same button in the merged tree: the text folded into the button, the child gone. */
-  private fun mergedButton(): ComposeSemanticsPayload =
-    payload(
-      node(
-        "1",
-        "0,0,200,200",
-        children =
-          listOf(
-            node(
-              "2",
-              "10,10,150,50",
-              role = "Button",
-              text = "Example Button",
-              clickable = true,
-            ),
-          ),
-      ),
-    )
-
-  private fun twoButtons(merged: Boolean): ComposeSemanticsPayload {
-    fun button(id: Int, top: Int) =
-      if (merged) {
-        node(
-          "$id",
-          "10,$top,150,${top + 40}",
-          role = "Button",
-          text = "Example Button",
-          clickable = true,
-        )
-      } else {
-        node(
-          "$id",
-          "10,$top,150,${top + 40}",
-          role = "Button",
-          clickable = true,
-          children =
-            listOf(node("${id + 1}", "30,${top + 10},130,${top + 30}", text = "Example Button")),
-        )
-      }
-    return payload(node("1", "0,0,200,200", children = listOf(button(2, 10), button(4, 100))))
-  }
-
-  private fun payload(root: ComposeSemanticsNode) =
-    SemanticsRefs.assign(ComposeSemanticsPayload(root = root))
-
-  private fun node(
-    id: String,
-    bounds: String,
-    role: String? = null,
-    text: String? = null,
-    clickable: Boolean = false,
-    children: List<ComposeSemanticsNode> = emptyList(),
-  ) =
-    ComposeSemanticsNode(
-      nodeId = id,
-      boundsInRoot = bounds,
-      role = role,
-      text = text,
-      label = text,
-      clickable = clickable,
-      children = children,
-    )
 }
+
+private fun refOf(payload: ComposeSemanticsPayload, nodeId: String): String? {
+  fun find(n: ComposeSemanticsNode): ComposeSemanticsNode? =
+    if (n.nodeId == nodeId) n else n.children.firstNotNullOfOrNull(::find)
+  return find(payload.root)?.ref
+}
+
+/** `Button(onClick) { Text("Example Button") }` as the unmerged tree shows it. */
+private fun unmergedButton(): ComposeSemanticsPayload =
+  payload(
+    node(
+      "1",
+      "0,0,200,200",
+      children =
+        listOf(
+          node(
+            "2",
+            "10,10,150,50",
+            role = "Button",
+            clickable = true,
+            children = listOf(node("3", "30,20,130,40", text = "Example Button")),
+          ),
+        ),
+    ),
+  )
+
+/** The same button in the merged tree: the text folded into the button, the child gone. */
+private fun mergedButton(): ComposeSemanticsPayload =
+  payload(
+    node(
+      "1",
+      "0,0,200,200",
+      children =
+        listOf(
+          node(
+            "2",
+            "10,10,150,50",
+            role = "Button",
+            text = "Example Button",
+            clickable = true,
+          ),
+        ),
+    ),
+  )
+
+private fun twoButtons(merged: Boolean): ComposeSemanticsPayload {
+  fun button(id: Int, top: Int) =
+    if (merged) {
+      node(
+        "$id",
+        "10,$top,150,${top + 40}",
+        role = "Button",
+        text = "Example Button",
+        clickable = true,
+      )
+    } else {
+      node(
+        "$id",
+        "10,$top,150,${top + 40}",
+        role = "Button",
+        clickable = true,
+        children =
+          listOf(node("${id + 1}", "30,${top + 10},130,${top + 30}", text = "Example Button")),
+      )
+    }
+  return payload(node("1", "0,0,200,200", children = listOf(button(2, 10), button(4, 100))))
+}
+
+private fun payload(root: ComposeSemanticsNode) =
+  SemanticsRefs.assign(ComposeSemanticsPayload(root = root))
+
+private fun node(
+  id: String,
+  bounds: String,
+  role: String? = null,
+  text: String? = null,
+  clickable: Boolean = false,
+  children: List<ComposeSemanticsNode> = emptyList(),
+) =
+  ComposeSemanticsNode(
+    nodeId = id,
+    boundsInRoot = bounds,
+    role = role,
+    text = text,
+    label = text,
+    clickable = clickable,
+    children = children,
+  )

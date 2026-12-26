@@ -1,11 +1,11 @@
 package ee.schimke.composeai.daemon.remotecompose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RemoteComposePlayerKind
 import ee.schimke.composeai.daemon.remotecompose.androidx.capture.AndroidxRemoteCapture
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The player seam against the Remote Compose line this module is built with.
@@ -15,35 +15,31 @@ import org.junit.Test
  * consumer as a refused render. `classes > 0` keeps them honest — a check that found nothing to
  * read would pass vacuously, which is what a package rename would otherwise do silently.
  */
-class RemoteComposePlayersTest {
-  @Test
-  fun `every built-in player links against the line this module builds with`() {
-    for (kind in RemoteComposePlayerKind.entries) {
+val RemoteComposePlayersTest by testSuite {
+  for (kind in RemoteComposePlayerKind.entries) {
+    test("every built-in player links against the line this module builds with: $kind") {
       val report = RemoteComposePlayers.linkage(kind)
-      assertTrue("$kind read no classes", report.classes > 0)
-      assertTrue("$kind made no library references", report.references > 0)
-      assertTrue("$kind: $report", report.isLinked)
+      assertTrue(report.classes > 0, "$kind read no classes")
+      assertTrue(report.references > 0, "$kind made no library references")
+      assertTrue(report.isLinked, "$kind: $report")
     }
   }
 
-  @Test
-  fun `the CMP player links against the line this module builds with`() {
+  test("the CMP player links against the line this module builds with") {
     val backend = checkNotNull(RemoteComposePlayers.forId("cmp-android"))
     val report = RemoteComposePlayers.linkage(backend)
-    assertTrue("cmp-android read no classes", report.classes > 0)
-    assertTrue("cmp-android made no library references", report.references > 0)
-    assertTrue("cmp-android: $report", report.isLinked)
+    assertTrue(report.classes > 0, "cmp-android read no classes")
+    assertTrue(report.references > 0, "cmp-android made no library references")
+    assertTrue(report.isLinked, "cmp-android: $report")
   }
 
-  @Test
-  fun `the capture links against the line this module builds with`() {
+  test("the capture links against the line this module builds with") {
     val report = AndroidxRemoteCapture.linkage
-    assertTrue("capture read no classes", report.classes > 0)
-    assertTrue("capture: $report", report.isLinked)
+    assertTrue(report.classes > 0, "capture read no classes")
+    assertTrue(report.isLinked, "capture: $report")
   }
 
-  @Test
-  fun `each built-in answers to its canonical name and every historical spelling`() {
+  test("each built-in answers to its canonical name and every historical spelling") {
     val expected =
       mapOf(
         "androidx-embedded" to listOf("androidx-embedded", "embedded"),
@@ -51,7 +47,7 @@ class RemoteComposePlayersTest {
         "cmp-android" to listOf("cmp-android", "CMP-Android"),
       )
     for ((id, names) in expected) {
-      for (name in names) assertEquals(name, id, RemoteComposePlayers.forId(name)?.id)
+      for (name in names) assertEquals(id, RemoteComposePlayers.forId(name)?.id, name)
     }
     // The bare `cmp` used to be the embedded player's short name; it is ambiguous now (three hosts
     // run the CMP player), so it names nothing.
@@ -59,8 +55,7 @@ class RemoteComposePlayersTest {
     assertNull(RemoteComposePlayers.forId("cmp-wasm"))
   }
 
-  @Test
-  fun `a capture records the player by its canonical id`() {
+  test("a capture records the player by its canonical id") {
     assertEquals(
       "androidx-embedded",
       RemoteComposePlayers.forKind(RemoteComposePlayerKind.EMBEDDED).capturePlayerName,

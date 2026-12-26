@@ -1,76 +1,20 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataFetchResult
 import ee.schimke.composeai.daemon.protocol.DataProductAttachment
 import ee.schimke.composeai.daemon.protocol.DataProductCapability
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.data.render.PreviewContext
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonElement
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
-class ExtensionRegistryTest {
-
-  private fun cap(kind: String) =
-    DataProductCapability(
-      kind = kind,
-      schemaVersion = 1,
-      transport = DataProductTransport.PATH,
-      attachable = true,
-      fetchable = true,
-      requiresRerender = false,
-    )
-
-  private class RecordingRegistry(kind: String) : DataProductRegistry {
-    val onRenderCount = java.util.concurrent.atomic.AtomicInteger(0)
-    val onSubscribeCount = java.util.concurrent.atomic.AtomicInteger(0)
-    val fetchCount = java.util.concurrent.atomic.AtomicInteger(0)
-    override val capabilities =
-      listOf(
-        DataProductCapability(
-          kind = kind,
-          schemaVersion = 1,
-          transport = DataProductTransport.PATH,
-          attachable = true,
-          fetchable = true,
-          requiresRerender = false,
-        ),
-      )
-
-    override fun fetch(
-      previewId: String,
-      kind: String,
-      params: JsonElement?,
-      inline: Boolean,
-    ): DataProductRegistry.Outcome {
-      fetchCount.incrementAndGet()
-      return DataProductRegistry.Outcome.Ok(DataFetchResult(kind = kind, schemaVersion = 1))
-    }
-
-    override fun attachmentsFor(
-      previewId: String,
-      kinds: Set<String>,
-    ): List<DataProductAttachment> = emptyList()
-
-    override fun onRender(
-      previewId: String,
-      result: RenderResult,
-      overrides: PreviewOverrides?,
-      previewContext: PreviewContext?,
-    ) {
-      onRenderCount.incrementAndGet()
-    }
-
-    override fun onSubscribe(previewId: String, kind: String, params: JsonElement?) {
-      onSubscribeCount.incrementAndGet()
-    }
-  }
-
-  @Test
-  fun `default registry advertises nothing public until enabled`() {
+val ExtensionRegistryTest by testSuite {
+  test("default registry advertises nothing public until enabled") {
     val a = RecordingRegistry("a/kind")
     val registry = ExtensionRegistry(listOf(Extension(id = "ext/a", dataProductRegistry = a)))
 
@@ -87,8 +31,7 @@ class ExtensionRegistryTest {
   }
 
   /** compose-preview-server#1166 — compose/semantics must be fetchable without an enable call. */
-  @Test
-  fun `default-enabled ids start public, fetchable and still disableable`() {
+  test("default-enabled ids start public, fetchable and still disableable") {
     val semantics = RecordingRegistry("compose/semantics")
     val other = RecordingRegistry("b/kind")
     val registry =
@@ -116,8 +59,7 @@ class ExtensionRegistryTest {
     assertFalse(registry.isPubliclyEnabled("compose/semantics"))
   }
 
-  @Test
-  fun `enable publishes capabilities and activates the extension`() {
+  test("enable publishes capabilities and activates the extension") {
     val a = RecordingRegistry("a/kind")
     val registry = ExtensionRegistry(listOf(Extension(id = "ext/a", dataProductRegistry = a)))
 
@@ -130,8 +72,7 @@ class ExtensionRegistryTest {
     assertEquals(listOf("a/kind"), registry.publicDataProductCapabilities().map { it.kind })
   }
 
-  @Test
-  fun `enable unknown id is reported and skipped`() {
+  test("enable unknown id is reported and skipped") {
     val registry =
       ExtensionRegistry(
         listOf(Extension(id = "ext/a", dataProductRegistry = RecordingRegistry("a/kind"))),
@@ -142,8 +83,7 @@ class ExtensionRegistryTest {
     assertTrue(registry.isPubliclyEnabled("ext/a"))
   }
 
-  @Test
-  fun `dependencies are pulled in but stay invisible to public surface`() {
+  test("dependencies are pulled in but stay invisible to public surface") {
     val a = RecordingRegistry("a/kind")
     val b = RecordingRegistry("b/kind")
     val registry =
@@ -168,8 +108,7 @@ class ExtensionRegistryTest {
     assertTrue(registry.activeDataProducts().isKnown("b/kind"))
   }
 
-  @Test
-  fun `disable deactivates the extension and clears public capabilities`() {
+  test("disable deactivates the extension and clears public capabilities") {
     val a = RecordingRegistry("a/kind")
     val registry = ExtensionRegistry(listOf(Extension(id = "ext/a", dataProductRegistry = a)))
     registry.enable(listOf("ext/a"))
@@ -183,8 +122,7 @@ class ExtensionRegistryTest {
     assertTrue(registry.publicDataProductCapabilities().isEmpty())
   }
 
-  @Test
-  fun `publicDataProducts forwards renderModeFor to the owning extension's registry`() {
+  test("publicDataProducts forwards renderModeFor to the owning extension's registry") {
     // Regression: pre-fix `ScopedDataProducts` didn't override `renderModeFor` and fell back to
     // the interface default of null. `JsonRpcServer.subscriptionDrivenRenderMode` asks
     // `publicDataProducts()` for the mode tag implied by a preview's subscribed kinds; without
@@ -234,8 +172,9 @@ class ExtensionRegistryTest {
     assertEquals(null, products.renderModeFor("does/not/exist"))
   }
 
-  @Test
-  fun `disabling a public extension keeps it active when another dependent extension still wants it`() {
+  test(
+    "disabling a public extension keeps it active when another dependent extension still wants it",
+  ) {
     val a = RecordingRegistry("a/kind")
     val b = RecordingRegistry("b/kind")
     val registry =
@@ -255,8 +194,7 @@ class ExtensionRegistryTest {
     assertTrue(registry.isActive("ext/b"))
   }
 
-  @Test
-  fun `active dataProducts onRender fans out to public and dep extensions`() {
+  test("active dataProducts onRender fans out to public and dep extensions") {
     val a = RecordingRegistry("a/kind")
     val b = RecordingRegistry("b/kind")
     val registry =
@@ -275,8 +213,7 @@ class ExtensionRegistryTest {
     assertEquals(1, b.onRenderCount.get())
   }
 
-  @Test
-  fun `public dataProducts fetch routes only to public extension and skips deps`() {
+  test("public dataProducts fetch routes only to public extension and skips deps") {
     val a = RecordingRegistry("a/kind")
     val b = RecordingRegistry("b/kind")
     val registry =
@@ -303,23 +240,81 @@ class ExtensionRegistryTest {
     assertEquals(0, b.fetchCount.get())
   }
 
-  @Test(expected = IllegalArgumentException::class)
-  fun `dependency cycle is rejected at construction`() {
-    ExtensionRegistry(
-      listOf(
-        Extension(id = "a", dependencies = listOf("b")),
-        Extension(id = "b", dependencies = listOf("a")),
-      ),
-    )
+  test("dependency cycle is rejected at construction") {
+    assertFailsWith<IllegalArgumentException> {
+      ExtensionRegistry(
+        listOf(
+          Extension(id = "a", dependencies = listOf("b")),
+          Extension(id = "b", dependencies = listOf("a")),
+        ),
+      )
+    }
   }
 
-  @Test(expected = IllegalArgumentException::class)
-  fun `unknown dependency is rejected at construction`() {
-    ExtensionRegistry(listOf(Extension(id = "a", dependencies = listOf("b"))))
+  test("unknown dependency is rejected at construction") {
+    assertFailsWith<IllegalArgumentException> {
+      ExtensionRegistry(listOf(Extension(id = "a", dependencies = listOf("b"))))
+    }
   }
 
-  @Test(expected = IllegalArgumentException::class)
-  fun `duplicate ids are rejected at construction`() {
-    ExtensionRegistry(listOf(Extension(id = "a"), Extension(id = "a")))
+  test("duplicate ids are rejected at construction") {
+    assertFailsWith<IllegalArgumentException> {
+      ExtensionRegistry(listOf(Extension(id = "a"), Extension(id = "a")))
+    }
   }
 }
+
+private class RecordingRegistry(kind: String) : DataProductRegistry {
+  val onRenderCount = java.util.concurrent.atomic.AtomicInteger(0)
+  val onSubscribeCount = java.util.concurrent.atomic.AtomicInteger(0)
+  val fetchCount = java.util.concurrent.atomic.AtomicInteger(0)
+  override val capabilities =
+    listOf(
+      DataProductCapability(
+        kind = kind,
+        schemaVersion = 1,
+        transport = DataProductTransport.PATH,
+        attachable = true,
+        fetchable = true,
+        requiresRerender = false,
+      ),
+    )
+
+  override fun fetch(
+    previewId: String,
+    kind: String,
+    params: JsonElement?,
+    inline: Boolean,
+  ): DataProductRegistry.Outcome {
+    fetchCount.incrementAndGet()
+    return DataProductRegistry.Outcome.Ok(DataFetchResult(kind = kind, schemaVersion = 1))
+  }
+
+  override fun attachmentsFor(
+    previewId: String,
+    kinds: Set<String>,
+  ): List<DataProductAttachment> = emptyList()
+
+  override fun onRender(
+    previewId: String,
+    result: RenderResult,
+    overrides: PreviewOverrides?,
+    previewContext: PreviewContext?,
+  ) {
+    onRenderCount.incrementAndGet()
+  }
+
+  override fun onSubscribe(previewId: String, kind: String, params: JsonElement?) {
+    onSubscribeCount.incrementAndGet()
+  }
+}
+
+private fun cap(kind: String) =
+  DataProductCapability(
+    kind = kind,
+    schemaVersion = 1,
+    transport = DataProductTransport.PATH,
+    attachable = true,
+    fetchable = true,
+    requiresRerender = false,
+  )

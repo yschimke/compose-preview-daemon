@@ -1,11 +1,11 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S7 — Latency record-only** from
@@ -32,10 +32,8 @@ import org.junit.Test
  * [`baseline-latency.csv`](../../../../docs/daemon/baseline-latency.csv)). The delta column
  * documents the cost the daemon is amortising into.
  */
-class S7LatencyRecordOnlyTest {
-
-  @Test
-  fun s7_latency_record_only() {
+val S7LatencyRecordOnlyTest by testSuite {
+  test("s7 latency record only") {
     val paths = HarnessTestSupport.scenario("s7")
     val previewId = "preview-latency"
     File(paths.fixtureDir, "$previewId.png")
@@ -60,21 +58,21 @@ class S7LatencyRecordOnlyTest {
       }
 
       val exitCode = client.shutdownAndExit()
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
 
       // CSV sanity. The latency.csv must exist + start with the header + carry our rows.
       assertTrue(
-        "latency.csv must exist at ${HarnessTestSupport.LATENCY_CSV.absolutePath}",
         HarnessTestSupport.LATENCY_CSV.exists(),
+        "latency.csv must exist at ${HarnessTestSupport.LATENCY_CSV.absolutePath}",
       )
       val lines = HarnessTestSupport.LATENCY_CSV.readLines()
       assertEquals(
-        "first line must be the CSV header",
         "target,scenario,preview,actualMs,baselineMs,deltaPct,notes",
         lines.first(),
+        "first line must be the CSV header",
       )
       val s7Rows = lines.filter { it.contains(",${paths.name},") }
-      assertTrue("S7 must have written ≥ 5 rows; saw=${s7Rows.size}", s7Rows.size >= 5)
+      assertTrue(s7Rows.size >= 5, "S7 must have written ≥ 5 rows; saw=${s7Rows.size}")
     } finally {
       try {
         client.close()

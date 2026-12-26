@@ -1,115 +1,113 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-class FollowedFileTest {
+val FollowedFileTest by testSuite {
+  testFixture {
+    object {
+        lateinit var file: File
 
-  private lateinit var file: File
-  private var reads = 0
-  private val failures = mutableListOf<Throwable>()
+        var reads = 0
 
-  @Before
-  fun setUp() {
-    file = Files.createTempFile("followed-file", ".txt").toFile()
+        val failures = mutableListOf<Throwable>()
+
+        fun setUp() {
+          file = Files.createTempFile("followed-file", ".txt").toFile()
+        }
+
+        fun tearDown() {
+          file.delete()
+        }
+
+        fun write(text: String, modified: Long) {
+          file.writeText(text)
+          Files.setLastModifiedTime(file.toPath(), FileTime.fromMillis(modified))
+        }
+
+        fun followed(initial: String): FollowedFile<String> =
+          FollowedFile(
+            file = file,
+            initial = initial,
+            read = {
+              reads++
+              it.readText().also { text -> check(text != "broken") { "unparseable" } }
+            },
+            onReadFailed = { failures += it },
+          )
+      }
+      .apply { setUp() }
   }
+    .closeWith { tearDown() }
+    .asContextForEach {
+      test("the first lookup checks the initial value against the file") {
+        write("on disk", modified = 1_000_000L)
 
-  @After
-  fun tearDown() {
-    file.delete()
-  }
+        assertEquals("on disk", followed(initial = "handed over").current())
+      }
 
-  private fun write(text: String, modified: Long) {
-    file.writeText(text)
-    Files.setLastModifiedTime(file.toPath(), FileTime.fromMillis(modified))
-  }
+      test("an unchanged file is read once") {
+        write("A", modified = 1_000_000L)
+        val followed = followed(initial = "A")
 
-  private fun followed(initial: String): FollowedFile<String> =
-    FollowedFile(
-      file = file,
-      initial = initial,
-      read = {
-        reads++
-        it.readText().also { text -> check(text != "broken") { "unparseable" } }
-      },
-      onReadFailed = { failures += it },
-    )
+        followed.current()
+        followed.current()
 
-  @Test
-  fun `the first lookup checks the initial value against the file`() {
-    write("on disk", modified = 1_000_000L)
+        assertEquals(1, reads)
+      }
 
-    assertEquals("on disk", followed(initial = "handed over").current())
-  }
+      test("a rewritten file is read again") {
+        write("A", modified = 1_000_000L)
+        val followed = followed(initial = "A")
+        followed.current()
 
-  @Test
-  fun `an unchanged file is read once`() {
-    write("A", modified = 1_000_000L)
-    val followed = followed(initial = "A")
+        write("A and B", modified = 2_000_000L)
 
-    followed.current()
-    followed.current()
+        assertEquals("A and B", followed.current())
+      }
 
-    assertEquals(1, reads)
-  }
+      test("a file modified inside the racy window is read on every lookup") {
+        write("A", modified = System.currentTimeMillis())
+        val followed = followed(initial = "A")
 
-  @Test
-  fun `a rewritten file is read again`() {
-    write("A", modified = 1_000_000L)
-    val followed = followed(initial = "A")
-    followed.current()
+        followed.current()
+        followed.current()
 
-    write("A and B", modified = 2_000_000L)
+        assertEquals(2, reads)
+      }
 
-    assertEquals("A and B", followed.current())
-  }
+      test("a file that does not parse keeps the last value and is tried again") {
+        write("A", modified = 1_000_000L)
+        val followed = followed(initial = "A")
+        followed.current()
 
-  @Test
-  fun `a file modified inside the racy window is read on every lookup`() {
-    write("A", modified = System.currentTimeMillis())
-    val followed = followed(initial = "A")
+        write("broken", modified = 2_000_000L)
+        assertEquals("A", followed.current())
+        assertEquals(1, failures.size)
+        val readsWhileBroken = reads
 
-    followed.current()
-    followed.current()
+        // Still broken, unchanged: neither parsed nor reported again.
+        assertEquals("A", followed.current())
+        assertEquals(readsWhileBroken, reads)
+        assertEquals(1, failures.size)
 
-    assertEquals(2, reads)
-  }
+        write("B", modified = 3_000_000L)
+        assertEquals("B", followed.current())
+      }
 
-  @Test
-  fun `a file that does not parse keeps the last value and is tried again`() {
-    write("A", modified = 1_000_000L)
-    val followed = followed(initial = "A")
-    followed.current()
+      test("a deleted file keeps the last value") {
+        write("A", modified = 1_000_000L)
+        val followed = followed(initial = "A")
+        followed.current()
 
-    write("broken", modified = 2_000_000L)
-    assertEquals("A", followed.current())
-    assertEquals(1, failures.size)
-    val readsWhileBroken = reads
+        assertTrue(file.delete())
 
-    // Still broken, unchanged: neither parsed nor reported again.
-    assertEquals("A", followed.current())
-    assertEquals(readsWhileBroken, reads)
-    assertEquals(1, failures.size)
-
-    write("B", modified = 3_000_000L)
-    assertEquals("B", followed.current())
-  }
-
-  @Test
-  fun `a deleted file keeps the last value`() {
-    write("A", modified = 1_000_000L)
-    val followed = followed(initial = "A")
-    followed.current()
-
-    assertTrue(file.delete())
-
-    assertEquals("A", followed.current())
-    assertTrue(failures.isEmpty())
-  }
+        assertEquals("A", followed.current())
+        assertTrue(failures.isEmpty())
+      }
+    }
 }

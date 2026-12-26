@@ -1,11 +1,11 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.PlaceholderModifiers
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Pins the placeholder identity [ModifierTokenResolver] resolves shapes through — the guard that
@@ -19,34 +19,29 @@ import org.junit.Test
  * `TitleCard` (modest corner) exports as a full pill (`rx = height/2`). The container shapes
  * (`background`/`clip`/`border`) must stay eligible so the real corner is still captured.
  */
-class ModifierTokenResolverPlaceholderShapeTest {
-
-  @Test
-  fun `placeholder and placeholderShimmer by inspector name are skipped`() {
+val ModifierTokenResolverPlaceholderShapeTest by testSuite {
+  test("placeholder and placeholderShimmer by inspector name are skipped") {
     assertTrue(PlaceholderModifiers.isPlaceholderModifier("placeholder", "PlaceholderElement"))
     assertTrue(
       PlaceholderModifiers.isPlaceholderModifier("placeholderShimmer", "PlaceholderShimmerElement"),
     )
   }
 
-  @Test
-  fun `placeholder elements by class name are skipped when inspector name is absent`() {
+  test("placeholder elements by class name are skipped when inspector name is absent") {
     assertTrue(PlaceholderModifiers.isPlaceholderModifier(null, "PlaceholderElement"))
     assertTrue(
       PlaceholderModifiers.isPlaceholderModifier(null, "PlaceholderShimmerModifierNodeElement"),
     )
   }
 
-  @Test
-  fun `real container-shape modifiers stay eligible`() {
+  test("real container-shape modifiers stay eligible") {
     assertFalse(PlaceholderModifiers.isPlaceholderModifier("background", "BackgroundElement"))
     assertFalse(PlaceholderModifiers.isPlaceholderModifier("clip", "GraphicsLayerElement"))
     assertFalse(PlaceholderModifiers.isPlaceholderModifier("border", "BorderModifierElement"))
     assertFalse(PlaceholderModifiers.isPlaceholderModifier("paint", "PainterElement"))
   }
 
-  @Test
-  fun `the shimmer sweep and the placeholder block are distinguished`() {
+  test("the shimmer sweep and the placeholder block are distinguished") {
     // Both are placeholder-family, but they are not the same thing: the block is what an active
     // placeholder paints (and what the export emits as its own layer), the shimmer only sweeps
     // over it. `PlaceholderShimmerElement` also starts with `Placeholder`, so order matters.

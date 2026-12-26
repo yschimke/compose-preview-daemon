@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Enumeration coverage for `preview/rows` on the desktop daemon (issue #3749).
@@ -23,28 +23,13 @@ import org.junit.Test
  * The providers are the `:daemon:desktop` test fixtures, so this is real reflection over real
  * classes rather than a stubbed row list.
  */
-class PreviewManifestRowEnumerationTest {
-
-  private fun entry(id: String, provider: String?) =
-    PreviewManifestEntry(
-      id = id,
-      className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-      functionName = "CaseLabelledSquare",
-      widthPx = 64,
-      heightPx = 64,
-      density = 1.0f,
-      previewParameterProviderClassName = provider,
-    )
-
-  private fun router(vararg entries: PreviewManifestEntry) =
-    PreviewManifestRouter(PreviewManifest(previews = entries.toList()))
+val PreviewManifestRowEnumerationTest by testSuite {
 
   /**
    * `CaseTintProvider` yields two values labelled `Dark` and `dark` — case-distinct on purpose, so
    * this also pins that enumeration reports them as the two separate rows they are.
    */
-  @Test
-  fun `a declared provider enumerates one addressable id per value`() {
+  test("a declared provider enumerates one addressable id per value") {
     val rows =
       router(entry("Screen", "ee.schimke.composeai.daemon.CaseTintProvider"))
         .previewParameterRows("Screen")
@@ -58,8 +43,7 @@ class PreviewManifestRowEnumerationTest {
    * The metadata gate. Enumerating would throw here — the FQN names no class — so an empty result
    * is positive evidence that the classloader was never touched, not just that nothing was found.
    */
-  @Test
-  fun `a preview with no provider answers empty without loading anything`() {
+  test("a preview with no provider answers empty without loading anything") {
     assertEquals(
       emptyList<PreviewParameterRow>(),
       router(entry("Plain", null)).previewParameterRows("Plain"),
@@ -73,13 +57,12 @@ class PreviewManifestRowEnumerationTest {
   /**
    * And the other side of that coin: a declared-but-missing provider does reach the classloader.
    */
-  @Test
-  fun `a declared provider that does not exist fails loudly`() {
+  test("a declared provider that does not exist fails loudly") {
     val failure = runCatching {
       router(entry("Screen", "com.example.NotOnTheClasspath")).previewParameterRows("Screen")
     }
       .exceptionOrNull()
-    assertNotNull("a missing provider class must not be swallowed as 'no rows'", failure)
+    assertNotNull(failure, "a missing provider class must not be swallowed as 'no rows'")
   }
 
   /**
@@ -87,8 +70,7 @@ class PreviewManifestRowEnumerationTest {
    * base and answers with the whole set — rather than making the client strip the suffix itself and
    * re-hit the longest-parameterized-prefix ambiguity `PreviewRowAddress` exists to resolve.
    */
-  @Test
-  fun `a row-addressed id answers with its siblings, keyed off the base`() {
+  test("a row-addressed id answers with its siblings, keyed off the base") {
     val rows =
       router(entry("Screen", "ee.schimke.composeai.daemon.CaseTintProvider"))
         .previewParameterRows("Screen_Dark")
@@ -104,8 +86,7 @@ class PreviewManifestRowEnumerationTest {
    * and the harness tests couldn't see it, because the harness is exactly the path that *does*
    * mount a router.
    */
-  @Test
-  fun `a plain DesktopHost with a resolver enumerates too`() {
+  test("a plain DesktopHost with a resolver enumerates too") {
     val spec =
       RenderSpec(
         className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
@@ -123,24 +104,36 @@ class PreviewManifestRowEnumerationTest {
   /**
    * No resolver at all is the one case that genuinely can't enumerate — MethodNotFound is right.
    */
-  @Test
-  fun `a DesktopHost with no resolver reports the capability as unsupported`() {
+  test("a DesktopHost with no resolver reports the capability as unsupported") {
     val failure = runCatching { DesktopHost().previewParameterRows("Screen") }.exceptionOrNull()
     assertTrue(
-      "expected UnsupportedOperationException, got $failure",
       failure is UnsupportedOperationException,
+      "expected UnsupportedOperationException, got $failure",
     )
   }
 
-  @Test
-  fun `an unknown previewId is rejected as an argument error`() {
+  test("an unknown previewId is rejected as an argument error") {
     val failure = runCatching {
       router(entry("Screen", null)).previewParameterRows("Nope")
     }
       .exceptionOrNull()
     assertTrue(
-      "expected IllegalArgumentException naming the id, got $failure",
       failure is IllegalArgumentException && failure.message?.contains("Nope") == true,
+      "expected IllegalArgumentException naming the id, got $failure",
     )
   }
 }
+
+private fun entry(id: String, provider: String?) =
+  PreviewManifestEntry(
+    id = id,
+    className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+    functionName = "CaseLabelledSquare",
+    widthPx = 64,
+    heightPx = 64,
+    density = 1.0f,
+    previewParameterProviderClassName = provider,
+  )
+
+private fun router(vararg entries: PreviewManifestEntry) =
+  PreviewManifestRouter(PreviewManifest(previews = entries.toList()))

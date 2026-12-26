@@ -1,20 +1,18 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.data.render.extensions.DataExtensionConstraints
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.PlannedDataExtension
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
-class PreviewOverrideExtensionsTest {
-
-  @Test
-  fun non_null_overrides_are_planned_by_active_extensions_in_registration_order() {
+val PreviewOverrideExtensionsTest by testSuite {
+  test("non null overrides are planned by active extensions in registration order") {
     val overrides = PreviewOverrides(widthPx = 320)
     val first = RecordingExtension("first")
     val inactive = RecordingExtension("inactive")
@@ -35,8 +33,7 @@ class PreviewOverrideExtensionsTest {
     assertSame(overrides, last.requests.single())
   }
 
-  @Test
-  fun null_overrides_plan_only_active_always_on_extensions_with_an_empty_bag() {
+  test("null overrides plan only active always on extensions with an empty bag") {
     val regular = RecordingExtension("regular")
     val first = AlwaysOnRecordingExtension("first")
     val inactive = AlwaysOnRecordingExtension("inactive")
@@ -58,8 +55,7 @@ class PreviewOverrideExtensionsTest {
     assertSame(first.requests.single(), last.requests.single())
   }
 
-  @Test
-  fun empty_registry_returns_no_plans_without_consulting_activation() {
+  test("empty registry returns no plans without consulting activation") {
     var activationChecked = false
     val subject =
       PreviewOverrideExtensions(emptyList()) {
@@ -72,27 +68,27 @@ class PreviewOverrideExtensionsTest {
     assertFalse(activationChecked)
     assertTrue(PreviewOverrideExtensions.Empty.plan(PreviewOverrides()).isEmpty())
   }
+}
 
-  private open class RecordingExtension(name: String, result: PlannedDataExtension? = Plan(name)) :
-    PreviewOverrideExtension {
-    override val id = DataExtensionId(name)
-    val requests = mutableListOf<PreviewOverrides>()
-    private val plannedResult = result
+private open class RecordingExtension(name: String, result: PlannedDataExtension? = Plan(name)) :
+  PreviewOverrideExtension {
+  override val id = DataExtensionId(name)
+  val requests = mutableListOf<PreviewOverrides>()
+  private val plannedResult = result
 
-    override fun plan(request: PreviewOverrides): PlannedDataExtension? {
-      requests += request
-      return plannedResult
-    }
+  override fun plan(request: PreviewOverrides): PlannedDataExtension? {
+    requests += request
+    return plannedResult
   }
+}
 
-  private class AlwaysOnRecordingExtension(
-    name: String,
-    result: PlannedDataExtension? = Plan(name),
-  ) : RecordingExtension(name, result), AlwaysOnPreviewOverrideExtension
+private class AlwaysOnRecordingExtension(
+  name: String,
+  result: PlannedDataExtension? = Plan(name),
+) : RecordingExtension(name, result), AlwaysOnPreviewOverrideExtension
 
-  private data class Plan(private val name: String) : PlannedDataExtension {
-    override val id = DataExtensionId(name)
-    override val hooks = emptySet<DataExtensionHookKind>()
-    override val constraints = DataExtensionConstraints()
-  }
+private data class Plan(private val name: String) : PlannedDataExtension {
+  override val id = DataExtensionId(name)
+  override val hooks = emptySet<DataExtensionHookKind>()
+  override val constraints = DataExtensionConstraints()
 }

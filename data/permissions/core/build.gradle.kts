@@ -14,7 +14,6 @@ dependencies {
   // identity without dragging in the connector, Compose, or Robolectric.
   api(libs.composeai.daemon.protocol)
   api(libs.kotlinx.serialization.json)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

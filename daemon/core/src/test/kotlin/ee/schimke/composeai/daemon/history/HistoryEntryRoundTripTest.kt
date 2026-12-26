@@ -1,11 +1,11 @@
 package ee.schimke.composeai.daemon.history
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderMetrics
+import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import org.junit.Assert.assertEquals
-import org.junit.Test
 
 /**
  * Pins the kotlinx.serialization round-trip for [HistoryEntry] — every nested struct (`worktree` /
@@ -15,15 +15,8 @@ import org.junit.Test
  * The on-disk sidecar JSON is the wire format; this test is the one place where the schema's shape
  * is locked end-to-end. New fields added to [HistoryEntry] should grow this fixture.
  */
-class HistoryEntryRoundTripTest {
-
-  private val json = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = false
-  }
-
-  @Test
-  fun fully_populated_entry_round_trips() {
+val HistoryEntryRoundTripTest by testSuite {
+  test("fully populated entry round trips") {
     val entry =
       HistoryEntry(
         id = "20260430-101234-a1b2c3d4",
@@ -78,8 +71,7 @@ class HistoryEntryRoundTripTest {
     assertEquals(entry, decoded)
   }
 
-  @Test
-  fun minimal_entry_round_trips() {
+  test("minimal entry round trips") {
     // Tests the "no provenance, no previous, no delta" path — the first render in a non-git
     // workspace.
     val entry =
@@ -100,4 +92,9 @@ class HistoryEntryRoundTripTest {
     val decoded = json.decodeFromString(HistoryEntry.serializer(), text)
     assertEquals(entry, decoded)
   }
+}
+
+private val json = Json {
+  ignoreUnknownKeys = true
+  encodeDefaults = false
 }

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.history.HistoryEntry
 import ee.schimke.composeai.daemon.history.HistorySourceInfo
 import ee.schimke.composeai.daemon.history.LocalFsHistorySource
@@ -11,11 +12,10 @@ import java.nio.file.Files
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Scenario **S11 — History prune (fake mode)**. Pre-populates a [LocalFsHistorySource] under
@@ -26,15 +26,8 @@ import org.junit.Test
  * Mirrors the S* fake-mode pattern: the daemon only sees the pre-populated history dir; nothing is
  * rendered during the test. We exercise the prune wire-format end-to-end without any renderer.
  */
-class S11HistoryPruneTest {
-
-  private val json = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = false
-  }
-
-  @Test
-  fun s11_history_prune_fake_mode() {
+val S11HistoryPruneTest by testSuite {
+  test("s11 history prune fake mode") {
     val moduleBuildDir = File("build")
     val fixtureDir =
       File(moduleBuildDir, "daemon-harness/fixtures/s11").apply {
@@ -106,7 +99,7 @@ class S11HistoryPruneTest {
           HistoryPruneParams(maxEntriesPerPreview = 2, maxAgeDays = 0, maxTotalSizeBytes = 0L),
         )
       assertEquals(3, result.removedEntries.size)
-      assertTrue("freedBytes must be positive after live prune", result.freedBytes > 0L)
+      assertTrue(result.freedBytes > 0L, "freedBytes must be positive after live prune")
       assertEquals(1, result.sourceResults.size)
 
       // Disk effect: 2 sidecars + 2 PNGs survive.
@@ -137,8 +130,8 @@ class S11HistoryPruneTest {
       // Disk state unchanged from before the dry-run.
       assertEquals(2, previewDir.listFiles { _, name -> name.endsWith(".json") }!!.size)
       assertFalse(
-        "dry-run must NOT delete the to-be-removed sidecar",
         !File(previewDir, "${dryResult.removedEntries[0]}.json").exists(),
+        "dry-run must NOT delete the to-be-removed sidecar",
       )
 
       val exitCode = client.shutdownAndExit()
@@ -153,4 +146,9 @@ class S11HistoryPruneTest {
       historyDir.deleteRecursively()
     }
   }
+}
+
+private val json = Json {
+  ignoreUnknownKeys = true
+  encodeDefaults = false
 }

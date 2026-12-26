@@ -1,11 +1,10 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertTrue
 
-class PreviewWrapperStructureTest {
-  @Test
-  fun `upstream Remote Compose wrapper is structural without connector discovery`() {
+val PreviewWrapperStructureTest by testSuite {
+  test("upstream Remote Compose wrapper is structural without connector discovery") {
     assertTrue(
       isStructuralWrapperFqn("androidx.compose.remote.tooling.preview.RemotePreviewWrapper"),
     )

@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.net.URLClassLoader
-import org.junit.Assert.assertFalse
-import org.junit.Test
+import kotlin.test.assertFalse
 
 /**
  * Guards [isWearAmbientAvailable] against the regression that hit `run-agent-audit-samples.py`
@@ -16,27 +16,24 @@ import org.junit.Test
  * test classpath (it isn't, the connector keeps wear `compileOnly`) or a hand-rolled bytecode stub,
  * neither of which adds meaningful coverage over the integration path.
  */
-class AmbientClasspathDetectionTest {
-
-  @Test
-  fun returnsFalseWhenWearAmbientMissingFromLoader() {
+val AmbientClasspathDetectionTest by testSuite {
+  test("returns false when wear ambient missing from loader") {
     val emptyLoader = URLClassLoader(emptyArray(), ClassLoader.getSystemClassLoader().parent)
     assertFalse(
-      "AmbientLifecycleObserver must be reported absent on a classloader that does not ship it",
       isWearAmbientAvailable(emptyLoader),
+      "AmbientLifecycleObserver must be reported absent on a classloader that does not ship it",
     )
   }
 
-  @Test
-  fun returnsFalseWhenLoaderIsNullAndSystemClasspathLacksWear() {
+  test("returns false when loader is null and system classpath lacks wear") {
     // The daemon/android module declares :data-ambient-connector as `implementation` and the
     // connector keeps `androidx.wear:wear` as `compileOnly`, so the unit-test classpath here
     // doesn't include `AmbientLifecycleObserver`. If that ever changes (a transitive bumps it
     // onto the test runtime), this test starts failing — at which point the wear AAR has crept
     // into the daemon's main runtime classpath and the gating logic needs revisiting.
     assertFalse(
-      "Daemon test classpath unexpectedly ships androidx.wear.ambient",
       isWearAmbientAvailable(null),
+      "Daemon test classpath unexpectedly ships androidx.wear.ambient",
     )
   }
 }

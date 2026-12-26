@@ -411,12 +411,14 @@ TEST_FRAMEWORK_PLUGIN = re.compile(r'\bimplementation\s*\(\s*"(de\.infix\.testBa
 # Lines that are test wiring without a marker, and the imports it needs. The TestBalloon plugin
 # applies its compiler plugin to test source sets only and brings no dependency of its own; the
 # `…-conventions` are this family's test-framework plugins.
+TEST_DEPENDENCY = (
+    r"(test(?!Fixtures)|[a-z]\w*Test)\w*(Implementation|CompileOnly|RuntimeOnly)\((?:[^()]|\([^()]*\))*\)")
 TEST_ONLY_LINE = re.compile(
     r"^((project\.)?tasks\.withType<Test>\(\)\.configureEach \{ useJUnit(Platform)?\(\) \}"
     r"|useJUnit(Platform)?\(\)"
     r"|alias\(libs\.plugins\.testballoon\)( apply false)?"
     r'|id\("composeai\.(junit|testballoon)-conventions"\)'
-    r"|(test(?!Fixtures)|[a-z]\w*Test)\w*(Implementation|CompileOnly|RuntimeOnly)\((?:[^()]|\([^()]*\))*\)"
+    r"|" + TEST_DEPENDENCY + r"|dependencies \{ " + TEST_DEPENDENCY + r" \}"
     r"|import org\.gradle\.(api\.tasks\.testing\.Test|api\.artifacts\.VersionCatalogsExtension|kotlin\.dsl\.\w+))$")
 
 def multiline_raw_string(text):

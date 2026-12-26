@@ -22,6 +22,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 kotlin {
@@ -50,7 +51,6 @@ dependencies {
   implementation(libs.composeai.common.io)
   implementation(libs.kotlinx.serialization.json)
 
-  testImplementation(libs.junit)
   testImplementation(libs.truth)
 }
 

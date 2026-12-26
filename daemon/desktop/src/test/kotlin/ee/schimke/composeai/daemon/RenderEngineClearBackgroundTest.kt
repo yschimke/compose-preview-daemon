@@ -1,14 +1,13 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayInputStream
 import java.io.File
 import javax.imageio.ImageIO
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * End-to-end proof for the `clearBackground` ("crisp outline") override on the desktop backend.
@@ -26,84 +25,90 @@ import org.junit.rules.TemporaryFolder
  * The centre purple box is opaque in both, so it's the stable landmark; only the corners move. Both
  * PNGs are copied to `build/clearbg-evidence/` for the PR's before/after visual evidence.
  */
-class RenderEngineClearBackgroundTest {
-
-  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
-
-  private fun render(host: DesktopHost, clearBackground: Boolean, baseName: String): File {
-    val spec =
-      RenderSpec(
-        className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
-        functionName = "SurfaceCardSquare",
-        widthPx = 220,
-        heightPx = 96,
-        density = 1.0f,
-        clearBackground = clearBackground,
-        outputBaseName = baseName,
-      )
-    val result =
-      host.submit(RenderRequest.Render(target = RenderTarget.Spec(spec)), timeoutMs = 60_000)
-    assertNotNull("pngPath must be populated", result.artifact.pathOrNull())
-    val png = File(result.artifact.pathOrNull()!!)
-    assertTrue("rendered PNG must exist: ${png.absolutePath}", png.exists())
-    return png
-  }
-
-  /** ARGB of the top-left corner pixel — the background signal. */
-  private fun cornerArgb(png: File): Int {
-    val img = ByteArrayInputStream(png.readBytes()).use { ImageIO.read(it) }
-    assertNotNull("PNG must decode", img)
-    return img.getRGB(2, 2)
-  }
-
-  /** Count of fully-opaque pixels — the amount of "painted" surface in the render. */
-  private fun opaquePixelCount(png: File): Int {
-    val img = ByteArrayInputStream(png.readBytes()).use { ImageIO.read(it) }
-    var n = 0
-    for (y in 0 until img.height) for (x in 0 until img.width) {
-      if (((img.getRGB(x, y) ushr 24) and 0xFF) == 0xFF) n++
-    }
-    return n
-  }
-
-  @Test
-  fun clearBackgroundMakesTheSurfaceTransparent() {
-    val outputDir = tempFolder.newFolder("renders")
-    val engine = RenderEngine(outputDir = outputDir)
-    val host = DesktopHost(engine = engine)
-    host.start()
-    val evidenceDir = File("build/clearbg-evidence").apply { mkdirs() }
-    try {
-      val defaultPng = render(host, clearBackground = false, baseName = "surface-card-default")
-      val clearedPng = render(host, clearBackground = true, baseName = "surface-card-clear")
-
-      defaultPng.copyTo(File(evidenceDir, "surface-card-default.png"), overwrite = true)
-      clearedPng.copyTo(File(evidenceDir, "surface-card-clear.png"), overwrite = true)
-
-      val defaultAlpha = (cornerArgb(defaultPng) ushr 24) and 0xFF
-      val clearedAlpha = (cornerArgb(clearedPng) ushr 24) and 0xFF
-
-      assertEquals("default render corner must be fully opaque", 0xFF, defaultAlpha)
-      assertEquals("cleared render corner must be fully transparent", 0x00, clearedAlpha)
-
-      // The outlined button itself survives clearing — its border stroke + label are still opaque,
-      // so the cleared render is a crisp floating outline, not an empty PNG. But it paints far less
-      // than the default render, whose whole surface card is filled: clearing removes the
-      // background,
-      // not the component.
-      val defaultOpaque = opaquePixelCount(defaultPng)
-      val clearedOpaque = opaquePixelCount(clearedPng)
-      assertTrue(
-        "cleared render must still contain the outlined component (some opaque pixels), got $clearedOpaque",
-        clearedOpaque > 50,
-      )
-      assertTrue(
-        "cleared render ($clearedOpaque opaque px) must paint far less than the filled default " +
-          "($defaultOpaque opaque px) — the surface fill is gone",
-        clearedOpaque < defaultOpaque / 2,
-      )
-    } finally {
-      host.shutdown()
+val RenderEngineClearBackgroundTest by testSuite {
+  testFixture {
+    object {
+      val tempFolder: File = createTempDirectory().toFile()
     }
   }
+    .closeWith { tempFolder.deleteRecursively() }
+    .asContextForEach {
+      test("clear background makes the surface transparent") {
+        val outputDir = tempFolder.resolve("renders").apply { mkdirs() }
+        val engine = RenderEngine(outputDir = outputDir)
+        val host = DesktopHost(engine = engine)
+        host.start()
+        val evidenceDir = File("build/clearbg-evidence").apply { mkdirs() }
+        try {
+          val defaultPng = render(host, clearBackground = false, baseName = "surface-card-default")
+          val clearedPng = render(host, clearBackground = true, baseName = "surface-card-clear")
+
+          defaultPng.copyTo(File(evidenceDir, "surface-card-default.png"), overwrite = true)
+          clearedPng.copyTo(File(evidenceDir, "surface-card-clear.png"), overwrite = true)
+
+          val defaultAlpha = (cornerArgb(defaultPng) ushr 24) and 0xFF
+          val clearedAlpha = (cornerArgb(clearedPng) ushr 24) and 0xFF
+
+          assertEquals(0xFF, defaultAlpha, "default render corner must be fully opaque")
+          assertEquals(0x00, clearedAlpha, "cleared render corner must be fully transparent")
+
+          // The outlined button itself survives clearing — its border stroke + label are still
+          // opaque,
+          // so the cleared render is a crisp floating outline, not an empty PNG. But it paints far
+          // less
+          // than the default render, whose whole surface card is filled: clearing removes the
+          // background,
+          // not the component.
+          val defaultOpaque = opaquePixelCount(defaultPng)
+          val clearedOpaque = opaquePixelCount(clearedPng)
+          assertTrue(
+            clearedOpaque > 50,
+            "cleared render must still contain the outlined component (some opaque pixels), got $clearedOpaque",
+          )
+          assertTrue(
+            clearedOpaque < defaultOpaque / 2,
+            "cleared render ($clearedOpaque opaque px) must paint far less than the filled default " +
+              "($defaultOpaque opaque px) — the surface fill is gone",
+          )
+        } finally {
+          host.shutdown()
+        }
+      }
+    }
+}
+
+private fun render(host: DesktopHost, clearBackground: Boolean, baseName: String): File {
+  val spec =
+    RenderSpec(
+      className = "ee.schimke.composeai.daemon.RedFixturePreviewsKt",
+      functionName = "SurfaceCardSquare",
+      widthPx = 220,
+      heightPx = 96,
+      density = 1.0f,
+      clearBackground = clearBackground,
+      outputBaseName = baseName,
+    )
+  val result =
+    host.submit(RenderRequest.Render(target = RenderTarget.Spec(spec)), timeoutMs = 60_000)
+  assertNotNull(result.artifact.pathOrNull(), "pngPath must be populated")
+  val png = File(result.artifact.pathOrNull()!!)
+  assertTrue(png.exists(), "rendered PNG must exist: ${png.absolutePath}")
+  return png
+}
+
+/** ARGB of the top-left corner pixel — the background signal. */
+private fun cornerArgb(png: File): Int {
+  val img = ByteArrayInputStream(png.readBytes()).use { ImageIO.read(it) }
+  assertNotNull(img, "PNG must decode")
+  return img.getRGB(2, 2)
+}
+
+/** Count of fully-opaque pixels — the amount of "painted" surface in the render. */
+private fun opaquePixelCount(png: File): Int {
+  val img = ByteArrayInputStream(png.readBytes()).use { ImageIO.read(it) }
+  var n = 0
+  for (y in 0 until img.height) for (x in 0 until img.width) {
+    if (((img.getRGB(x, y) ushr 24) and 0xFF) == 0xFF) n++
+  }
+  return n
 }

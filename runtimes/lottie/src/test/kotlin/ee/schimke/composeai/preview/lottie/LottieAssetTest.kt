@@ -1,34 +1,31 @@
 package ee.schimke.composeai.preview.lottie
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
-class LottieAssetTest {
-  @Test
-  fun loadsAssetFromClasspath() {
+val LottieAssetTest by testSuite {
+  test("loads asset from classpath") {
     val json = loadLottieAsset("lottie/test-anim.json")
-    assertTrue("expected Lottie JSON content", json.contains("\"v\""))
+    assertTrue(json.contains("\"v\""), "expected Lottie JSON content")
   }
 
-  @Test
-  fun toleratesLeadingSlash() {
+  test("tolerates leading slash") {
     assertEquals(
       loadLottieAsset("lottie/test-anim.json"),
       loadLottieAsset("/lottie/test-anim.json"),
     )
   }
 
-  @Test
-  fun missingAssetThrowsHelpfully() {
+  test("missing asset throws helpfully") {
     val ex =
-      assertThrows(IllegalArgumentException::class.java) {
+      assertFailsWith<IllegalArgumentException> {
         loadLottieAsset("lottie/does-not-exist.json")
       }
     assertTrue(
-      "message should point at src/main/resources",
       ex.message!!.contains("src/main/resources"),
+      "message should point at src/main/resources",
     )
   }
 }

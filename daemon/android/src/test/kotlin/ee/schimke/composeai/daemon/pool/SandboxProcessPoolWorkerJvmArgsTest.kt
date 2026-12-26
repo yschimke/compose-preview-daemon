@@ -1,19 +1,17 @@
 package ee.schimke.composeai.daemon.pool
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * [SandboxProcessPool.workerJvmArgs] gives each worker slot its own class-data-sharing archive, so
  * a worker halting alongside its parent never dumps into the parent's file.
  */
-class SandboxProcessPoolWorkerJvmArgsTest {
-
-  @Test
-  fun `the shared archive is re-pointed at a per-slot file`() {
+val SandboxProcessPoolWorkerJvmArgsTest by testSuite {
+  test("the shared archive is re-pointed at a per-slot file") {
     val inherited =
       listOf(
         "-XX:MaxRAMPercentage=70",
@@ -36,22 +34,19 @@ class SandboxProcessPoolWorkerJvmArgsTest {
     )
   }
 
-  @Test
-  fun `an archive path without the jsa suffix still gets the slot suffix`() {
+  test("an archive path without the jsa suffix still gets the slot suffix") {
     assertEquals(
       listOf("-XX:SharedArchiveFile=/tmp/archive-worker1"),
       SandboxProcessPool.workerJvmArgs(listOf("-XX:SharedArchiveFile=/tmp/archive"), 1),
     )
   }
 
-  @Test
-  fun `args without an archive pass through untouched`() {
+  test("args without an archive pass through untouched") {
     val args = listOf("-Xmx1g", "-XX:+UseG1GC", "--enable-native-access=ALL-UNNAMED")
     assertEquals(args, SandboxProcessPool.workerJvmArgs(args, 2))
   }
 
-  @Test
-  fun `a classpath with a non-empty directory gets no archive at all`() {
+  test("a classpath with a non-empty directory gets no archive at all") {
     // HotSpot fails the launch rather than run without CDS: `Cannot have non-empty directory in
     // paths`. A worker that cannot boot is worse than one that boots without an archive.
     val inherited =
@@ -67,8 +62,7 @@ class SandboxProcessPoolWorkerJvmArgsTest {
     )
   }
 
-  @Test
-  fun `only a directory with contents counts`() {
+  test("only a directory with contents counts") {
     val empty = Files.createTempDirectory("cp-empty").toFile()
     val full =
       Files.createTempDirectory("cp-full").toFile().also {

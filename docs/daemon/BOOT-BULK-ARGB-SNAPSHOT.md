@@ -78,8 +78,8 @@ image semantics and benefits this measured workload, with the measured PSS trade
 kept visible rather than treating a CPU reduction as a memory reduction.
 
 Validation command: `./gradlew ktfmtFormatAll :renderer-android:testDebugUnitTest
---tests '*ArgbSnapshotTest' --tests '*InMemoryStillCaptureTest'
---tests '*CaptureVisuallySettledFrameTest' :daemon:android:writeDaemonClasspath`.
+--tests '*ArgbSnapshotTest*' --tests '*InMemoryStillCaptureTest*'
+--tests '*CaptureVisuallySettledFrameTest*' :daemon:android:writeDaemonClasspath`.
 All 17 tests pass. This module does not declare `checkKotlinAbi`; attempting that
 module task confirms it is unavailable. Existing public function declarations
 are unchanged; the new helper is Kotlin-internal.

@@ -7,11 +7,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.jetbrains.skia.EncodedImageFormat
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * The encode has to survive skiko changing `Image.encodeToData`'s parameter list under it — 0.150.0
@@ -22,51 +22,8 @@ import org.junit.Test
  * compiled against is exercised against a stand-in with a bridge of the same form. That is the
  * whole reason [SkiaPngEncoder.bind] takes the owner class rather than reaching for `Image` itself.
  */
-class SkiaPngEncoderTest {
-
-  /** The pre-0.150 bridge: `encodeToData(format, quality)`. */
-  class Skiko0148 {
-    companion object {
-      @JvmStatic var received: List<Any?> = emptyList()
-
-      @JvmStatic
-      @Suppress("FunctionName", "UNUSED_PARAMETER")
-      fun `encodeToData$default`(
-        receiver: Any?,
-        format: EncodedImageFormat?,
-        quality: Int,
-        mask: Int,
-        marker: Any?,
-      ): String {
-        received = listOf(receiver, format, quality, mask, marker)
-        return "encoded"
-      }
-    }
-  }
-
-  /** The 0.150 bridge: `encodeToData(format, quality, compressionLevel)`. */
-  class Skiko0150 {
-    companion object {
-      @JvmStatic var received: List<Any?> = emptyList()
-
-      @JvmStatic
-      @Suppress("FunctionName", "UNUSED_PARAMETER")
-      fun `encodeToData$default`(
-        receiver: Any?,
-        format: EncodedImageFormat?,
-        quality: Int,
-        compressionLevel: Int,
-        mask: Int,
-        marker: Any?,
-      ): String {
-        received = listOf(receiver, format, quality, compressionLevel, mask, marker)
-        return "encoded"
-      }
-    }
-  }
-
-  @Test
-  fun `binds the two-parameter bridge and asks skiko for its own defaults`() {
+val SkiaPngEncoderTest by testSuite {
+  test("binds the two-parameter bridge and asks skiko for its own defaults") {
     val receiver = Any()
     val binding = SkiaPngEncoder.bind(Skiko0148::class.java)
     assertEquals("encoded", binding.invoke(receiver))
@@ -76,8 +33,7 @@ class SkiaPngEncoderTest {
     assertEquals(listOf(receiver, EncodedImageFormat.PNG, 0, -2, null), Skiko0148.received)
   }
 
-  @Test
-  fun `binds the three-parameter bridge skiko 0_150 introduced, unchanged otherwise`() {
+  test("binds the three-parameter bridge skiko 0_150 introduced, unchanged otherwise") {
     val receiver = Any()
     val binding = SkiaPngEncoder.bind(Skiko0150::class.java)
     assertEquals("encoded", binding.invoke(receiver))
@@ -87,15 +43,13 @@ class SkiaPngEncoderTest {
     assertEquals(listOf(receiver, EncodedImageFormat.PNG, 0, 0, -2, null), Skiko0150.received)
   }
 
-  @Test
-  fun `refuses a class with no bridge at all, rather than encoding nothing quietly`() {
+  test("refuses a class with no bridge at all, rather than encoding nothing quietly") {
     val thrown = runCatching { SkiaPngEncoder.bind(String::class.java) }.exceptionOrNull()
-    assertTrue("expected a failure, got $thrown", thrown is IllegalStateException)
+    assertTrue(thrown is IllegalStateException, "expected a failure, got $thrown")
     assertTrue(thrown!!.message!!.contains("encodeToData"))
   }
 
-  @Test
-  fun `encodes a real render against whatever skiko this build resolves`() {
+  test("encodes a real render against whatever skiko this build resolves") {
     val scene = ImageComposeScene(width = 16, height = 16, density = Density(1f))
     val bytes =
       try {
@@ -108,12 +62,53 @@ class SkiaPngEncoderTest {
       } finally {
         scene.close()
       }
-    assertTrue("no PNG bytes", bytes != null && bytes.isNotEmpty())
+    assertTrue(bytes != null && bytes.isNotEmpty(), "no PNG bytes")
     // The PNG signature, so a silently-empty or non-PNG encode cannot pass.
-    assertArrayEquals(
+    assertContentEquals(
       byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()),
       bytes!!.copyOfRange(0, 4),
     )
-    assertTrue(SkiaPngEncoder.diagnostic, SkiaPngEncoder.diagnostic.contains("encodeToData("))
+    assertTrue(SkiaPngEncoder.diagnostic.contains("encodeToData("), SkiaPngEncoder.diagnostic)
+  }
+}
+
+/** The pre-0.150 bridge: `encodeToData(format, quality)`. */
+private class Skiko0148 {
+  companion object {
+    @JvmStatic var received: List<Any?> = emptyList()
+
+    @JvmStatic
+    @Suppress("FunctionName", "UNUSED_PARAMETER")
+    fun `encodeToData$default`(
+      receiver: Any?,
+      format: EncodedImageFormat?,
+      quality: Int,
+      mask: Int,
+      marker: Any?,
+    ): String {
+      received = listOf(receiver, format, quality, mask, marker)
+      return "encoded"
+    }
+  }
+}
+
+/** The 0.150 bridge: `encodeToData(format, quality, compressionLevel)`. */
+private class Skiko0150 {
+  companion object {
+    @JvmStatic var received: List<Any?> = emptyList()
+
+    @JvmStatic
+    @Suppress("FunctionName", "UNUSED_PARAMETER")
+    fun `encodeToData$default`(
+      receiver: Any?,
+      format: EncodedImageFormat?,
+      quality: Int,
+      compressionLevel: Int,
+      mask: Int,
+      marker: Any?,
+    ): String {
+      received = listOf(receiver, format, quality, compressionLevel, mask, marker)
+      return "encoded"
+    }
   }
 }

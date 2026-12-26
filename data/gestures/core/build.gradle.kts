@@ -4,6 +4,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -12,7 +13,6 @@ dependencies {
   // `data-gestures-core` adds the gesture payload schema alongside.
   api(libs.composeai.daemon.protocol)
   api(libs.kotlinx.serialization.json)
-  testImplementation(libs.junit)
 }
 
 composeAiMavenPublishing {

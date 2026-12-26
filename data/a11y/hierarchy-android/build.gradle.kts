@@ -12,6 +12,7 @@ plugins {
   id("composeai.maven-publishing")
   alias(libs.plugins.android.library)
   alias(libs.plugins.tapmoc)
+  id("composeai.testballoon-conventions")
 }
 
 android { namespace = "ee.schimke.composeai.data.a11y.hierarchy.android" }
@@ -19,7 +20,6 @@ android { namespace = "ee.schimke.composeai.data.a11y.hierarchy.android" }
 dependencies {
   api(project(":data-a11y-core"))
 
-  testImplementation(libs.junit)
   testImplementation(libs.robolectric)
 }
 

@@ -3,8 +3,8 @@ package ee.schimke.composeai.renderer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
 // A top-level `val` of type `TextStyle` — compiles to a `private static final TextStyle` backing
 // field on this file's synthetic `TextStyleValueReflectionProbeTestKt` class, the shape
@@ -26,10 +26,8 @@ object ProbeTypeScale {
  * [CatalogValueReflection.reflectTextStyle] surfaces here as a fast JVM failure instead of deep in
  * the Robolectric render.
  */
-class TextStyleValueReflectionProbeTest {
-
-  @Test
-  fun `reads a top-level TextStyle backing field`() {
+val TextStyleValueReflectionProbeTest by testSuite {
+  test("reads a top-level TextStyle backing field") {
     val style =
       CatalogValueReflection.reflectTextStyle(
         "ee.schimke.composeai.renderer.TextStyleValueReflectionProbeTestKt",
@@ -39,8 +37,7 @@ class TextStyleValueReflectionProbeTest {
     assertEquals(FontWeight.Medium, style.fontWeight)
   }
 
-  @Test
-  fun `reads a TextStyle declared inside an object via the INSTANCE receiver`() {
+  test("reads a TextStyle declared inside an object via the INSTANCE receiver") {
     val style =
       CatalogValueReflection.reflectTextStyle(
         "ee.schimke.composeai.renderer.ProbeTypeScale",

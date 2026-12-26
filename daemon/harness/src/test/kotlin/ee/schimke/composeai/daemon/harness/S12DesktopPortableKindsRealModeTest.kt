@@ -1,13 +1,13 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * #1201 acceptance criterion (third bullet): asserts that `data/subscribe` against every kind the
@@ -33,17 +33,15 @@ import org.junit.Test
  * **Skipped under fake mode** — the FakeDaemonMain doesn't go through `buildDesktopExtensions`. Run
  * with `./gradlew :daemon:harness:test -Pharness.host=real --tests "*S12*"`.
  */
-class S12DesktopPortableKindsRealModeTest {
-
-  @Test
-  fun s12_data_subscribe_does_not_return_kind_unknown_for_portable_desktop_kinds() {
-    Assume.assumeTrue(
-      "Skipping — set -Pharness.host=real to enable.",
+val S12DesktopPortableKindsRealModeTest by testSuite {
+  test("s12 data subscribe does not return kind unknown for portable desktop kinds") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val moduleBuildDir = File("build")
@@ -102,9 +100,9 @@ class S12DesktopPortableKindsRealModeTest {
       // buildDesktopExtensions).
       val enableResult = client.extensionsEnable(PORTABLE_DESKTOP_KINDS.map { it.extensionId })
       assertTrue(
+        enableResult.unknown.isEmpty(),
         "extensions/enable reported unknown ids — desktop daemon out of sync with this test: " +
           "${enableResult.unknown}",
-        enableResult.unknown.isEmpty(),
       )
 
       // Render once so the daemon's `dataRoot` exists. The registries return `NotAvailable` from
@@ -113,8 +111,8 @@ class S12DesktopPortableKindsRealModeTest {
       val renderResult = client.renderNow(previews = listOf("red-square"), tier = RenderTier.FAST)
       assertEquals(listOf("red-square"), renderResult.queued)
       assertNotNull(
-        "renderFinished must arrive before subscribe assertions",
         client.pollNotification("renderFinished", 60.seconds),
+        "renderFinished must arrive before subscribe assertions",
       )
 
       // The actual assertion: each portable kind must `data/subscribe` without erroring.
@@ -132,7 +130,7 @@ class S12DesktopPortableKindsRealModeTest {
       }
 
       val exitCode = client.shutdownAndExit(timeout = 30.seconds)
-      assertEquals("Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}", 0, exitCode)
+      assertEquals(0, exitCode, "Daemon must exit cleanly. Stderr=\n${client.dumpStderr()}")
     } catch (t: Throwable) {
       System.err.println(
         "S12DesktopPortableKindsRealModeTest failed; stderr from daemon:\n" + client.dumpStderr(),
@@ -146,26 +144,24 @@ class S12DesktopPortableKindsRealModeTest {
       }
     }
   }
-
-  private data class PortableKind(val extensionId: String, val kind: String)
-
-  private companion object {
-    /**
-     * Kinds the desktop daemon advertises whenever `composeai.render.outputDir` is set — the steady
-     * state for any real harness run. Mirrors the positive assertions in
-     * `BuildDesktopExtensionsTest`; keep this list in sync when [`buildDesktopExtensions`] grows or
-     * shrinks. `displayfilter` is omitted because its registration is gated on
-     * `composeai.displayfilter.filters` being non-empty, which would require additional sysprop
-     * plumbing on the spawned daemon to exercise; the gate itself is covered by the unit test.
-     */
-    private val PORTABLE_DESKTOP_KINDS =
-      listOf(
-        PortableKind(extensionId = "fonts/used", kind = "fonts/used"),
-        PortableKind(extensionId = "compose/semantics", kind = "compose/semantics"),
-        PortableKind(extensionId = "layout/inspector", kind = "layout/inspector"),
-        PortableKind(extensionId = "text/strings", kind = "text/strings"),
-        PortableKind(extensionId = "i18n/translations", kind = "i18n/translations"),
-        PortableKind(extensionId = "data/navigation", kind = "data/navigation"),
-      )
-  }
 }
+
+private data class PortableKind(val extensionId: String, val kind: String)
+
+/**
+ * Kinds the desktop daemon advertises whenever `composeai.render.outputDir` is set — the steady
+ * state for any real harness run. Mirrors the positive assertions in `BuildDesktopExtensionsTest`;
+ * keep this list in sync when [`buildDesktopExtensions`] grows or shrinks. `displayfilter` is
+ * omitted because its registration is gated on `composeai.displayfilter.filters` being non-empty,
+ * which would require additional sysprop plumbing on the spawned daemon to exercise; the gate
+ * itself is covered by the unit test.
+ */
+private val PORTABLE_DESKTOP_KINDS =
+  listOf(
+    PortableKind(extensionId = "fonts/used", kind = "fonts/used"),
+    PortableKind(extensionId = "compose/semantics", kind = "compose/semantics"),
+    PortableKind(extensionId = "layout/inspector", kind = "layout/inspector"),
+    PortableKind(extensionId = "text/strings", kind = "text/strings"),
+    PortableKind(extensionId = "i18n/translations", kind = "i18n/translations"),
+    PortableKind(extensionId = "data/navigation", kind = "data/navigation"),
+  )

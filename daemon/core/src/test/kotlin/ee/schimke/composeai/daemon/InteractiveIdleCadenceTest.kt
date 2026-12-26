@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The live frame loop's idle backoff.
@@ -22,54 +22,15 @@ import org.junit.Test
  * The burst cadence an input opens is a separate mechanism and is unaffected; see
  * `InteractiveInputBurstTest`.
  */
-class InteractiveIdleCadenceTest {
-
-  /** Never asked to render anything — these tests only exercise the cadence policy. */
-  private object InertHost : RenderHost {
-    override fun start() = Unit
-
-    override fun submit(request: RenderRequest, timeoutMs: Long): RenderResult =
-      error("InertHost renders nothing")
-
-    override fun shutdown(timeoutMs: Long) = Unit
-  }
-
-  private fun server(
-    idleMax: Long = 2_000L,
-    quiescentAfter: Int = 3,
-    intervalMs: Long = JsonRpcServer.INTERACTIVE_FRAME_INTERVAL_MS,
-  ): JsonRpcServer =
-    JsonRpcServer(
-      input = java.io.ByteArrayInputStream(ByteArray(0)),
-      output = java.io.ByteArrayOutputStream(),
-      host = InertHost,
-      daemonVersion = "test",
-      onExit = {},
-      interactiveFrameIntervalMs = intervalMs,
-      interactiveIdleMaxIntervalMs = idleMax,
-      interactiveQuiescentAfter = quiescentAfter,
-    )
-
-  /** Drive the policy at a given run length without a daemon: the run is keyed by previewId. */
-  private fun JsonRpcServer.cadenceAtRun(run: Int): Long {
-    val field = JsonRpcServer::class.java.getDeclaredField("interactiveIdleRun")
-    field.isAccessible = true
-    @Suppress("UNCHECKED_CAST")
-    val map = field.get(this) as java.util.concurrent.ConcurrentHashMap<String, Int>
-    if (run <= 0) map.remove(PREVIEW) else map[PREVIEW] = run
-    return interactiveIdleCadenceMs(PREVIEW)
-  }
-
-  @Test
-  fun `a preview with pixels still moving keeps the base cadence`() {
+val InteractiveIdleCadenceTest by testSuite {
+  test("a preview with pixels still moving keeps the base cadence") {
     val s = server()
     assertEquals(250L, s.cadenceAtRun(0))
     assertEquals(250L, s.cadenceAtRun(1))
     assertEquals(250L, s.cadenceAtRun(2))
   }
 
-  @Test
-  fun `a single unchanged frame mid-animation does not slow the loop down`() {
+  test("a single unchanged frame mid-animation does not slow the loop down") {
     // The grace window is the whole point of `quiescentAfter`. One byte-identical frame is ordinary
     // inside an animation, and backing off on it would stutter the cadence for the rest of it.
     val s = server(quiescentAfter = 3)
@@ -77,16 +38,14 @@ class InteractiveIdleCadenceTest {
     assertTrue(s.cadenceAtRun(3) > 250L)
   }
 
-  @Test
-  fun `backs off geometrically once the preview is quiescent`() {
+  test("backs off geometrically once the preview is quiescent") {
     val s = server()
     assertEquals(500L, s.cadenceAtRun(3))
     assertEquals(1_000L, s.cadenceAtRun(4))
     assertEquals(2_000L, s.cadenceAtRun(5))
   }
 
-  @Test
-  fun `the backoff is capped, and stays capped however long the session idles`() {
+  test("the backoff is capped, and stays capped however long the session idles") {
     // The cap is what stops "poll less often" decaying into "never" — the loop is the only thing
     // that can notice an animation starting on a preview nobody is touching.
     val s = server(idleMax = 4_000L)
@@ -96,15 +55,13 @@ class InteractiveIdleCadenceTest {
     assertEquals(4_000L, s.cadenceAtRun(Int.MAX_VALUE))
   }
 
-  @Test
-  fun `an unknown preview gets the base cadence rather than an accidental backoff`() {
+  test("an unknown preview gets the base cadence rather than an accidental backoff") {
     val s = server()
     assertEquals(250L, s.interactiveIdleCadenceMs(null))
     assertEquals(250L, s.interactiveIdleCadenceMs("never-rendered"))
   }
 
-  @Test
-  fun `a disabled loop stays disabled rather than picking up an idle cadence`() {
+  test("a disabled loop stays disabled rather than picking up an idle cadence") {
     // `interactiveFrameIntervalMs <= 0` is how callers switch the loop off entirely
     // (InteractiveCoalescingTest does this to measure input coalescing in isolation).
     val s = server(intervalMs = 0L)
@@ -112,8 +69,7 @@ class InteractiveIdleCadenceTest {
     assertEquals(0L, s.cadenceAtRun(10))
   }
 
-  @Test
-  fun `an idle viewer costs a fraction of what the flat cadence did`() {
+  test("an idle viewer costs a fraction of what the flat cadence did") {
     // The headline number, computed rather than timed: renders issued over a minute of a live
     // preview nobody is interacting with.
     val s = server()
@@ -127,12 +83,46 @@ class InteractiveIdleCadenceTest {
     }
     val flat = (60_000L / JsonRpcServer.INTERACTIVE_FRAME_INTERVAL_MS).toInt()
     assertTrue(
-      "an idle minute should cost far fewer than the flat cadence's $flat renders, got $renders",
       renders * 5 < flat,
+      "an idle minute should cost far fewer than the flat cadence's $flat renders, got $renders",
     )
   }
+}
 
-  private companion object {
-    private const val PREVIEW = "com.example.Resting"
-  }
+/** Never asked to render anything — these tests only exercise the cadence policy. */
+private object InertHost : RenderHost {
+  override fun start() = Unit
+
+  override fun submit(request: RenderRequest, timeoutMs: Long): RenderResult =
+    error("InertHost renders nothing")
+
+  override fun shutdown(timeoutMs: Long) = Unit
+}
+
+private const val PREVIEW = "com.example.Resting"
+
+private fun server(
+  idleMax: Long = 2_000L,
+  quiescentAfter: Int = 3,
+  intervalMs: Long = JsonRpcServer.INTERACTIVE_FRAME_INTERVAL_MS,
+): JsonRpcServer =
+  JsonRpcServer(
+    input = java.io.ByteArrayInputStream(ByteArray(0)),
+    output = java.io.ByteArrayOutputStream(),
+    host = InertHost,
+    daemonVersion = "test",
+    onExit = {},
+    interactiveFrameIntervalMs = intervalMs,
+    interactiveIdleMaxIntervalMs = idleMax,
+    interactiveQuiescentAfter = quiescentAfter,
+  )
+
+/** Drive the policy at a given run length without a daemon: the run is keyed by previewId. */
+private fun JsonRpcServer.cadenceAtRun(run: Int): Long {
+  val field = JsonRpcServer::class.java.getDeclaredField("interactiveIdleRun")
+  field.isAccessible = true
+  @Suppress("UNCHECKED_CAST")
+  val map = field.get(this) as java.util.concurrent.ConcurrentHashMap<String, Int>
+  if (run <= 0) map.remove(PREVIEW) else map[PREVIEW] = run
+  return interactiveIdleCadenceMs(PREVIEW)
 }

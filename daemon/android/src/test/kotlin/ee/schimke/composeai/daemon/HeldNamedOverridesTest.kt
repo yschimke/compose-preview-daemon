@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * The string encoding [HeldNamedOverrides] uses to carry `previewOverride*` seeds across the
@@ -14,10 +14,8 @@ import org.junit.Test
  * [HeldNamedOverrides.decode] doesn't know drops silently — and a dropped seed is invisible: the
  * knob simply renders its author default, which is the very shape of yschimke/wear-m3-catalog#83.
  */
-class HeldNamedOverridesTest {
-
-  @Test
-  fun `every value kind survives the round trip`() {
+val HeldNamedOverridesTest by testSuite {
+  test("every value kind survives the round trip") {
     val seeds =
       mapOf(
         "label" to PreviewOverrideValue.StringValue("Tap me"),
@@ -30,8 +28,7 @@ class HeldNamedOverridesTest {
     assertEquals(seeds, HeldNamedOverrides.decode(HeldNamedOverrides.encode(seeds)))
   }
 
-  @Test
-  fun `an indexed seed key crosses verbatim`() {
+  test("an indexed seed key crosses verbatim") {
     val seeds = mapOf("rowLabel[2]" to PreviewOverrideValue.StringValue("third"))
 
     val encoded = HeldNamedOverrides.encode(seeds)
@@ -39,8 +36,7 @@ class HeldNamedOverridesTest {
     assertEquals(seeds, HeldNamedOverrides.decode(encoded))
   }
 
-  @Test
-  fun `an empty string seed is a value, not a missing one`() {
+  test("an empty string seed is a value, not a missing one") {
     // Clearing a label is an edit a viewer must be able to express, and an `@OverrideVariant` can
     // seed one deliberately (`strings = ["label="]`).
     val seeds = mapOf("label" to PreviewOverrideValue.StringValue(""))
@@ -48,23 +44,20 @@ class HeldNamedOverridesTest {
     assertEquals(seeds, HeldNamedOverrides.decode(HeldNamedOverrides.encode(seeds)))
   }
 
-  @Test
-  fun `a string seed that looks like a typed one keeps its text`() {
+  test("a string seed that looks like a typed one keeps its text") {
     val seeds = mapOf("label" to PreviewOverrideValue.StringValue("int:3"))
 
     assertEquals(seeds, HeldNamedOverrides.decode(HeldNamedOverrides.encode(seeds)))
   }
 
-  @Test
-  fun `no seeds is no bag, so the planner is not handed an empty map`() {
+  test("no seeds is no bag, so the planner is not handed an empty map") {
     assertEquals(emptyMap<String, String>(), HeldNamedOverrides.encode(null))
     assertEquals(emptyMap<String, String>(), HeldNamedOverrides.encode(emptyMap()))
     assertNull(HeldNamedOverrides.decode(emptyMap()))
     assertNull(HeldNamedOverrides.decode(null))
   }
 
-  @Test
-  fun `a malformed wire value is dropped rather than guessed`() {
+  test("a malformed wire value is dropped rather than guessed") {
     // The author default is the right answer for a seed that doesn't parse to its kind — the same
     // one the type-strict host gives. Anything else invents pixels.
     assertNull(HeldNamedOverrides.decode(mapOf("count" to "int:three")))

@@ -1,7 +1,7 @@
 package ee.schimke.composeai.daemon
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
 /**
  * A preview's **parameter knobs** must survive the boundary hop into a sandbox — the Robolectric
@@ -13,17 +13,8 @@ import org.junit.Test
  * spec could not cross as an object. [RenderSpec] is `@Serializable` now, so the knobs ride it like
  * every other field and the token is gone.
  */
-class RenderSpecKnobsBoundaryTest {
-
-  private val knobs =
-    listOf(
-      PreviewKnobDto("title", 0, "STRING", default = "Hello"),
-      PreviewKnobDto("enabled", 1, "BOOLEAN"),
-      PreviewKnobDto("count", 2, "INT"),
-    )
-
-  @Test
-  fun `knobs survive the boundary round-trip in order`() {
+val RenderSpecKnobsBoundaryTest by testSuite {
+  test("knobs survive the boundary round-trip in order") {
     val spec = RenderSpec(className = "com.example.FooKt", functionName = "Foo", knobs = knobs)
     assertEquals(knobs, RenderSpec.decode(RenderSpec.encode(spec)).knobs)
   }
@@ -33,8 +24,7 @@ class RenderSpecKnobsBoundaryTest {
    * the parameter takes its compiled default while every other knob still seeds. Failing the render
    * because a kind is unfamiliar would turn a forward-compatible wire into a hard version pin.
    */
-  @Test
-  fun `an unknown kind survives the hop and is dropped later by the binder`() {
+  test("an unknown kind survives the hop and is dropped later by the binder") {
     val spec =
       RenderSpec(
         className = "com.example.FooKt",
@@ -49,17 +39,22 @@ class RenderSpecKnobsBoundaryTest {
    * of which was a delimiter in the token this replaced, which is why the token had to base64 the
    * field. JSON needs no such precaution.
    */
-  @Test
-  fun `a default full of former delimiters needs no escaping`() {
+  test("a default full of former delimiters needs no escaping") {
     val awkward = PreviewKnobDto("label", 0, "STRING", default = "a:b,c;d=e")
     val spec =
       RenderSpec(className = "com.example.FooKt", functionName = "Foo", knobs = listOf(awkward))
     assertEquals(awkward, RenderSpec.decode(RenderSpec.encode(spec)).knobs.single())
   }
 
-  @Test
-  fun `a spec with no knobs decodes to none`() {
+  test("a spec with no knobs decodes to none") {
     val spec = RenderSpec(className = "com.example.FooKt", functionName = "Foo")
     assertEquals(emptyList<PreviewKnobDto>(), RenderSpec.decode(RenderSpec.encode(spec)).knobs)
   }
 }
+
+private val knobs =
+  listOf(
+    PreviewKnobDto("title", 0, "STRING", default = "Hello"),
+    PreviewKnobDto("enabled", 1, "BOOLEAN"),
+    PreviewKnobDto("count", 2, "INT"),
+  )

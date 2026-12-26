@@ -1,8 +1,8 @@
 package ee.schimke.composeai.daemon.config
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * `parse(render(v)) == v`, across the whole registry.
@@ -18,7 +18,7 @@ import org.junit.Test
  * anyone remembering to cover it, which is the same property that makes `docs/daemon/TUNABLES.md`
  * trustworthy.
  */
-class DaemonPropertyRoundTripTest {
+val DaemonPropertyRoundTripTest by testSuite {
 
   /**
    * Every declared default survives the trip.
@@ -27,8 +27,7 @@ class DaemonPropertyRoundTripTest {
    * daemon considers legal — a default below an `IntProperty`'s own floor would be a bug in the
    * declaration, so using them here also incidentally asserts that none is.
    */
-  @Test
-  fun `every property's default round-trips through render and parse`() {
+  test("every property's default round-trips through render and parse") {
     val broken =
       DaemonProperties.ALL.mapNotNull { property ->
         @Suppress("UNCHECKED_CAST") val typed = property as DaemonProperty<Any?>
@@ -39,9 +38,9 @@ class DaemonPropertyRoundTripTest {
       }
 
     assertEquals(
-      "These properties do not survive render → parse:\n" + broken.joinToString("\n") { "  $it" },
       emptyList<String>(),
       broken,
+      "These properties do not survive render → parse:\n" + broken.joinToString("\n") { "  $it" },
     )
   }
 
@@ -50,15 +49,14 @@ class DaemonPropertyRoundTripTest {
    * a path list is `File.pathSeparator`-delimited and a CSV list is not, and nothing about the call
    * site says which you are holding.
    */
-  @Test
-  fun `path lists and csv lists round-trip with realistic values`() {
+  test("path lists and csv lists round-trip with realistic values") {
     val paths = listOf("/tmp/classes", "/home/u/build/libs/app.jar", "/opt/with space/x")
     val pathList = DaemonProperties.ALL.filterIsInstance<PathListProperty>().first()
     assertEquals(paths, pathList.parse(pathList.render(paths)))
     assertEquals(
-      "a path list must use the platform separator",
       paths.joinToString(File.pathSeparator),
       pathList.render(paths),
+      "a path list must use the platform separator",
     )
 
     val csv = DaemonProperties.ALL.filterIsInstance<CsvListProperty>().firstOrNull()
@@ -69,17 +67,12 @@ class DaemonPropertyRoundTripTest {
   }
 
   /** Booleans in both states, since only one of them is ever a property's default. */
-  @Test
-  fun `booleans round-trip in both states`() {
+  test("booleans round-trip in both states") {
     val booleans = DaemonProperties.ALL.filterIsInstance<BooleanProperty>()
-    assertEquals(
-      "the registry should declare at least one boolean",
-      true,
-      booleans.isNotEmpty(),
-    )
+    assertEquals(true, booleans.isNotEmpty(), "the registry should declare at least one boolean")
     for (property in booleans) {
-      assertEquals(property.name, true, property.parse(property.render(true)))
-      assertEquals(property.name, false, property.parse(property.render(false)))
+      assertEquals(true, property.parse(property.render(true)), property.name)
+      assertEquals(false, property.parse(property.render(false)), property.name)
     }
   }
 
@@ -87,13 +80,12 @@ class DaemonPropertyRoundTripTest {
    * An empty list renders to the empty string and parses back to an empty list — the case a naive
    * `joinToString` gets right by accident and a naive `split` gets wrong, returning `[""]`.
    */
-  @Test
-  fun `an empty list is not a list containing an empty string`() {
+  test("an empty list is not a list containing an empty string") {
     for (property in DaemonProperties.ALL.filterIsInstance<PathListProperty>()) {
-      assertEquals(property.name, emptyList<String>(), property.parse(property.render(emptyList())))
+      assertEquals(emptyList<String>(), property.parse(property.render(emptyList())), property.name)
     }
     for (property in DaemonProperties.ALL.filterIsInstance<CsvListProperty>()) {
-      assertEquals(property.name, emptyList<String>(), property.parse(property.render(emptyList())))
+      assertEquals(emptyList<String>(), property.parse(property.render(emptyList())), property.name)
     }
   }
 }

@@ -1,24 +1,15 @@
 package ee.schimke.composeai.renderer
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
 
 /**
  * Acceptance coverage for [TalkBackUtterance] (issue #1956 Phase 2): button, checkbox
  * checked/unchecked, disabled, heading, slider with `stateDescription`, plus the affix/ordering
  * rules. Plain JUnit — the composer is pure.
  */
-class TalkBackUtteranceTest {
-
-  private fun node(
-    label: String = "",
-    role: String? = null,
-    states: List<String> = emptyList(),
-  ): AccessibilityNode =
-    AccessibilityNode(label = label, role = role, states = states, boundsInScreen = "0,0,10,10")
-
-  @Test
-  fun button() {
+val TalkBackUtteranceTest by testSuite {
+  test("button") {
     assertEquals(
       "Buy now, button, double-tap to activate",
       TalkBackUtterance.compose(
@@ -27,8 +18,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun checkboxChecked() {
+  test("checkbox checked") {
     // A clickable + checkable control activates via "double-tap to toggle", and its checked state
     // is spoken as the word "checked".
     assertEquals(
@@ -39,8 +29,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun checkboxUnchecked() {
+  test("checkbox unchecked") {
     // TalkBack speaks the unchecked state as "not checked", not the raw "unchecked" token.
     assertEquals(
       "Remember me, checkbox, not checked, double-tap to toggle",
@@ -50,8 +39,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun disabledSuppressesUsageHint() {
+  test("disabled suppresses usage hint") {
     // A disabled control is announced as "disabled" and does NOT offer "double-tap to activate" —
     // you can't operate it.
     assertEquals(
@@ -62,16 +50,14 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun heading() {
+  test("heading") {
     assertEquals(
       "Settings, heading",
       TalkBackUtterance.compose(node(label = "Settings", role = "Heading")),
     )
   }
 
-  @Test
-  fun headingFromStateWhenRoleless() {
+  test("heading from state when roleless") {
     // If ATF can only surface heading as a state token, it still reads as "heading".
     assertEquals(
       "Settings, heading",
@@ -79,8 +65,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun sliderWithStateDescription() {
+  test("slider with state description") {
     // A slider's verbatim getStateDescription() ("70%") is read as-is after the role.
     assertEquals(
       "Volume, seekbar, 70%",
@@ -88,8 +73,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun rolelessLabelOnly() {
+  test("roleless label only") {
     // A plain text node — no role, no states — is just its label. TalkBack doesn't say "text view".
     assertEquals(
       "Workouts this week",
@@ -97,8 +81,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun longClickableAddsLongPressHint() {
+  test("long clickable adds long press hint") {
     assertEquals(
       "Open, button, double-tap to activate, double-tap and hold to long press",
       TalkBackUtterance.compose(
@@ -107,8 +90,7 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun explicitHintTextIsAppendedLast() {
+  test("explicit hint text is appended last") {
     assertEquals(
       "Email, edit box, double-tap to activate, Enter your work address",
       TalkBackUtterance.compose(
@@ -120,8 +102,14 @@ class TalkBackUtteranceTest {
     )
   }
 
-  @Test
-  fun blankLabelStartsWithRole() {
+  test("blank label starts with role") {
     assertEquals("image", TalkBackUtterance.compose(node(label = "  ", role = "Image")))
   }
 }
+
+private fun node(
+  label: String = "",
+  role: String? = null,
+  states: List<String> = emptyList(),
+): AccessibilityNode =
+  AccessibilityNode(label = label, role = role, states = states, boundsInScreen = "0,0,10,10")

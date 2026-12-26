@@ -5,13 +5,13 @@ package ee.schimke.composeai.daemon
 import androidx.compose.runtime.RecomposeScope
 import androidx.compose.runtime.tooling.CompositionObserverHandle
 import androidx.compose.ui.ImageComposeScene
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * `compose/recomposition` against a *transient* render scene.
@@ -20,35 +20,8 @@ import org.junit.Test
  * needs skiko's natives — the connector module's own tests deliberately stay fake-only so they run
  * anywhere. `:daemon:desktop` already renders real scenes throughout.
  */
-class RecompositionRenderSceneTest {
-
-  /** Registry whose observer install is a no-op, so mode and lifecycle can be asserted alone. */
-  private class RecordingRegistry : RecompositionDataProductRegistry() {
-    var installs: Int = 0
-    var disposals: Int = 0
-
-    override fun installObserver(
-      scene: ImageComposeScene,
-      onScopeRecomposed: (RecomposeScope) -> Unit,
-      onScopeInvalidatedByState: (RecomposeScope) -> Unit,
-      onScopeDisposed: (RecomposeScope) -> Unit,
-    ): CompositionObserverHandle {
-      installs++
-      return object : CompositionObserverHandle {
-        override fun dispose() {
-          disposals++
-        }
-      }
-    }
-  }
-
-  private fun subscribeParams(frameStreamId: String, mode: String): JsonObject = buildJsonObject {
-    put("frameStreamId", JsonPrimitive(frameStreamId))
-    put("mode", JsonPrimitive(mode))
-  }
-
-  @Test
-  fun ordinaryRenderSceneInstallsWithoutPromotingSnapshotToDelta() {
+val RecompositionRenderSceneTest by testSuite {
+  test("ordinary render scene installs without promoting snapshot to delta") {
     // A one-shot render's scene is gone before the payload is built, so reporting the result as a
     // per-input `delta` — which is what the held-session hook promotes to — would misdescribe an
     // initial-composition snapshot.
@@ -74,18 +47,17 @@ class RecompositionRenderSceneTest {
           .single()
           .payload
           .toString()
-      assertTrue(payload, payload.contains("\"mode\":\"snapshot\""))
+      assertTrue(payload.contains("\"mode\":\"snapshot\""), payload)
       // Delta-only fields stay null: a snapshot has no previous input and no frame stream, so
       // filling them in would describe it as the n-th step of a stream that isn't running.
-      assertTrue(payload, payload.contains("\"sinceFrameStreamId\":null"))
-      assertTrue(payload, payload.contains("\"inputSeq\":null"))
+      assertTrue(payload.contains("\"sinceFrameStreamId\":null"), payload)
+      assertTrue(payload.contains("\"inputSeq\":null"), payload)
     } finally {
       scene.close()
     }
   }
 
-  @Test
-  fun ordinaryRenderSceneDoesNotRegisterAsALiveSession() {
+  test("ordinary render scene does not register as a live session") {
     // `liveScenes` answers "is there a live interactive session?" at subscribe time. A scene that
     // will not outlive the render must not answer yes, or a later delta subscribe believes it can
     // honour deltas when nothing is held.
@@ -106,10 +78,35 @@ class RecompositionRenderSceneTest {
           .single()
           .payload
           .toString()
-      assertTrue(payload, payload.contains("\"mode\":\"snapshot\""))
+      assertTrue(payload.contains("\"mode\":\"snapshot\""), payload)
       assertEquals(0, registry.installs)
     } finally {
       scene.close()
     }
   }
+}
+
+/** Registry whose observer install is a no-op, so mode and lifecycle can be asserted alone. */
+private class RecordingRegistry : RecompositionDataProductRegistry() {
+  var installs: Int = 0
+  var disposals: Int = 0
+
+  override fun installObserver(
+    scene: ImageComposeScene,
+    onScopeRecomposed: (RecomposeScope) -> Unit,
+    onScopeInvalidatedByState: (RecomposeScope) -> Unit,
+    onScopeDisposed: (RecomposeScope) -> Unit,
+  ): CompositionObserverHandle {
+    installs++
+    return object : CompositionObserverHandle {
+      override fun dispose() {
+        disposals++
+      }
+    }
+  }
+}
+
+private fun subscribeParams(frameStreamId: String, mode: String): JsonObject = buildJsonObject {
+  put("frameStreamId", JsonPrimitive(frameStreamId))
+  put("mode", JsonPrimitive(mode))
 }

@@ -1,18 +1,16 @@
 package ee.schimke.composeai.data.pseudolocale
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * [LocaleDirection] is the single source of truth for "does this tag mirror?" across all four
  * render paths — daemon desktop, daemon Android, the Robolectric plugin path and the desktop batch
  * renderers — so its answers are pinned here rather than re-derived per renderer.
  */
-class LocaleDirectionTest {
-
-  @Test
-  fun rtlLanguagesMirror() {
+val LocaleDirectionTest by testSuite {
+  test("rtl languages mirror") {
     assertTrue(LocaleDirection.isRtl("ar"))
     assertTrue(LocaleDirection.isRtl("he"))
     assertTrue(LocaleDirection.isRtl("fa"))
@@ -22,23 +20,20 @@ class LocaleDirectionTest {
     assertTrue(LocaleDirection.isRtl("ckb"))
   }
 
-  @Test
-  fun legacyIso639CodesMirrorLikeTheirModernSpellings() {
+  test("legacy iso639 codes mirror like their modern spellings") {
     assertTrue(LocaleDirection.isRtl("iw")) // Hebrew
     assertTrue(LocaleDirection.isRtl("ji")) // Yiddish
     assertTrue(LocaleDirection.isRtl("yi"))
   }
 
-  @Test
-  fun ltrLanguagesDoNotMirror() {
+  test("ltr languages do not mirror") {
     assertFalse(LocaleDirection.isRtl("en"))
     assertFalse(LocaleDirection.isRtl("de"))
     assertFalse(LocaleDirection.isRtl("ja"))
     assertFalse(LocaleDirection.isRtl("az")) // Latin by default; see the Arab-script case below
   }
 
-  @Test
-  fun regionAndVariantSubtagsAreIgnored() {
+  test("region and variant subtags are ignored") {
     assertTrue(LocaleDirection.isRtl("ar-EG"))
     assertTrue(LocaleDirection.isRtl("he-IL"))
     assertFalse(LocaleDirection.isRtl("en-GB"))
@@ -53,8 +48,7 @@ class LocaleDirectionTest {
    * The script subtag is the direct answer where the language code is only a proxy for one. A
    * language-only lookup gets both of these backwards.
    */
-  @Test
-  fun explicitScriptBeatsTheLanguageDefault() {
+  test("explicit script beats the language default") {
     // RTL language, LTR script → LTR.
     assertFalse(LocaleDirection.isRtl("ar-Latn"))
     assertFalse(LocaleDirection.isRtl("sd-Deva")) // Sindhi in Devanagari
@@ -73,8 +67,7 @@ class LocaleDirectionTest {
     assertFalse(LocaleDirection.isRtl("AR-LATN"))
   }
 
-  @Test
-  fun blankAndNullTagsDoNotMirror() {
+  test("blank and null tags do not mirror") {
     assertFalse(LocaleDirection.isRtl(null))
     assertFalse(LocaleDirection.isRtl(""))
     assertFalse(LocaleDirection.isRtl("   "))

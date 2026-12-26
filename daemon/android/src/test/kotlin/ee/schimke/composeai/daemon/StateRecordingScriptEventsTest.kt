@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.render.extensions.RecordingScriptDataExtensions
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Pins [StateRecordingScriptEvents] — the host-owned descriptor that
@@ -15,10 +15,8 @@ import org.junit.Test
  * restore an arbitrary one by `checkpointId`. Both rely on the same `SaveableStateRegistry` bridge
  * in [RobolectricHost].
  */
-class StateRecordingScriptEventsTest {
-
-  @Test
-  fun `descriptor advertises state events with supported = true`() {
+val StateRecordingScriptEventsTest by testSuite {
+  test("descriptor advertises state events with supported = true") {
     val descriptor = StateRecordingScriptEvents.descriptor
     assertEquals("state", descriptor.id.value)
     val ids = descriptor.recordingScriptEvents.map { it.id }.toSet()
@@ -32,13 +30,12 @@ class StateRecordingScriptEventsTest {
     )
     val allSupported = descriptor.recordingScriptEvents.all { it.supported }
     assertTrue(
-      "every state event must advertise supported = true so record_preview accepts it on Android",
       allSupported,
+      "every state event must advertise supported = true so record_preview accepts it on Android",
     )
   }
 
-  @Test
-  fun `save and restore wire-name ids match the renderer-agnostic constants`() {
+  test("save and restore wire-name ids match the renderer-agnostic constants") {
     // The wire-name strings are shared with `RecordingScriptDataExtensions.STATE_SAVE_EVENT` /
     // `STATE_RESTORE_EVENT` so older clients (pre-this-PR) and newer clients hit the same id.
     // Drift would silently route to the registry's "no handler" branch.
@@ -52,8 +49,7 @@ class StateRecordingScriptEventsTest {
     )
   }
 
-  @Test
-  fun `descriptors convenience list wraps the single descriptor`() {
+  test("descriptors convenience list wraps the single descriptor") {
     assertEquals(
       listOf(StateRecordingScriptEvents.descriptor),
       StateRecordingScriptEvents.descriptors,

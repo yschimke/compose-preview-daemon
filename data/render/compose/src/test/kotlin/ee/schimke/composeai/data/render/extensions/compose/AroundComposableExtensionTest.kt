@@ -1,6 +1,7 @@
 package ee.schimke.composeai.data.render.extensions.compose
 
 import androidx.compose.runtime.Composable
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.data.render.extensions.DataExtensionHookKind
 import ee.schimke.composeai.data.render.extensions.DataExtensionLifecycle
@@ -9,14 +10,12 @@ import ee.schimke.composeai.data.render.extensions.DataProductSink
 import ee.schimke.composeai.data.render.extensions.ExtensionContextData
 import ee.schimke.composeai.data.render.extensions.ExtensionContextKey
 import ee.schimke.composeai.data.render.extensions.provides
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-class AroundComposableExtensionTest {
-  @Test
-  fun declaresAroundComposableHookForSimpleWrapperExtensions() {
+val AroundComposableExtensionTest by testSuite {
+  test("declares around composable hook for simple wrapper extensions") {
     val extension = SimpleBackgroundExtension()
     val hook: AroundComposableHook = extension
 
@@ -25,8 +24,7 @@ class AroundComposableExtensionTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun declaresComposableExtractorHookForSimpleExtractorExtensions() {
+  test("declares composable extractor hook for simple extractor extensions") {
     val extension = SimpleThemeExtractorExtension()
     val hook: ComposableExtractorHook = extension
 
@@ -35,8 +33,7 @@ class AroundComposableExtensionTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun declaresCompositionObserverHookForSimpleObserverExtensions() {
+  test("declares composition observer hook for simple observer extensions") {
     val extension = SimpleRecompositionObserverExtension()
     val hook: CompositionObserverHook = extension
 
@@ -45,8 +42,7 @@ class AroundComposableExtensionTest {
     assertEquals(extension, hook)
   }
 
-  @Test
-  fun declaresScenarioDriverHookForNormalizedFrameDrivers() {
+  test("declares scenario driver hook for normalized frame drivers") {
     val extension = SimpleScrollFrameDriverExtension()
     val hook: FrameDriverHook = extension
     val sequence =
@@ -67,8 +63,7 @@ class AroundComposableExtensionTest {
     assertEquals(0.25f, sequence.curve.transform(0.5f))
   }
 
-  @Test
-  fun declaresAfterCaptureHookForImageFrameTransforms() {
+  test("declares after capture hook for image frame transforms") {
     val extension = SimpleAnimationCurveOverlayExtension()
     val hook: ImageFrameTransformHook<String> = extension
     val transformed =
@@ -88,8 +83,7 @@ class AroundComposableExtensionTest {
     assertEquals("frame@0.5", transformed)
   }
 
-  @Test
-  fun extensionContextExposesTypedExtractionDataAndSlotTables() {
+  test("extension context exposes typed extraction data and slot tables") {
     val scrollAxisKey = ExtensionContextKey("scroll-axis", String::class.java)
     val extraction =
       ExtensionExtractionContext(
@@ -111,8 +105,7 @@ class AroundComposableExtensionTest {
     assertNull(context.get(ExtensionContextKey("missing", String::class.java)))
   }
 
-  @Test
-  fun extensionContextExposesTypedStateExports() {
+  test("extension context exposes typed state exports") {
     val owner = DataExtensionId("scroll-gif")
     val framesKey = ExtensionStateKey(owner = owner, name = "frames", type = String::class.java)
     val registry = RecordingExtensionStateRegistry()
@@ -133,49 +126,49 @@ class AroundComposableExtensionTest {
       context.state(ExtensionStateKey(owner = owner, name = "missing", String::class.java)),
     )
   }
+}
 
-  private class SimpleBackgroundExtension :
-    AroundComposableExtension(DataExtensionId("render-device-background")) {
-    @Composable
-    override fun AroundComposable(content: @Composable () -> Unit) {
-      content()
-    }
+private class SimpleBackgroundExtension :
+  AroundComposableExtension(DataExtensionId("render-device-background")) {
+  @Composable
+  override fun AroundComposable(content: @Composable () -> Unit) {
+    content()
   }
+}
 
-  private class SimpleThemeExtractorExtension :
-    ComposableExtractorExtension(DataExtensionId("compose-theme")) {
-    @Composable
-    override fun Extract(sink: ExtensionCompositionSink, products: DataProductSink) {
-      sink.put(id, "theme", "material")
-    }
+private class SimpleThemeExtractorExtension :
+  ComposableExtractorExtension(DataExtensionId("compose-theme")) {
+  @Composable
+  override fun Extract(sink: ExtensionCompositionSink, products: DataProductSink) {
+    sink.put(id, "theme", "material")
   }
+}
 
-  private class SimpleRecompositionObserverExtension :
-    CompositionObserverExtension(DataExtensionId("compose-recomposition")) {
-    @Composable
-    override fun Observe(sink: ExtensionCompositionSink, products: DataProductSink) {
-      sink.put(id, "observer", "installed")
-    }
+private class SimpleRecompositionObserverExtension :
+  CompositionObserverExtension(DataExtensionId("compose-recomposition")) {
+  @Composable
+  override fun Observe(sink: ExtensionCompositionSink, products: DataProductSink) {
+    sink.put(id, "observer", "installed")
   }
+}
 
-  private class SimpleScrollFrameDriverExtension :
-    NormalizedFrameDriverExtension(DataExtensionId("scroll-gif")) {
-    override fun frames(context: ExtensionFrameContext): ExtensionFrameSequence =
-      ExtensionFrameSequence(
-        frames =
-          listOf(
-            ExtensionFrame(index = 0, fraction = 0f, timeMillis = 0L, delayMillis = 80),
-            ExtensionFrame(index = 1, fraction = 0.5f, timeMillis = 80L, delayMillis = 80),
-            ExtensionFrame(index = 2, fraction = 1f, timeMillis = 160L, delayMillis = 80),
-          ),
-        curve = ExtensionFrameCurve { fraction -> fraction * fraction },
-        extras = mapOf("axis" to "vertical"),
-      )
-  }
+private class SimpleScrollFrameDriverExtension :
+  NormalizedFrameDriverExtension(DataExtensionId("scroll-gif")) {
+  override fun frames(context: ExtensionFrameContext): ExtensionFrameSequence =
+    ExtensionFrameSequence(
+      frames =
+        listOf(
+          ExtensionFrame(index = 0, fraction = 0f, timeMillis = 0L, delayMillis = 80),
+          ExtensionFrame(index = 1, fraction = 0.5f, timeMillis = 80L, delayMillis = 80),
+          ExtensionFrame(index = 2, fraction = 1f, timeMillis = 160L, delayMillis = 80),
+        ),
+      curve = ExtensionFrameCurve { fraction -> fraction * fraction },
+      extras = mapOf("axis" to "vertical"),
+    )
+}
 
-  private class SimpleAnimationCurveOverlayExtension :
-    ImageFrameTransformExtension<String>(DataExtensionId("animation-curve-overlay")) {
-    override fun transform(input: ImageFrameTransformInput<String>): String =
-      "${input.image}@${input.frame.fraction}"
-  }
+private class SimpleAnimationCurveOverlayExtension :
+  ImageFrameTransformExtension<String>(DataExtensionId("animation-curve-overlay")) {
+  override fun transform(input: ImageFrameTransformInput<String>): String =
+    "${input.image}@${input.frame.fraction}"
 }

@@ -1,15 +1,15 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Concurrency contract of the cache lock. Deliberately a plain JVM test rather than a Robolectric
@@ -18,10 +18,8 @@ import org.junit.Test
  * exception `ensureLoaded`'s `IOException | ReflectiveOperationException` catch does not cover, so
  * it escaped raw instead of as the intended `AssertionError`.
  */
-class SharedNativeRuntimeLockTest {
-
-  @Test
-  fun `concurrent callers serialize instead of overlapping the file lock`() {
+val SharedNativeRuntimeLockTest by testSuite {
+  test("concurrent callers serialize instead of overlapping the file lock") {
     val lockPath = Files.createTempDirectory("cache-lock").resolve("runtime.lock")
     val threads = 8
     val start = CyclicBarrier(threads)
@@ -52,14 +50,13 @@ class SharedNativeRuntimeLockTest {
         .start()
     }
 
-    assertTrue("threads did not finish", done.await(60, TimeUnit.SECONDS))
-    assertNull("a caller failed: ${failure.get()}", failure.get())
+    assertTrue(done.await(60, TimeUnit.SECONDS), "threads did not finish")
+    assertNull(failure.get(), "a caller failed: ${failure.get()}")
     assertEquals(threads, completed.get())
-    assertEquals("callers overlapped inside the lock", 1, peak.get())
+    assertEquals(1, peak.get(), "callers overlapped inside the lock")
   }
 
-  @Test
-  fun `the lock is released when the body throws`() {
+  test("the lock is released when the body throws") {
     val lockPath = Files.createTempDirectory("cache-lock").resolve("runtime.lock")
 
     runCatching {

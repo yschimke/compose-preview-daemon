@@ -1,34 +1,21 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataProductTransport
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Coverage for the `animation/lottie` metadata product: it reads a `kind=LOTTIE` preview's timeline
  * (frames / frame rate / duration / canvas) straight from the asset, with no render. The fixture
  * `lottie/spin.json` is 60 frames at 30fps on a 200×200 canvas → 2000ms.
  */
-class LottieTimelineDataProductRegistryTest {
-
-  private fun indexWith(vararg previews: PreviewInfoDto): PreviewIndex =
-    PreviewIndex.fromMap(path = null, byId = previews.associateBy { it.id })
-
-  private fun lottiePreview(id: String, asset: String): PreviewInfoDto =
-    PreviewInfoDto(
-      id = id,
-      className = "",
-      methodName = asset.substringAfterLast('/'),
-      params = PreviewParamsDto(kind = "LOTTIE", assetPath = asset),
-    )
-
-  @Test
-  fun `capability advertises inline fetchable attachable lottie timeline`() {
+val LottieTimelineDataProductRegistryTest by testSuite {
+  test("capability advertises inline fetchable attachable lottie timeline") {
     val cap = LottieTimelineDataProductRegistry(PreviewIndex.empty()).capabilities.single()
     assertEquals(LottieTimelineDataProductRegistry.KIND, cap.kind)
     assertEquals(1, cap.schemaVersion)
@@ -38,8 +25,7 @@ class LottieTimelineDataProductRegistryTest {
     assertTrue(!cap.requiresRerender)
   }
 
-  @Test
-  fun `fetch reports the asset timeline`() {
+  test("fetch reports the asset timeline") {
     val registry =
       LottieTimelineDataProductRegistry(
         indexWith(lottiePreview("lottie__spin", "lottie/spin.json")),
@@ -62,8 +48,7 @@ class LottieTimelineDataProductRegistryTest {
     assertEquals(200, payload.getValue("height").jsonPrimitive.int)
   }
 
-  @Test
-  fun `fetch for an unknown kind is Unknown`() {
+  test("fetch for an unknown kind is Unknown") {
     val registry =
       LottieTimelineDataProductRegistry(
         indexWith(lottiePreview("lottie__spin", "lottie/spin.json")),
@@ -74,8 +59,7 @@ class LottieTimelineDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `fetch for a non-lottie preview is NotAvailable`() {
+  test("fetch for a non-lottie preview is NotAvailable") {
     val compose =
       PreviewInfoDto(
         id = "compose",
@@ -95,8 +79,7 @@ class LottieTimelineDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `fetch for an unknown preview id is NotAvailable`() {
+  test("fetch for an unknown preview id is NotAvailable") {
     val registry = LottieTimelineDataProductRegistry(PreviewIndex.empty())
     assertEquals(
       DataProductRegistry.Outcome.NotAvailable,
@@ -104,8 +87,7 @@ class LottieTimelineDataProductRegistryTest {
     )
   }
 
-  @Test
-  fun `attachmentsFor ships the timeline for a lottie preview`() {
+  test("attachmentsFor ships the timeline for a lottie preview") {
     val registry =
       LottieTimelineDataProductRegistry(
         indexWith(lottiePreview("lottie__spin", "lottie/spin.json")),
@@ -116,3 +98,14 @@ class LottieTimelineDataProductRegistryTest {
     assertEquals(LottieTimelineDataProductRegistry.KIND, attachments.single().kind)
   }
 }
+
+private fun indexWith(vararg previews: PreviewInfoDto): PreviewIndex =
+  PreviewIndex.fromMap(path = null, byId = previews.associateBy { it.id })
+
+private fun lottiePreview(id: String, asset: String): PreviewInfoDto =
+  PreviewInfoDto(
+    id = id,
+    className = "",
+    methodName = asset.substringAfterLast('/'),
+    params = PreviewParamsDto(kind = "LOTTIE", assetPath = asset),
+  )

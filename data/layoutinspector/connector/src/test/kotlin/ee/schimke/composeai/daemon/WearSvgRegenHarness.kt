@@ -1,10 +1,10 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsPayload
 import ee.schimke.composeai.data.layoutinspector.LayoutInspectorPayload
 import java.io.File
 import kotlinx.serialization.json.Json
-import org.junit.Test
 
 /**
  * Offline SVG regeneration for the wear catalog. The wear module is Android and can't build in this
@@ -17,11 +17,10 @@ import org.junit.Test
  *
  * Gated behind env `WEAR_REGEN_OUT`/`WEAR_REGEN_IN` so it never runs in CI — it's a scoring aid.
  */
-class WearSvgRegenHarness {
-  @Test
-  fun regenerate() {
-    val outDir = System.getenv("WEAR_REGEN_OUT") ?: return
-    val previews = File(System.getenv("WEAR_REGEN_IN") ?: return)
+val WearSvgRegenHarness by testSuite {
+  test("regenerate") {
+    val outDir = System.getenv("WEAR_REGEN_OUT") ?: return@test
+    val previews = File(System.getenv("WEAR_REGEN_IN") ?: return@test)
     val json = Json { ignoreUnknownKeys = true }
     val out = File(outDir).apply { mkdirs() }
     val dataRoot = previews.resolve("data")
@@ -67,18 +66,16 @@ class WearSvgRegenHarness {
     }
     println("WEAR-REGEN wrote $n previews to $outDir")
   }
+}
 
-  /**
-   * True when the frame is a centred circular device crop: transparent corners, opaque edge-mids.
-   */
-  private fun isDeviceCropped(png: File): Boolean {
-    val img = javax.imageio.ImageIO.read(png) ?: return false
-    if (!img.colorModel.hasAlpha()) return false
-    val w = img.width
-    val h = img.height
-    fun a(x: Int, y: Int) = (img.getRGB(x, y) ushr 24) and 0xFF
-    val corners = listOf(a(2, 2), a(w - 3, 2), a(2, h - 3), a(w - 3, h - 3))
-    val edges = listOf(a(w / 2, 2), a(w / 2, h - 3), a(2, h / 2), a(w - 3, h / 2))
-    return corners.all { it < 10 } && edges.all { it > 200 }
-  }
+/** True when the frame is a centred circular device crop: transparent corners, opaque edge-mids. */
+private fun isDeviceCropped(png: File): Boolean {
+  val img = javax.imageio.ImageIO.read(png) ?: return false
+  if (!img.colorModel.hasAlpha()) return false
+  val w = img.width
+  val h = img.height
+  fun a(x: Int, y: Int) = (img.getRGB(x, y) ushr 24) and 0xFF
+  val corners = listOf(a(2, 2), a(w - 3, 2), a(2, h - 3), a(w - 3, h - 3))
+  val edges = listOf(a(w / 2, 2), a(w / 2, h - 3), a(2, h / 2), a(w - 3, h / 2))
+  return corners.all { it < 10 } && edges.all { it > 200 }
 }

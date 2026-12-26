@@ -21,6 +21,7 @@ plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -30,8 +31,6 @@ dependencies {
   // of
   // this module — so it's `api` rather than `implementation`.
   api(libs.jetbrains.compose.ui)
-
-  testImplementation(libs.junit)
 }
 
 // Apps compile against this, so build it for an older Kotlin than the one this repository uses.

@@ -43,6 +43,7 @@ plugins {
   // `RedFixturePreviews` is unchanged; the testFixtures source set re-exports `RedSquare` for
   // cross-module consumers.
   `java-test-fixtures`
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -210,7 +211,6 @@ dependencies {
   runtimeOnly(compose.desktop.windows_x64)
   runtimeOnly(compose.desktop.windows_arm64)
 
-  testImplementation(libs.junit)
   // Tests declare a small fixture composable + drive RenderEngine against it,
   // so the test classpath needs the same Compose Multiplatform stack.
   testImplementation(compose.desktop.currentOs)
@@ -326,7 +326,7 @@ val carriedRemoteComposeTest =
         sourceSets.main.get().output +
         sourceSets.getByName("testFixtures").output +
         carriedRemoteComposeTestRuntime
-    filter { includeTestsMatching("ee.schimke.composeai.daemon.DesktopCarriedRemoteComposeTest") }
+    filter { includeTestsMatching("*.DesktopCarriedRemoteComposeTest*") }
     shouldRunAfter(tasks.test)
   }
 
@@ -436,8 +436,8 @@ val forwardComposeInteractionExportTest =
         sourceSets.getByName("testFixtures").output +
         forwardComposeTestRuntime
     filter {
-      includeTestsMatching("ee.schimke.composeai.daemon.ForwardMaterialInteractionExportTest")
-      includeTestsMatching("ee.schimke.composeai.daemon.RenderEngineDialogSettleTest")
+      includeTestsMatching("*.ForwardMaterialInteractionExportTest*")
+      includeTestsMatching("*.RenderEngineDialogSettleTest*")
     }
     shouldRunAfter(tasks.test)
   }
@@ -465,8 +465,8 @@ tasks.test {
   // loudly if the forward runtime ever resolves back to the production line, so this exclusion
   // cannot end up hiding a class that has quietly stopped being run anywhere.
   filter {
-    excludeTestsMatching("ee.schimke.composeai.daemon.ForwardMaterialInteractionExportTest")
-    excludeTestsMatching("ee.schimke.composeai.daemon.DesktopCarriedRemoteComposeTest")
+    excludeTestsMatching("*.ForwardMaterialInteractionExportTest*")
+    excludeTestsMatching("*.DesktopCarriedRemoteComposeTest*")
   }
 }
 

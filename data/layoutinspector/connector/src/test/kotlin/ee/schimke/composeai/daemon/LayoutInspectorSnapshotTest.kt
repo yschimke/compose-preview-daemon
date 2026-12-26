@@ -1,30 +1,19 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.render.extensions.ExtensionContextData
 import ee.schimke.composeai.data.render.extensions.ExtensionPostCaptureContext
 import ee.schimke.composeai.data.render.extensions.RecordingDataProductStore
 import ee.schimke.composeai.data.render.extensions.provides
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 
-class LayoutInspectorSnapshotTest {
-  private fun payload(name: String) =
-    LayoutInspectorPayload(
-      LayoutInspectorNode(
-        nodeId = name,
-        component = name,
-        bounds = LayoutInspectorBounds(0, 0, 100, 100),
-        size = LayoutInspectorSize(100, 100),
-      ),
-    )
-
-  @Test
-  fun `products share one capture but a new render replaces its output`() {
+val LayoutInspectorSnapshotTest by testSuite {
+  test("products share one capture but a new render replaces its output") {
     val dir = Files.createTempDirectory("layout-snapshot-test").toFile()
     val extension = LayoutInspectorExtension()
     var walks = 0
@@ -63,8 +52,7 @@ class LayoutInspectorSnapshotTest {
     }
   }
 
-  @Test
-  fun `missing tree is memoized but failed extraction can be retried`() {
+  test("missing tree is memoized but failed extraction can be retried") {
     var missingWalks = 0
     val missing = LayoutInspectorSnapshot {
       missingWalks++
@@ -80,8 +68,18 @@ class LayoutInspectorSnapshotTest {
       if (++attempts == 1) error("first product failed")
       expected
     }
-    assertThrows(IllegalStateException::class.java) { recovering.payload }
+    assertFailsWith<IllegalStateException> { recovering.payload }
     assertSame(expected, recovering.payload)
     assertEquals(2, attempts)
   }
 }
+
+private fun payload(name: String) =
+  LayoutInspectorPayload(
+    LayoutInspectorNode(
+      nodeId = name,
+      component = name,
+      bounds = LayoutInspectorBounds(0, 0, 100, 100),
+      size = LayoutInspectorSize(100, 100),
+    ),
+  )

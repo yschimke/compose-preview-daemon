@@ -1,16 +1,15 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PipelineCapability
 import ee.schimke.composeai.data.render.RenderPreviewExtension
 import ee.schimke.composeai.data.render.pipeline.PreviewPipelinePlan
 import ee.schimke.composeai.data.render.pipeline.PreviewPipelineValidator
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-class AccessibilityPreviewExtensionTest {
-  @Test
-  fun atfChecksCanRunOverAccessibilityNodes() {
+val AccessibilityPreviewExtensionTest by testSuite {
+  test("atf checks can run over accessibility nodes") {
     val plan =
       PreviewPipelinePlan(
         steps = listOf(AtfChecksPreviewExtension.finalSampleChecker),
@@ -20,8 +19,7 @@ class AccessibilityPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun genericOverlayLegendCanUseAccessibilityOverlayAnnotations() {
+  test("generic overlay legend can use accessibility overlay annotations") {
     val plan =
       PreviewPipelinePlan(
         steps =
@@ -40,8 +38,7 @@ class AccessibilityPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun overlayCanUseFinalSampleExtraction() {
+  test("overlay can use final sample extraction") {
     val plan =
       PreviewPipelinePlan(
         steps =
@@ -63,8 +60,7 @@ class AccessibilityPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun overlayCanUseEachFrameExtraction() {
+  test("overlay can use each frame extraction") {
     val plan =
       PreviewPipelinePlan(
         steps =
@@ -87,8 +83,7 @@ class AccessibilityPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun annotatedPreviewDescriptorComposesA11yChecksAndGenericOverlayLegend() {
+  test("annotated preview descriptor composes a11y checks and generic overlay legend") {
     val plan =
       PreviewPipelinePlan(
         steps = AccessibilityAnnotatedPreviewExtension.descriptor.steps,
@@ -104,8 +99,7 @@ class AccessibilityPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun accessibilityOverlayProductBelongsToImageProducingComposedStep() {
+  test("accessibility overlay product belongs to image producing composed step") {
     assertTrue(AccessibilityOverlayPreviewExtension.annotationProcessor.productKinds.isEmpty())
     assertTrue(AccessibilityOverlayPreviewExtension.descriptor.cliCommands.isEmpty())
 

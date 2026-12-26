@@ -1,18 +1,18 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.ChangeType
 import ee.schimke.composeai.daemon.protocol.FileKind
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * S6 — Tier-1 ClasspathFingerprint dirty detection (B2.1, DESIGN § 8). Verifies that an editor
@@ -45,17 +45,15 @@ import org.junit.Test
  * `-Ptarget=android`. The Android counterpart [S6ClasspathDirtyAndroidRealModeTest] handles
  * Android.
  */
-class S6ClasspathDirtyRealModeTest {
-
-  @Test
-  fun s6_classpath_dirty_real_mode_desktop() {
-    Assume.assumeTrue(
-      "Skipping S6ClasspathDirtyRealModeTest — set -Pharness.host=real to enable.",
+val S6ClasspathDirtyRealModeTest by testSuite {
+  test("s6 classpath dirty real mode desktop") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S6ClasspathDirtyRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S6ClasspathDirtyRealModeTest — desktop variant; set -Ptarget=desktop (default).",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "desktop",
+      "Skipping S6ClasspathDirtyRealModeTest — desktop variant; set -Ptarget=desktop (default).",
     )
 
     val previewId = "red-square"
@@ -104,9 +102,9 @@ class S6ClasspathDirtyRealModeTest {
       val init = client.initialize()
       assertEquals(2, init.protocolVersion)
       assertEquals(
-        "initialize.classpathFingerprint must be a SHA-256 hex string",
         ee.schimke.composeai.daemon.ClasspathFingerprint.SHA_256_HEX_LENGTH,
         init.classpathFingerprint.length,
+        "initialize.classpathFingerprint must be a SHA-256 hex string",
       )
       client.sendInitialized()
 
@@ -114,7 +112,7 @@ class S6ClasspathDirtyRealModeTest {
       val rn = client.renderNow(previews = listOf(previewId), tier = RenderTier.FAST)
       assertEquals(listOf(previewId), rn.queued)
       val finished = client.pollRenderFinishedFor(previewId, timeout = 60.seconds)
-      assertNotNull("renderFinished for first render", finished)
+      assertNotNull(finished, "renderFinished for first render")
 
       // 2. Mutate the cheap-signal file. Sleep first so the FS mtime ticks at least one
       //    millisecond past the daemon's startup snapshot.
@@ -136,21 +134,21 @@ class S6ClasspathDirtyRealModeTest {
       //    is the writer thread flushing the bytes onto the wire).
       val classpathDirty = client.pollNotification("classpathDirty", 5.seconds)
       val cdParams = classpathDirty["params"]?.jsonObject
-      assertNotNull("classpathDirty must carry params", cdParams)
+      assertNotNull(cdParams, "classpathDirty must carry params")
       assertEquals("fingerprintMismatch", cdParams!!["reason"]?.jsonPrimitive?.contentOrNull)
       val detail = cdParams["detail"]?.jsonPrimitive?.contentOrNull ?: ""
       assertTrue(
-        "classpathDirty.detail must reference both hash kinds; got '$detail'",
         detail.contains("cheapHash") && detail.contains("classpathHash"),
+        "classpathDirty.detail must reference both hash kinds; got '$detail'",
       )
 
       // 5. The daemon process must exit cleanly within the grace window + slack.
       val exitCode = client.waitForExit(timeoutMs = 5_000)
-      assertNotNull("daemon must exit within grace+slack — stderr=${client.dumpStderr()}", exitCode)
+      assertNotNull(exitCode, "daemon must exit within grace+slack — stderr=${client.dumpStderr()}")
       assertEquals(
-        "daemon must exit cleanly (code 0). Stderr=\n${client.dumpStderr()}",
         Integer.valueOf(0),
         exitCode,
+        "daemon must exit cleanly (code 0). Stderr=\n${client.dumpStderr()}",
       )
       val totalMs = System.currentTimeMillis() - s6Start
       System.err.println(

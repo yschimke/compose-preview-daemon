@@ -1,9 +1,9 @@
 package ee.schimke.composeai.renderer
 
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
 
 /**
  * Pins that renaming the Kotlin type `RenderPreviewDataProduct` -> [RenderPreviewArtifact] is
@@ -11,11 +11,8 @@ import org.junit.Test
  * deserializes into the renamed type unchanged. The class name isn't serialized; only the field
  * name is, and that stays `dataProducts` for back-compat.
  */
-class RenderManifestWireTest {
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test
-  fun `dataProducts field still decodes into RenderPreviewArtifact`() {
+val RenderManifestWireTest by testSuite {
+  test("dataProducts field still decodes into RenderPreviewArtifact") {
     val wire =
       """
       {
@@ -38,8 +35,7 @@ class RenderManifestWireTest {
     assertEquals(4.0f, artifact.cost)
   }
 
-  @Test
-  fun `Dragged interaction decodes without losing named seeds`() {
+  test("Dragged interaction decodes without losing named seeds") {
     val wire =
       """
       {
@@ -73,3 +69,5 @@ class RenderManifestWireTest {
     assertEquals(2, entry.captures.single().drag?.targetIndex)
   }
 }
+
+private val json = Json { ignoreUnknownKeys = true }

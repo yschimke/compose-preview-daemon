@@ -2,15 +2,15 @@ package ee.schimke.composeai.renderer
 
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * A Compose UI that HAS the locale locals, standing in for a newer Compose than the renderer's
@@ -71,21 +71,8 @@ private class StubClasspath(private val names: Map<String, Class<*>>) {
  * `androidx.compose…` to a fake can never satisfy it. Deliberately NOT a Robolectric test either —
  * the sandbox resolves `Class.forName` against its own loader regardless of what is passed in.
  */
-class LocaleCompositionLocalsResolutionTest {
-
-  private fun newerCompose() =
-    StubClasspath(
-      mapOf(
-        "androidx.compose.ui.platform.CompositionLocalsKt" to FakeCompositionLocalsKt::class.java,
-        "androidx.compose.ui.text.intl.LocaleList" to FakeLocaleList::class.java,
-      ),
-    )
-
-  private fun provide(cp: StubClasspath, tags: String = "de-DE") =
-    LocaleCompositionLocals.providedValue(tags, cp.key, cp.findClass)
-
-  @Test
-  fun `a compose with locale locals gets the requested locale provided`() {
+val LocaleCompositionLocalsResolutionTest by testSuite {
+  test("a compose with locale locals gets the requested locale provided") {
     // The regression this test exists to prevent: before, EVERY failure — including a renamed
     // accessor — collapsed to null, so the bridge could be entirely dead with the suite still
     // green. Nothing asserted that a Compose which HAS the locals actually receives them.
@@ -96,8 +83,7 @@ class LocaleCompositionLocalsResolutionTest {
     assertEquals("de-DE", FakeLocaleList.lastTags)
   }
 
-  @Test
-  fun `the reflective resolution is cached per class loader`() {
+  test("the reflective resolution is cached per class loader") {
     val cp = newerCompose()
 
     repeat(5) { assertNotNull(provide(cp)) }
@@ -106,8 +92,7 @@ class LocaleCompositionLocalsResolutionTest {
     assertEquals(2, cp.lookups.get())
   }
 
-  @Test
-  fun `older compose versions without locale locals remain supported`() {
+  test("older compose versions without locale locals remain supported") {
     val olderCompose = StubClasspath(emptyMap())
 
     assertNull(provide(olderCompose))
@@ -116,66 +101,21 @@ class LocaleCompositionLocalsResolutionTest {
     assertEquals(1, olderCompose.lookups.get())
   }
 
-  private fun disposableResolution(bound: Boolean): WeakReference<ClassLoader> {
-    val name = FakeLocaleList::class.java.name
-    val bytes =
-      FakeLocaleList::class
-        .java
-        .getResourceAsStream("/" + name.replace('.', '/') + ".class")!!
-        .use { it.readBytes() }
-    val loader =
-      object : ClassLoader(FakeLocaleList::class.java.classLoader) {
-        override fun loadClass(className: String, resolve: Boolean): Class<*> {
-          if (className != name) return super.loadClass(className, resolve)
-          synchronized(this) {
-            return (findLoadedClass(className) ?: defineClass(className, bytes, 0, bytes.size))
-              .also { if (resolve) resolveClass(it) }
-          }
-        }
-      }
-    val value =
-      LocaleCompositionLocals.providedValue("de-DE", loader) { className ->
-        if (!bound) throw ClassNotFoundException(className)
-        when (className) {
-          "androidx.compose.ui.platform.CompositionLocalsKt" -> FakeCompositionLocalsKt::class.java
-          "androidx.compose.ui.text.intl.LocaleList" -> loader.loadClass(name)
-          else -> throw ClassNotFoundException(className)
-        }
-      }
-    if (bound) assertNotNull(value) else assertNull(value)
-    return WeakReference(loader)
-  }
-
-  @Test
-  fun `cached misses and bound constructors do not retain disposable loaders`() {
+  test("cached misses and bound constructors do not retain disposable loaders") {
     val loaders = listOf(disposableResolution(false), disposableResolution(true))
     // A helper frame ensures no test local keeps the constructor, provided value or loader alive.
     repeat(100) {
       System.gc()
-      if (loaders.all { it.get() == null }) return
+      if (loaders.all { it.get() == null }) return@test
       Thread.sleep(20)
     }
     assertTrue(
-      "Locale resolution retained a disposable classloader",
       loaders.all { it.get() == null },
+      "Locale resolution retained a disposable classloader",
     )
   }
 
-  /** Runs [body] with stderr captured, returning what it printed. */
-  private fun capturingStderr(body: () -> Unit): String {
-    val original = System.err
-    val captured = ByteArrayOutputStream()
-    System.setErr(PrintStream(captured, true))
-    try {
-      body()
-    } finally {
-      System.setErr(original)
-    }
-    return captured.toString()
-  }
-
-  @Test
-  fun `a locale list that cannot be built from tags is reported, not treated as an old compose`() {
+  test("a locale list that cannot be built from tags is reported, not treated as an old compose") {
     // The distinction that matters: the accessor resolved, so the locale locals demonstrably
     // exist. A LocaleList without the String constructor is then a present-but-incompatible
     // classpath — the exact case this bridge must not swallow into a silent default locale.
@@ -189,12 +129,11 @@ class LocaleCompositionLocalsResolutionTest {
 
     val stderr = capturingStderr { assertNull(provide(incompatible)) }
 
-    assertTrue(stderr, stderr.contains("LocaleList(String) is not usable"))
-    assertTrue(stderr, stderr.contains("default locale"))
+    assertTrue(stderr.contains("LocaleList(String) is not usable"), stderr)
+    assertTrue(stderr.contains("default locale"), stderr)
   }
 
-  @Test
-  fun `an old compose classpath is not reported`() {
+  test("an old compose classpath is not reported") {
     val olderCompose = StubClasspath(emptyMap())
 
     val stderr = capturingStderr { assertNull(provide(olderCompose)) }
@@ -203,8 +142,7 @@ class LocaleCompositionLocalsResolutionTest {
     assertEquals("", stderr)
   }
 
-  @Test
-  fun `a compose whose accessor is missing degrades instead of failing the render`() {
+  test("a compose whose accessor is missing degrades instead of failing the render") {
     val accessorless =
       StubClasspath(
         mapOf(
@@ -215,4 +153,58 @@ class LocaleCompositionLocalsResolutionTest {
 
     assertNull(provide(accessorless))
   }
+}
+
+private fun newerCompose() =
+  StubClasspath(
+    mapOf(
+      "androidx.compose.ui.platform.CompositionLocalsKt" to FakeCompositionLocalsKt::class.java,
+      "androidx.compose.ui.text.intl.LocaleList" to FakeLocaleList::class.java,
+    ),
+  )
+
+private fun provide(cp: StubClasspath, tags: String = "de-DE") =
+  LocaleCompositionLocals.providedValue(tags, cp.key, cp.findClass)
+
+private fun disposableResolution(bound: Boolean): WeakReference<ClassLoader> {
+  val name = FakeLocaleList::class.java.name
+  val bytes =
+    FakeLocaleList::class.java.getResourceAsStream("/" + name.replace('.', '/') + ".class")!!.use {
+      it.readBytes()
+    }
+  val loader =
+    object : ClassLoader(FakeLocaleList::class.java.classLoader) {
+      override fun loadClass(className: String, resolve: Boolean): Class<*> {
+        if (className != name) return super.loadClass(className, resolve)
+        synchronized(this) {
+          return (findLoadedClass(className) ?: defineClass(className, bytes, 0, bytes.size)).also {
+            if (resolve) resolveClass(it)
+          }
+        }
+      }
+    }
+  val value =
+    LocaleCompositionLocals.providedValue("de-DE", loader) { className ->
+      if (!bound) throw ClassNotFoundException(className)
+      when (className) {
+        "androidx.compose.ui.platform.CompositionLocalsKt" -> FakeCompositionLocalsKt::class.java
+        "androidx.compose.ui.text.intl.LocaleList" -> loader.loadClass(name)
+        else -> throw ClassNotFoundException(className)
+      }
+    }
+  if (bound) assertNotNull(value) else assertNull(value)
+  return WeakReference(loader)
+}
+
+/** Runs [body] with stderr captured, returning what it printed. */
+private fun capturingStderr(body: () -> Unit): String {
+  val original = System.err
+  val captured = ByteArrayOutputStream()
+  System.setErr(PrintStream(captured, true))
+  try {
+    body()
+  } finally {
+    System.setErr(original)
+  }
+  return captured.toString()
 }

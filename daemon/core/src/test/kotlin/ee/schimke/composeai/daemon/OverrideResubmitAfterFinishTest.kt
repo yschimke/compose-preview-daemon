@@ -1,5 +1,8 @@
 package ee.schimke.composeai.daemon
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.history.HistoryEntry
 import ee.schimke.composeai.daemon.history.HistoryFilter
 import ee.schimke.composeai.daemon.history.HistoryListPage
@@ -15,6 +18,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -22,10 +29,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * The coalescing contract (PROTOCOL.md § 5, `renderNow.overrides`) tells a client whose
@@ -35,12 +38,11 @@ import org.junit.Test
  * `renderFinished` came to retry on (yschimke/compose-ag-plugin#64). Such a request now runs after
  * the finishing render instead.
  */
-class OverrideResubmitAfterFinishTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Test(timeout = 30_000)
-  fun `an override render resubmitted on renderFinished is queued, not coalesced`() {
+val OverrideResubmitAfterFinishTest by testSuite {
+  test(
+    "an override render resubmitted on renderFinished is queued, not coalesced",
+    testConfig = TestConfig.testScope(isEnabled = true, timeout = 30_000.milliseconds),
+  ) {
     val tmp = Files.createTempDirectory("override-resubmit").toFile()
     val png = File(tmp, "preview-A.png").apply { writeBytes(byteArrayOf(-119, 80, 78, 71, 1, 2)) }
     val history = GatedHistorySource()
@@ -100,8 +102,8 @@ class OverrideResubmitAfterFinishTest {
       // pollUntil drops what it skips, so wait for the notification itself, not the response.
       renderNow(2, "light")
       assertNotNull(
-        "first renderFinished",
         pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" },
+        "first renderFinished",
       )
       // The first render is now recording history, held open by the gate: the window in which a
       // client resubmitting on renderFinished used to be rejected.
@@ -114,13 +116,13 @@ class OverrideResubmitAfterFinishTest {
         listOf("preview-A"),
         result["queued"]!!.jsonArray.map { it.jsonPrimitive.content },
       )
-      assertTrue("no rejection: $result", result["rejected"]?.jsonArray.isNullOrEmpty())
-      assertEquals("the resubmit waits for the first render to finish", 1, host.renders.get())
+      assertTrue(result["rejected"]?.jsonArray.isNullOrEmpty(), "no rejection: $result")
+      assertEquals(1, host.renders.get(), "the resubmit waits for the first render to finish")
 
       history.release()
       assertNotNull(
-        "the resubmitted render runs and finishes",
         pollUntil(received) { it["method"]?.jsonPrimitive?.contentOrNull == "renderFinished" },
+        "the resubmitted render runs and finishes",
       )
       assertEquals(2, host.renders.get())
 
@@ -135,27 +137,29 @@ class OverrideResubmitAfterFinishTest {
       serverThread.join(5_000)
     }
   }
+}
 
-  private fun writeFrame(out: PipedOutputStream, body: String) {
-    val payload = body.toByteArray(Charsets.UTF_8)
-    out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
-    out.write(payload)
-    out.flush()
-  }
+private val json = Json { ignoreUnknownKeys = true }
 
-  private fun pollUntil(
-    queue: LinkedBlockingQueue<JsonObject>,
-    timeoutMs: Long = 5_000,
-    matcher: (JsonObject) -> Boolean,
-  ): JsonObject? {
-    val deadline = System.currentTimeMillis() + timeoutMs
-    while (System.currentTimeMillis() < deadline) {
-      val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
-      val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
-      if (matcher(msg)) return msg
-    }
-    return null
+private fun writeFrame(out: PipedOutputStream, body: String) {
+  val payload = body.toByteArray(Charsets.UTF_8)
+  out.write("Content-Length: ${payload.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
+  out.write(payload)
+  out.flush()
+}
+
+private fun pollUntil(
+  queue: LinkedBlockingQueue<JsonObject>,
+  timeoutMs: Long = 5_000,
+  matcher: (JsonObject) -> Boolean,
+): JsonObject? {
+  val deadline = System.currentTimeMillis() + timeoutMs
+  while (System.currentTimeMillis() < deadline) {
+    val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
+    val msg = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: return null
+    if (matcher(msg)) return msg
   }
+  return null
 }
 
 private class CountingHost(private val png: File) : RenderHost {

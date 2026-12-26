@@ -1,18 +1,18 @@
 package ee.schimke.composeai.daemon.harness
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.ChangeType
 import ee.schimke.composeai.daemon.protocol.FileKind
 import ee.schimke.composeai.daemon.protocol.RenderTier
 import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assume
-import org.junit.Test
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * D-harness.v2 Android counterpart of [S6ClasspathDirtyRealModeTest] — same scenario shape, same
@@ -26,17 +26,15 @@ import org.junit.Test
  * at 5s — Tier-1 dirty detection itself is identical between targets (the cascade lives in
  * `:daemon:core` which both targets consume).
  */
-class S6ClasspathDirtyAndroidRealModeTest {
-
-  @Test
-  fun s6_classpath_dirty_real_mode_android() {
-    Assume.assumeTrue(
-      "Skipping S6ClasspathDirtyAndroidRealModeTest — set -Pharness.host=real to enable.",
+val S6ClasspathDirtyAndroidRealModeTest by testSuite {
+  test("s6 classpath dirty real mode android") {
+    assumeTrue(
       HarnessTestSupport.harnessHost() == "real",
+      "Skipping S6ClasspathDirtyAndroidRealModeTest — set -Pharness.host=real to enable.",
     )
-    Assume.assumeTrue(
-      "Skipping S6ClasspathDirtyAndroidRealModeTest — android variant; set -Ptarget=android.",
+    assumeTrue(
       HarnessTestSupport.harnessTarget() == "android",
+      "Skipping S6ClasspathDirtyAndroidRealModeTest — android variant; set -Ptarget=android.",
     )
 
     val previewId = "red-square"
@@ -87,7 +85,7 @@ class S6ClasspathDirtyAndroidRealModeTest {
       val rn = client.renderNow(previews = listOf(previewId), tier = RenderTier.FAST)
       assertEquals(listOf(previewId), rn.queued)
       val finished = client.pollRenderFinishedFor(previewId, timeout = 180.seconds)
-      assertNotNull("renderFinished for first render", finished)
+      assertNotNull(finished, "renderFinished for first render")
 
       // 2. Mutate cheap-signal file.
       Thread.sleep(20)
@@ -109,18 +107,18 @@ class S6ClasspathDirtyAndroidRealModeTest {
       assertEquals("fingerprintMismatch", cdParams!!["reason"]?.jsonPrimitive?.contentOrNull)
       val detail = cdParams["detail"]?.jsonPrimitive?.contentOrNull ?: ""
       assertTrue(
-        "classpathDirty.detail must reference both hash kinds; got '$detail'",
         detail.contains("cheapHash") && detail.contains("classpathHash"),
+        "classpathDirty.detail must reference both hash kinds; got '$detail'",
       )
 
       // 5. Daemon exits cleanly. The Android sandbox's teardown can take a few seconds —
       //    grace=300ms plus 10s slack covers the worst-case Robolectric class-cleanup pass.
       val exitCode = client.waitForExit(timeoutMs = 15_000)
-      assertNotNull("daemon must exit within grace+slack — stderr=${client.dumpStderr()}", exitCode)
+      assertNotNull(exitCode, "daemon must exit within grace+slack — stderr=${client.dumpStderr()}")
       assertEquals(
-        "daemon must exit cleanly (code 0). Stderr=\n${client.dumpStderr()}",
         Integer.valueOf(0),
         exitCode,
+        "daemon must exit cleanly (code 0). Stderr=\n${client.dumpStderr()}",
       )
       val totalMs = System.currentTimeMillis() - s6Start
       System.err.println(

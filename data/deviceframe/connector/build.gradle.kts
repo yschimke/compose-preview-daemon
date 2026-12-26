@@ -4,6 +4,7 @@ plugins {
   id("composeai.abi-validation")
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  id("composeai.testballoon-conventions")
 }
 
 dependencies {
@@ -20,7 +21,6 @@ dependencies {
   // (Ktor/OkHttp)
   // fills that cache off the subprocess.
 
-  testImplementation(libs.junit)
   testImplementation(libs.okio.fakefilesystem)
 }
 

@@ -45,7 +45,7 @@ No timing threshold is asserted in CI, and the experiment is skipped unless expl
 
 ```bash
 COMPOSEAI_BOOT_SPIKE=true ./gradlew :daemon:android:testDebugUnitTest --rerun \
-  --tests '*SandboxBootstrapSpikeTest'
+  --tests '*SandboxBootstrapSpikeTest*'
 ```
 
 Outputs live under `daemon/android/build/boot-spike/trial-{0,1,2}/`: route logs, PNGs and hierarchy

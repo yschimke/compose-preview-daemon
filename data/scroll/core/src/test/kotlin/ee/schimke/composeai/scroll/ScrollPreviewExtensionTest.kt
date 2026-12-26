@@ -1,5 +1,6 @@
 package ee.schimke.composeai.scroll
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DataExtensionId
 import ee.schimke.composeai.daemon.protocol.PipelineCapability
 import ee.schimke.composeai.data.render.RenderPreviewExtension
@@ -12,13 +13,11 @@ import ee.schimke.composeai.data.render.extensions.compose.RecordingExtensionSta
 import ee.schimke.composeai.data.render.extensions.compose.hasFrameDriverHook
 import ee.schimke.composeai.data.render.pipeline.PreviewPipelinePlan
 import ee.schimke.composeai.data.render.pipeline.PreviewPipelineValidator
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-class ScrollPreviewExtensionTest {
-  @Test
-  fun gifFrameDriverDeclaresScenarioHookAndNormalizesFrames() {
+val ScrollPreviewExtensionTest by testSuite {
+  test("gif frame driver declares scenario hook and normalizes frames") {
     val extension =
       ScrollGifFrameDriverExtension(
         ScrollGifFramePlan(
@@ -55,8 +54,7 @@ class ScrollPreviewExtensionTest {
     assertTrue(scrollSequence.frames.any { it.scrollDeltaPx > 0f })
   }
 
-  @Test
-  fun longFrameDriverDeclaresScenarioHookAndPlansSlicesAtUniformStride() {
+  test("long frame driver declares scenario hook and plans slices at uniform stride") {
     val plan = ScrollLongFramePlan(contentExtentPxHint = 1600f, viewportPx = 400f, density = 1f)
     val extension = ScrollLongFrameDriverExtension(plan)
     val hook: FrameDriverHook = extension
@@ -83,18 +81,17 @@ class ScrollPreviewExtensionTest {
     assertEquals(0f, longSequence.frames.first().scrollDeltaPx)
     val nonLastDeltas = longSequence.frames.drop(1).dropLast(1).map { it.scrollDeltaPx }
     assertTrue(
-      "expected uniform 320px stride for inner slices, got $nonLastDeltas",
       nonLastDeltas.all { kotlin.math.abs(it - plan.stepPx) < 0.001f },
+      "expected uniform 320px stride for inner slices, got $nonLastDeltas",
     )
     val totalDelta = longSequence.frames.sumOf { it.scrollDeltaPx.toDouble() }.toFloat()
     assertTrue(
-      "total scrolled $totalDelta should equal extent 1600",
       kotlin.math.abs(totalDelta - 1600f) < 0.001f,
+      "total scrolled $totalDelta should equal extent 1600",
     )
   }
 
-  @Test
-  fun longFrameDriverEmitsOnlyInitialFrameForEmptyContent() {
+  test("long frame driver emits only initial frame for empty content") {
     val plan = ScrollLongFramePlan(contentExtentPxHint = 0f, viewportPx = 400f, density = 1f)
     val extension = ScrollLongFrameDriverExtension(plan)
 
@@ -112,8 +109,7 @@ class ScrollPreviewExtensionTest {
     assertEquals(0f, sequence.frames.single().frame.fraction)
   }
 
-  @Test
-  fun longFrameDriverFinalSliceClampsToRemainingExtent() {
+  test("long frame driver final slice clamps to remaining extent") {
     // 1000 px extent, 400 px viewport × 0.8 stride = 320 px per step. 4 full
     // steps of 320 (= 1280) overshoot the 1000 px extent, so the planner
     // should emit 3 full strides + 1 short one of (1000 - 960) = 40 px.
@@ -134,8 +130,7 @@ class ScrollPreviewExtensionTest {
     assertEquals(1f, sequence.frames.last().frame.fraction)
   }
 
-  @Test
-  fun gifFrameDriverTreatsZeroFrameIntervalAsDefaultCadence() {
+  test("gif frame driver treats zero frame interval as default cadence") {
     val extension =
       ScrollGifFrameDriverExtension(
         ScrollGifFramePlan(
@@ -162,8 +157,7 @@ class ScrollPreviewExtensionTest {
     )
   }
 
-  @Test
-  fun gifScenarioCanBeClippedBeforeEncoding() {
+  test("gif scenario can be clipped before encoding") {
     val plan =
       PreviewPipelinePlan(
         listOf(
@@ -176,8 +170,7 @@ class ScrollPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun annotationDescriptorSuggestsExtraPreviewsFromAnnotations() {
+  test("annotation descriptor suggests extra previews from annotations") {
     val plan =
       PreviewPipelinePlan(
         steps = ScrollPreviewExtension.annotationDescriptor.steps,
@@ -187,8 +180,7 @@ class ScrollPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun gifScenarioCanCollectAggregateComposeTraceWhileScrolling() {
+  test("gif scenario can collect aggregate compose trace while scrolling") {
     val plan =
       PreviewPipelinePlan(
         listOf(
@@ -201,15 +193,13 @@ class ScrollPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun gifDescriptorIsIndependentlyValid() {
+  test("gif descriptor is independently valid") {
     val plan = PreviewPipelinePlan(ScrollPreviewExtension.gifScrollDescriptor.steps)
 
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun longScenarioCanBeClippedBeforeStitching() {
+  test("long scenario can be clipped before stitching") {
     val plan =
       PreviewPipelinePlan(
         listOf(
@@ -222,8 +212,7 @@ class ScrollPreviewExtensionTest {
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())
   }
 
-  @Test
-  fun longDescriptorIsIndependentlyValid() {
+  test("long descriptor is independently valid") {
     val plan = PreviewPipelinePlan(ScrollPreviewExtension.longScrollDescriptor.steps)
 
     assertTrue(PreviewPipelineValidator.validate(plan).isEmpty())

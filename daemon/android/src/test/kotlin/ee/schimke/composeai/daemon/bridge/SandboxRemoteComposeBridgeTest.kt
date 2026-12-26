@@ -1,10 +1,9 @@
 package ee.schimke.composeai.daemon.bridge
 
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Per-preview scoping + ordering coverage for [SandboxRemoteComposeBridge], the Remote Compose
@@ -21,127 +20,129 @@ import org.junit.Test
  * its cross-classloader visibility is exercised end-to-end by the Remote Compose Robolectric render
  * path.
  */
-class SandboxRemoteComposeBridgeTest {
-
-  @After fun tearDown() = SandboxRemoteComposeBridge.resetAll()
-
-  @Test
-  fun `two concurrent previews see only their own declarations`() {
-    SandboxRemoteComposeBridge.record("preview-a", "label", "{a-label}")
-    SandboxRemoteComposeBridge.record("preview-b", "shaderColor", "{b-color}")
-    SandboxRemoteComposeBridge.record("preview-a", "score", "{a-score}")
-
-    assertEquals(
-      "preview-a must see only its own declarations",
-      listOf("{a-label}", "{a-score}"),
-      SandboxRemoteComposeBridge.snapshot("preview-a").toList(),
-    )
-    assertEquals(
-      "preview-b must see only its own declarations",
-      listOf("{b-color}"),
-      SandboxRemoteComposeBridge.snapshot("preview-b").toList(),
-    )
+val SandboxRemoteComposeBridgeTest by testSuite {
+  testFixture {
+    object {
+      fun tearDown() = SandboxRemoteComposeBridge.resetAll()
+    }
   }
+    .closeWith { tearDown() }
+    .asContextForEach {
+      test("two concurrent previews see only their own declarations") {
+        SandboxRemoteComposeBridge.record("preview-a", "label", "{a-label}")
+        SandboxRemoteComposeBridge.record("preview-b", "shaderColor", "{b-color}")
+        SandboxRemoteComposeBridge.record("preview-a", "score", "{a-score}")
 
-  @Test
-  fun `snapshot preserves insertion order and replaces a re-declared name in place`() {
-    SandboxRemoteComposeBridge.record("preview-a", "label", "{v1}")
-    SandboxRemoteComposeBridge.record("preview-a", "score", "{score}")
-    // A recomposition re-declares "label" with a fresh JSON — replaces in place, keeps position.
-    SandboxRemoteComposeBridge.record("preview-a", "label", "{v2}")
+        assertEquals(
+          listOf("{a-label}", "{a-score}"),
+          SandboxRemoteComposeBridge.snapshot("preview-a").toList(),
+          "preview-a must see only its own declarations",
+        )
+        assertEquals(
+          listOf("{b-color}"),
+          SandboxRemoteComposeBridge.snapshot("preview-b").toList(),
+          "preview-b must see only its own declarations",
+        )
+      }
 
-    assertEquals(
-      listOf("{v2}", "{score}"),
-      SandboxRemoteComposeBridge.snapshot("preview-a").toList(),
-    )
-  }
+      test("snapshot preserves insertion order and replaces a re-declared name in place") {
+        SandboxRemoteComposeBridge.record("preview-a", "label", "{v1}")
+        SandboxRemoteComposeBridge.record("preview-a", "score", "{score}")
+        // A recomposition re-declares "label" with a fresh JSON — replaces in place, keeps
+        // position.
+        SandboxRemoteComposeBridge.record("preview-a", "label", "{v2}")
 
-  @Test
-  fun `snapshot of an unseen preview is empty`() {
-    SandboxRemoteComposeBridge.record("preview-a", "label", "{a}")
+        assertEquals(
+          listOf("{v2}", "{score}"),
+          SandboxRemoteComposeBridge.snapshot("preview-a").toList(),
+        )
+      }
 
-    assertEquals(
-      emptyList<String>(),
-      SandboxRemoteComposeBridge.snapshot("never-rendered").toList(),
-    )
-  }
+      test("snapshot of an unseen preview is empty") {
+        SandboxRemoteComposeBridge.record("preview-a", "label", "{a}")
 
-  @Test
-  fun `reset clears only the named preview, leaving concurrent previews intact`() {
-    SandboxRemoteComposeBridge.record("preview-a", "label", "{a}")
-    SandboxRemoteComposeBridge.record("preview-b", "color", "{b}")
+        assertEquals(
+          emptyList<String>(),
+          SandboxRemoteComposeBridge.snapshot("never-rendered").toList(),
+        )
+      }
 
-    SandboxRemoteComposeBridge.reset("preview-a")
+      test("reset clears only the named preview, leaving concurrent previews intact") {
+        SandboxRemoteComposeBridge.record("preview-a", "label", "{a}")
+        SandboxRemoteComposeBridge.record("preview-b", "color", "{b}")
 
-    assertEquals(
-      "preview-a's scope is cleared",
-      emptyList<String>(),
-      SandboxRemoteComposeBridge.snapshot("preview-a").toList(),
-    )
-    assertEquals(
-      "closing preview-a's session must not wipe a concurrently-held preview-b",
-      listOf("{b}"),
-      SandboxRemoteComposeBridge.snapshot("preview-b").toList(),
-    )
-  }
+        SandboxRemoteComposeBridge.reset("preview-a")
 
-  @Test
-  fun `resetAll clears every preview scope`() {
-    SandboxRemoteComposeBridge.record("preview-a", "label", "{a}")
-    SandboxRemoteComposeBridge.record("preview-b", "color", "{b}")
+        assertEquals(
+          emptyList<String>(),
+          SandboxRemoteComposeBridge.snapshot("preview-a").toList(),
+          "preview-a's scope is cleared",
+        )
+        assertEquals(
+          listOf("{b}"),
+          SandboxRemoteComposeBridge.snapshot("preview-b").toList(),
+          "closing preview-a's session must not wipe a concurrently-held preview-b",
+        )
+      }
 
-    SandboxRemoteComposeBridge.resetAll()
+      test("resetAll clears every preview scope") {
+        SandboxRemoteComposeBridge.record("preview-a", "label", "{a}")
+        SandboxRemoteComposeBridge.record("preview-b", "color", "{b}")
 
-    assertEquals(emptyList<String>(), SandboxRemoteComposeBridge.snapshot("preview-a").toList())
-    assertEquals(emptyList<String>(), SandboxRemoteComposeBridge.snapshot("preview-b").toList())
-  }
+        SandboxRemoteComposeBridge.resetAll()
 
-  @Test
-  fun `no-preview renders share the dedicated sentinel scope`() {
-    SandboxRemoteComposeBridge.record(SandboxRemoteComposeBridge.NO_PREVIEW_SCOPE, "label", "{s}")
+        assertEquals(emptyList<String>(), SandboxRemoteComposeBridge.snapshot("preview-a").toList())
+        assertEquals(emptyList<String>(), SandboxRemoteComposeBridge.snapshot("preview-b").toList())
+      }
 
-    assertEquals(
-      listOf("{s}"),
-      SandboxRemoteComposeBridge.snapshot(SandboxRemoteComposeBridge.NO_PREVIEW_SCOPE).toList(),
-    )
-    // A real previewId must not pick up the sentinel scope's declarations.
-    assertEquals(emptyList<String>(), SandboxRemoteComposeBridge.snapshot("preview-a").toList())
-  }
+      test("no-preview renders share the dedicated sentinel scope") {
+        SandboxRemoteComposeBridge.record(
+          SandboxRemoteComposeBridge.NO_PREVIEW_SCOPE,
+          "label",
+          "{s}",
+        )
 
-  @Test
-  fun `named-value consumption is scoped per preview and cleared by reset`() {
-    assertFalse(SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"))
+        assertEquals(
+          listOf("{s}"),
+          SandboxRemoteComposeBridge.snapshot(SandboxRemoteComposeBridge.NO_PREVIEW_SCOPE).toList(),
+        )
+        // A real previewId must not pick up the sentinel scope's declarations.
+        assertEquals(emptyList<String>(), SandboxRemoteComposeBridge.snapshot("preview-a").toList())
+      }
 
-    SandboxRemoteComposeBridge.markNamedValuesConsumed("preview-a")
+      test("named-value consumption is scoped per preview and cleared by reset") {
+        assertFalse(SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"))
 
-    assertTrue(SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"))
-    assertFalse(
-      "a concurrent preview must not inherit preview-a's consumption",
-      SandboxRemoteComposeBridge.namedValuesConsumed("preview-b"),
-    )
+        SandboxRemoteComposeBridge.markNamedValuesConsumed("preview-a")
 
-    SandboxRemoteComposeBridge.reset("preview-a")
-    assertFalse(
-      "the next render's start resets consumption",
-      SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"),
-    )
-  }
+        assertTrue(SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"))
+        assertFalse(
+          SandboxRemoteComposeBridge.namedValuesConsumed("preview-b"),
+          "a concurrent preview must not inherit preview-a's consumption",
+        )
 
-  @Test
-  fun `individually consumed names are scoped per preview and cleared by reset`() {
-    SandboxRemoteComposeBridge.markNamedValueConsumed("preview-a", "progress")
+        SandboxRemoteComposeBridge.reset("preview-a")
+        assertFalse(
+          SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"),
+          "the next render's start resets consumption",
+        )
+      }
 
-    assertEquals(
-      listOf("progress"),
-      SandboxRemoteComposeBridge.consumedNamedValues("preview-a").toList(),
-    )
-    assertEquals(0, SandboxRemoteComposeBridge.consumedNamedValues("preview-b").size)
-    assertFalse(
-      "a single read does not mark the whole map consumed",
-      SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"),
-    )
+      test("individually consumed names are scoped per preview and cleared by reset") {
+        SandboxRemoteComposeBridge.markNamedValueConsumed("preview-a", "progress")
 
-    SandboxRemoteComposeBridge.reset("preview-a")
-    assertEquals(0, SandboxRemoteComposeBridge.consumedNamedValues("preview-a").size)
-  }
+        assertEquals(
+          listOf("progress"),
+          SandboxRemoteComposeBridge.consumedNamedValues("preview-a").toList(),
+        )
+        assertEquals(0, SandboxRemoteComposeBridge.consumedNamedValues("preview-b").size)
+        assertFalse(
+          SandboxRemoteComposeBridge.namedValuesConsumed("preview-a"),
+          "a single read does not mark the whole map consumed",
+        )
+
+        SandboxRemoteComposeBridge.reset("preview-a")
+        assertEquals(0, SandboxRemoteComposeBridge.consumedNamedValues("preview-a").size)
+      }
+    }
 }

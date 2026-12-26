@@ -1,7 +1,7 @@
 package ee.schimke.composeai.xr
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -14,26 +14,8 @@ import kotlinx.serialization.json.Json
  * applies to `SpatialScene`. The TS mirror will read the same file; if the wire shape changes on
  * one side without the other, this fails.
  */
-class SpatialSemanticsTreeTest {
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  private fun repoRoot(): File {
-    var dir = File(".").absoluteFile
-    while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
-      dir = dir.parentFile
-    }
-    return dir
-  }
-
-  private fun fixtureTree(): SpatialSemanticsTree {
-    val file = File(repoRoot(), "schema/fixtures/spatial-semantics-tree/tree.json")
-    assertTrue(file.exists(), "contract fixture missing at ${file.path}")
-    return json.decodeFromString(SpatialSemanticsTree.serializer(), file.readText())
-  }
-
-  @Test
-  fun deserializesCommittedFixtureToTheContractShape() {
+val SpatialSemanticsTreeTest by testSuite {
+  test("deserializes committed fixture to the contract shape") {
     val tree = fixtureTree()
 
     assertEquals(SPATIAL_SEMANTICS_TREE_VERSION, tree.version)
@@ -68,16 +50,14 @@ class SpatialSemanticsTreeTest {
     assertEquals(true, play.clickable)
   }
 
-  @Test
-  fun roundTripsThroughJson() {
+  test("round trips through json") {
     val tree = fixtureTree()
     val encoded = json.encodeToString(SpatialSemanticsTree.serializer(), tree)
     val decoded = json.decodeFromString(SpatialSemanticsTree.serializer(), encoded)
     assertEquals(tree, decoded)
   }
 
-  @Test
-  fun ordinaryPreviewIsASinglePanelTree() {
+  test("ordinary preview is a single panel tree") {
     // The degenerate (non-XR) case: one panel at identity pose holding the whole 2D tree.
     val tree =
       SpatialSemanticsTree(
@@ -105,4 +85,20 @@ class SpatialSemanticsTreeTest {
     assertTrue(decoded.root.children.isEmpty())
     assertNotNull(decoded.root.panelContent)
   }
+}
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private fun repoRoot(): File {
+  var dir = File(".").absoluteFile
+  while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+    dir = dir.parentFile
+  }
+  return dir
+}
+
+private fun fixtureTree(): SpatialSemanticsTree {
+  val file = File(repoRoot(), "schema/fixtures/spatial-semantics-tree/tree.json")
+  assertTrue(file.exists(), "contract fixture missing at ${file.path}")
+  return json.decodeFromString(SpatialSemanticsTree.serializer(), file.readText())
 }

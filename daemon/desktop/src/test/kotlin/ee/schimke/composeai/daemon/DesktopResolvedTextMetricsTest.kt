@@ -18,11 +18,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ComposeSemanticsNode
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Pins the capture side of issue #3024: `compose/semantics` must carry the **resolved px** of every
@@ -43,52 +43,8 @@ import org.junit.Test
  * by `ScaledTypographyExportTest`; the export's preference for these fields by
  * `FigmaSvgResolvedTextMetricsTest`.
  */
-class DesktopResolvedTextMetricsTest {
-
-  private val density = 2.625f
-  private val fontScale = 1.5f
-  private val paragraphWidthDp = 120
-
-  private fun buildTree(content: @Composable () -> Unit): ComposeSemanticsNode {
-    val scene =
-      ImageComposeScene(
-        width = 600,
-        height = 600,
-        density = Density(density, fontScale),
-        content = content,
-      )
-    try {
-      scene.render()
-      val root: SemanticsNode = scene.semanticsOwners.first().unmergedRootSemanticsNode
-      return ComposeSemanticsDataProducer.buildPayload(root, density).root
-    } finally {
-      scene.close()
-    }
-  }
-
-  private fun ComposeSemanticsNode.find(tag: String): ComposeSemanticsNode? {
-    if (testTag == tag) return this
-    return children.firstNotNullOfOrNull { it.find(tag) }
-  }
-
-  private fun tree(): ComposeSemanticsNode = buildTree {
-    Column(modifier = Modifier.width(paragraphWidthDp.dp)) {
-      Text(
-        text = "From Java Programming Language to Kotlin",
-        modifier = Modifier.testTag("heading"),
-        style =
-          TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontSize = 32.sp,
-            lineHeight = 40.sp,
-            letterSpacing = 0.5.sp,
-          ),
-      )
-    }
-  }
-
-  @Test
-  fun `typography carries the px the render resolved, font scale included`() {
+val DesktopResolvedTextMetricsTest by testSuite {
+  test("typography carries the px the render resolved, font scale included") {
     val heading = checkNotNull(tree().find("heading")) { "no heading node captured" }
     val typography = checkNotNull(heading.typography) { "heading carried no typography" }
 
@@ -96,12 +52,12 @@ class DesktopResolvedTextMetricsTest {
     assertEquals("32.0sp", typography.fontSize)
     // …alongside the px the scene's Density resolved it to. A capture that ignored the scene's
     // font scale would report 32 × 2.625 = 84 here.
-    assertNotNull("resolved font size must be captured", typography.fontSizePx)
+    assertNotNull(typography.fontSizePx, "resolved font size must be captured")
     assertEquals(32.0 * density * fontScale, typography.fontSizePx!!, 0.5)
 
-    assertNotNull("resolved line height must be captured", typography.lineHeightPx)
+    assertNotNull(typography.lineHeightPx, "resolved line height must be captured")
     assertEquals(40.0 * density * fontScale, typography.lineHeightPx!!, 0.5)
-    assertNotNull("resolved letter spacing must be captured", typography.letterSpacingPx)
+    assertNotNull(typography.letterSpacingPx, "resolved letter spacing must be captured")
     assertEquals(0.5 * density * fontScale, typography.letterSpacingPx!!, 0.5)
   }
 
@@ -111,8 +67,7 @@ class DesktopResolvedTextMetricsTest {
    * style". Reading the paragraph would report 0.5sp of tracking here while the string value
    * correctly reports the span's 4sp, and the export prefers the px, so the wrong one would win.
    */
-  @Test
-  fun `letter spacing resolves over the effective ranges, not the paragraph style`() {
+  test("letter spacing resolves over the effective ranges, not the paragraph style") {
     val node =
       checkNotNull(
         buildTree {
@@ -137,30 +92,73 @@ class DesktopResolvedTextMetricsTest {
     val typography = checkNotNull(node.typography) { "tracked node carried no typography" }
 
     assertEquals("4.0sp", typography.letterSpacing)
-    assertNotNull("resolved tracking must be captured", typography.letterSpacingPx)
+    assertNotNull(typography.letterSpacingPx, "resolved tracking must be captured")
     // The span's 4sp, not the paragraph's 0.5sp.
     assertEquals(4.0 * density * fontScale, typography.letterSpacingPx!!, 0.5)
   }
 
-  @Test
-  fun `wrapped lines carry the width the render measured them at`() {
+  test("wrapped lines carry the width the render measured them at") {
     val overflow =
       checkNotNull(tree().find("heading")?.textOverflow) { "heading carried no overflow metrics" }
     val lines = overflow.lines
-    assertNotNull("a paragraph this narrow must wrap", lines)
-    assertTrue("wrapping must produce several lines", lines!!.size > 1)
+    assertNotNull(lines, "a paragraph this narrow must wrap")
+    assertTrue(lines!!.size > 1, "wrapping must produce several lines")
 
     val available = paragraphWidthDp * density
     for (line in lines) {
       val width = line.width
-      assertNotNull("every line must carry its measured width: ${line.text}", width)
-      assertTrue("a measured width is positive: ${line.text}", width!! > 0)
+      assertNotNull(width, "every line must carry its measured width: ${line.text}")
+      assertTrue(width!! > 0, "a measured width is positive: ${line.text}")
       // The invariant the export now relies on: a line never claims to be wider than the box it
       // was measured in, so pinning the SVG run to it can't reintroduce the overflow.
       assertTrue(
-        "line '${line.text}' (${width}px) must fit the ${available}px paragraph",
         width <= available + 1,
+        "line '${line.text}' (${width}px) must fit the ${available}px paragraph",
       )
     }
+  }
+}
+
+private val density = 2.625f
+
+private val fontScale = 1.5f
+
+private val paragraphWidthDp = 120
+
+private fun buildTree(content: @Composable () -> Unit): ComposeSemanticsNode {
+  val scene =
+    ImageComposeScene(
+      width = 600,
+      height = 600,
+      density = Density(density, fontScale),
+      content = content,
+    )
+  try {
+    scene.render()
+    val root: SemanticsNode = scene.semanticsOwners.first().unmergedRootSemanticsNode
+    return ComposeSemanticsDataProducer.buildPayload(root, density).root
+  } finally {
+    scene.close()
+  }
+}
+
+private fun ComposeSemanticsNode.find(tag: String): ComposeSemanticsNode? {
+  if (testTag == tag) return this
+  return children.firstNotNullOfOrNull { it.find(tag) }
+}
+
+private fun tree(): ComposeSemanticsNode = buildTree {
+  Column(modifier = Modifier.width(paragraphWidthDp.dp)) {
+    Text(
+      text = "From Java Programming Language to Kotlin",
+      modifier = Modifier.testTag("heading"),
+      style =
+        TextStyle(
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 32.sp,
+          lineHeight = 40.sp,
+          letterSpacing = 0.5.sp,
+        ),
+    )
   }
 }

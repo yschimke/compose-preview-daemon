@@ -1,29 +1,25 @@
 package ee.schimke.composeai.overrides
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-class PreviewClockTest {
-
-  @Test
-  fun `fixedPreviewClock reports its pinned instant`() {
+val PreviewClockTest by testSuite {
+  test("fixedPreviewClock reports its pinned instant") {
     val clock = fixedPreviewClock(1_700_000_000_000)
     assertEquals(1_700_000_000_000, clock.nowEpochMillis())
     // Stable across reads — a pinned clock never advances.
     assertEquals(1_700_000_000_000, clock.nowEpochMillis())
   }
 
-  @Test
-  fun `SystemPreviewClock tracks real wall-clock time`() {
+  test("SystemPreviewClock tracks real wall-clock time") {
     val before = System.currentTimeMillis()
     val now = SystemPreviewClock.nowEpochMillis()
     val after = System.currentTimeMillis()
-    assertTrue("system clock reads within the sampling window", now in before..after)
+    assertTrue(now in before..after, "system clock reads within the sampling window")
   }
 
-  @Test
-  fun `PreviewClock is a functional interface`() {
+  test("PreviewClock is a functional interface") {
     val clock = PreviewClock { 42 }
     assertEquals(42, clock.nowEpochMillis())
   }

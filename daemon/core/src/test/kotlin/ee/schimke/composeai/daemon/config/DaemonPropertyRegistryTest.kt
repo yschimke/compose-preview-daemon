@@ -1,10 +1,10 @@
 package ee.schimke.composeai.daemon.config
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Pins the two invariants that make [DaemonProperties] a registry rather than a list that drifts:
@@ -14,42 +14,36 @@ import org.junit.Test
  * Both checks read the source tree, so a stray literal fails on the pull request that introduces it
  * rather than months later, when a rename silently stops honouring somebody's `-D` flag.
  */
-class DaemonPropertyRegistryTest {
-
-  @Test
-  fun namesAreUnique() {
+val DaemonPropertyRegistryTest by testSuite {
+  test("names are unique") {
     val duplicates =
       DaemonProperties.ALL.groupBy { it.name }.filterValues { it.size > 1 }.keys.sorted()
-    assertEquals("duplicate names in DaemonProperties.ALL", emptyList<String>(), duplicates)
+    assertEquals(emptyList<String>(), duplicates, "duplicate names in DaemonProperties.ALL")
     assertEquals(DaemonProperties.ALL.size, DaemonProperties.BY_NAME.size)
   }
 
-  @Test
-  fun everyNameIsUnderTheDaemonPrefix() {
+  test("every name is under the daemon prefix") {
     assertEquals(
-      "DaemonProperties declares $PREFIX* knobs only",
       emptyList<String>(),
       DaemonProperties.ALL.map { it.name }.filterNot { it.startsWith(PREFIX) },
+      "DaemonProperties declares $PREFIX* knobs only",
     )
   }
 
-  @Test
-  fun everyGroupIsRendered() {
+  test("every group is rendered") {
     assertEquals(
-      "group missing from DaemonProperties.GROUPS — the generated table would drop it",
       emptySet<String>(),
       DaemonProperties.ALL.map { it.group }.toSet() - DaemonProperties.GROUPS.toSet(),
+      "group missing from DaemonProperties.GROUPS — the generated table would drop it",
     )
   }
 
-  @Test
-  fun theSourceScanSeesTheDaemonModules() {
+  test("the source scan sees the daemon modules") {
     // Guards the two scanning tests below against being vacuously green.
     assertTrue(kotlinSources(File(repoRoot(), "daemon")).size > 100)
   }
 
-  @Test
-  fun registryDeclaresEveryLiteralInTheTree() {
+  test("registry declares every literal in the tree") {
     val undeclared =
       kotlinSources(repoRoot())
         .flatMap { file -> literalsIn(file).map { it to file.relativeTo(repoRoot()) } }
@@ -63,8 +57,7 @@ class DaemonPropertyRegistryTest {
     }
   }
 
-  @Test
-  fun daemonModulesSpellNoDaemonPropertyLiteral() {
+  test("daemon modules spell no daemon property literal") {
     val offenders =
       kotlinSources(File(repoRoot(), "daemon"))
         .filterNot { it.path.endsWith(REGISTRY_FILE) }
@@ -84,38 +77,37 @@ class DaemonPropertyRegistryTest {
       )
     }
   }
+}
 
-  private companion object {
-    const val PREFIX = "composeai.daemon."
-    const val REGISTRY_FILE = "config/DaemonProperties.kt"
+private const val PREFIX = "composeai.daemon."
 
-    /**
-     * The one file, per prefix, allowed to spell names the registry cannot: a module below
-     * `:daemon:core` reads them and cannot depend on the registry, so it owns the spelling and
-     * [DaemonProperties.Names] refers to its constants instead of repeating the strings.
-     */
-    val OWNED_SPELLINGS = mapOf("compile/DefaultBtaCompileService.kt" to PREFIX + "bta.")
+private const val REGISTRY_FILE = "config/DaemonProperties.kt"
 
-    /** Matches a *string literal* only, so KDoc prose like `-Dcomposeai.daemon.foo=1` is fine. */
-    val LITERAL = Regex("\"(composeai\\.daemon\\.[A-Za-z.]+)\"")
+/**
+ * The one file, per prefix, allowed to spell names the registry cannot: a module below
+ * `:daemon:core` reads them and cannot depend on the registry, so it owns the spelling and
+ * [DaemonProperties.Names] refers to its constants instead of repeating the strings.
+ */
+private val OWNED_SPELLINGS = mapOf("compile/DefaultBtaCompileService.kt" to PREFIX + "bta.")
 
-    fun literalsIn(file: File): List<String> =
-      LITERAL.findAll(file.readText()).map { it.groupValues[1] }.distinct().toList()
+/** Matches a *string literal* only, so KDoc prose like `-Dcomposeai.daemon.foo=1` is fine. */
+private val LITERAL = Regex("\"(composeai\\.daemon\\.[A-Za-z.]+)\"")
 
-    fun kotlinSources(root: File): List<File> =
-      root
-        .walkTopDown()
-        .onEnter { it.name != "build" && it.name != ".git" }
-        .filter { it.isFile && it.extension == "kt" }
-        .toList()
+private fun literalsIn(file: File): List<String> =
+  LITERAL.findAll(file.readText()).map { it.groupValues[1] }.distinct().toList()
 
-    fun repoRoot(): File {
-      var dir: File? = File("").absoluteFile
-      while (dir != null) {
-        if (File(dir, "settings.gradle.kts").isFile) return dir
-        dir = dir.parentFile
-      }
-      error("could not locate the repository root from ${File("").absolutePath}")
-    }
+private fun kotlinSources(root: File): List<File> =
+  root
+    .walkTopDown()
+    .onEnter { it.name != "build" && it.name != ".git" }
+    .filter { it.isFile && it.extension == "kt" }
+    .toList()
+
+private fun repoRoot(): File {
+  var dir: File? = File("").absoluteFile
+  while (dir != null) {
+    if (File(dir, "settings.gradle.kts").isFile) return dir
+    dir = dir.parentFile
   }
+  error("could not locate the repository root from ${File("").absolutePath}")
 }

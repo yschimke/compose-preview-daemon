@@ -2,9 +2,9 @@ package ee.schimke.composeai.daemon.remotecompose.androidx.view
 
 import android.graphics.Bitmap
 import androidx.compose.remote.player.core.state.StateUpdater
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * Tests for [applyConnectorOverrides] — the leaf of the connector→remote-player bridge that
@@ -14,69 +14,32 @@ import org.junit.Test
  * "#AARRGGBB" → packed-int decode for `ColorValue`), and that names pass through unprefixed —
  * `setUserLocalString` adds the `USER:` domain prefix internally on the player side.
  */
-class ApplyConnectorOverridesTest {
-
-  /**
-   * [StateUpdater] capture stub — records every `setUserLocal*` call as a tag/name/value triple.
-   */
-  private class CapturingStateUpdater : StateUpdater {
-    val calls = mutableListOf<Triple<String, String, Any?>>()
-
-    override fun setUserLocalString(name: String, value: String?) {
-      calls += Triple("string", name, value)
-    }
-
-    override fun setUserLocalFloat(name: String, value: Float?) {
-      calls += Triple("float", name, value)
-    }
-
-    override fun setUserLocalInt(name: String, value: Int?) {
-      calls += Triple("int", name, value)
-    }
-
-    override fun setUserLocalColor(name: String, value: Int?) {
-      calls += Triple("color", name, value)
-    }
-
-    override fun setUserLocalBitmap(name: String, value: Bitmap?) {
-      calls += Triple("bitmap", name, value)
-    }
-
-    override fun setNamedLong(name: String, value: Long?) {
-      calls += Triple("long", name, value)
-    }
-  }
-
-  @Test
-  fun `string value lands on setUserLocalString`() {
+val ApplyConnectorOverridesTest by testSuite {
+  test("string value lands on setUserLocalString") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("label" to RemoteNamedValue.StringValue("Hello!")))
     assertEquals(listOf(Triple("string", "label", "Hello!" as Any?)), updater.calls)
   }
 
-  @Test
-  fun `float value lands on setUserLocalFloat`() {
+  test("float value lands on setUserLocalFloat") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("opacity" to RemoteNamedValue.FloatValue(0.5f)))
     assertEquals(listOf(Triple("float", "opacity", 0.5f as Any?)), updater.calls)
   }
 
-  @Test
-  fun `dp value lands on setUserLocalFloat as raw float`() {
+  test("dp value lands on setUserLocalFloat as raw float") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("corner" to RemoteNamedValue.DpValue(8f)))
     assertEquals(listOf(Triple("float", "corner", 8f as Any?)), updater.calls)
   }
 
-  @Test
-  fun `int value lands on setUserLocalInt`() {
+  test("int value lands on setUserLocalInt") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("count" to RemoteNamedValue.IntValue(42)))
     assertEquals(listOf(Triple("int", "count", 42 as Any?)), updater.calls)
   }
 
-  @Test
-  fun `boolean value collapses to int 0 or 1`() {
+  test("boolean value collapses to int 0 or 1") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(
       updater,
@@ -90,8 +53,7 @@ class ApplyConnectorOverridesTest {
     assertEquals(0, byName["off"])
   }
 
-  @Test
-  fun `color value decodes hash-AARRGGBB to packed int`() {
+  test("color value decodes hash-AARRGGBB to packed int") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("seed" to RemoteNamedValue.ColorValue("#FF3366FF")))
     assertEquals(listOf(Triple("color", "seed", 0xFF3366FF.toInt() as Any?)), updater.calls)
@@ -106,8 +68,7 @@ class ApplyConnectorOverridesTest {
    * (`RcJvmServerRenderer.rcColorToArgb`) has always prepended `FF`; this is the replay players
    * agreeing with it rather than each lane deciding for itself.
    */
-  @Test
-  fun `six-digit color value is opaque`() {
+  test("six-digit color value is opaque") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("seed" to RemoteNamedValue.ColorValue("#FF6F61")))
     assertEquals(listOf(Triple("color", "seed", 0xFFFF6F61.toInt() as Any?)), updater.calls)
@@ -116,8 +77,7 @@ class ApplyConnectorOverridesTest {
   /**
    * …and an 8-digit value keeps the alpha it was given, including a deliberately transparent one.
    */
-  @Test
-  fun `eight-digit color value keeps its alpha`() {
+  test("eight-digit color value keeps its alpha") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, mapOf("seed" to RemoteNamedValue.ColorValue("#80FF6F61")))
     assertEquals(listOf(Triple("color", "seed", 0x80FF6F61.toInt() as Any?)), updater.calls)
@@ -127,8 +87,7 @@ class ApplyConnectorOverridesTest {
    * The wire model carries `argb` as an arbitrary string, so a length no colour spelling produces
    * is skipped rather than thrown — a typo in a panel value must not crash the render path.
    */
-  @Test
-  fun `an unparseable color is skipped`() {
+  test("an unparseable color is skipped") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(
       updater,
@@ -141,8 +100,7 @@ class ApplyConnectorOverridesTest {
     assertEquals(listOf(Triple("color", "good", 0xFF3366FF.toInt() as Any?)), updater.calls)
   }
 
-  @Test
-  fun `multiple entries dispatch in iteration order without prefixing names`() {
+  test("multiple entries dispatch in iteration order without prefixing names") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(
       updater,
@@ -157,10 +115,38 @@ class ApplyConnectorOverridesTest {
     assertEquals(listOf("label", "scale", "seed"), names)
   }
 
-  @Test
-  fun `empty override map is a no-op`() {
+  test("empty override map is a no-op") {
     val updater = CapturingStateUpdater()
     applyConnectorOverrides(updater, emptyMap())
     assertEquals(emptyList<Any>(), updater.calls)
+  }
+}
+
+/** [StateUpdater] capture stub — records every `setUserLocal*` call as a tag/name/value triple. */
+private class CapturingStateUpdater : StateUpdater {
+  val calls = mutableListOf<Triple<String, String, Any?>>()
+
+  override fun setUserLocalString(name: String, value: String?) {
+    calls += Triple("string", name, value)
+  }
+
+  override fun setUserLocalFloat(name: String, value: Float?) {
+    calls += Triple("float", name, value)
+  }
+
+  override fun setUserLocalInt(name: String, value: Int?) {
+    calls += Triple("int", name, value)
+  }
+
+  override fun setUserLocalColor(name: String, value: Int?) {
+    calls += Triple("color", name, value)
+  }
+
+  override fun setUserLocalBitmap(name: String, value: Bitmap?) {
+    calls += Triple("bitmap", name, value)
+  }
+
+  override fun setNamedLong(name: String, value: Long?) {
+    calls += Triple("long", name, value)
   }
 }

@@ -4,7 +4,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
-import org.junit.Test
+import de.infix.testBalloon.framework.core.testSuite
 
 /**
  * Diagnostic: what can we actually introspect off a `Font` instance *inside the render sandbox*?
@@ -21,10 +21,8 @@ import org.junit.Test
  * This prints the shape rather than asserting a fix, so the failure mode is recorded in the open
  * before anything is changed.
  */
-class GoogleFontIntrospectionDiagnosticTest {
-
-  @Test
-  fun `report what a downloadable Font exposes`() {
+val GoogleFontIntrospectionDiagnosticTest by testSuite {
+  test("report what a downloadable Font exposes") {
     val provider =
       GoogleFont.Provider(
         providerAuthority = "com.google.android.gms.fonts",
