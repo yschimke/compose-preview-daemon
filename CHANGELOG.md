@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.30.9](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.8...v3.30.9) (2026-12-26)
+
+
+### Bug Fixes
+
+* build the app-facing libraries for Kotlin 2.2 ([#607](https://github.com/yschimke/compose-preview-daemon/issues/607)) ([88295c0](https://github.com/yschimke/compose-preview-daemon/commit/88295c0962f8f45019b02f74d53b67257abd9898))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.17.0 ([#600](https://github.com/yschimke/compose-preview-daemon/issues/600)) ([5aa9b89](https://github.com/yschimke/compose-preview-daemon/commit/5aa9b89398bb7ba7634ea4d3fe798c7bfb649344))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.18.1 ([#603](https://github.com/yschimke/compose-preview-daemon/issues/603)) ([6fac55f](https://github.com/yschimke/compose-preview-daemon/commit/6fac55f7dd993eb878875e73bc90154e9915ebed))
+* **deps:** update roborazzi to v1.82.0 ([#604](https://github.com/yschimke/compose-preview-daemon/issues/604)) ([d0df32e](https://github.com/yschimke/compose-preview-daemon/commit/d0df32e003b9a3946e12481559f507ecbe80999e))
+* end spare sandbox workers their daemon never adopted ([#611](https://github.com/yschimke/compose-preview-daemon/issues/611)) ([ef7e4c2](https://github.com/yschimke/compose-preview-daemon/commit/ef7e4c2a287c97fd790ba7f80401fb7902ad71de))
+
+
+### CI
+
+* leave test wiring out of the Maven publish plan ([#608](https://github.com/yschimke/compose-preview-daemon/issues/608)) ([df2b151](https://github.com/yschimke/compose-preview-daemon/commit/df2b151fdcc92674e39099981afefb7b36153d93))
+* plan releases with fewer requests, and report each upload on the release PR ([#609](https://github.com/yschimke/compose-preview-daemon/issues/609)) ([fc111b5](https://github.com/yschimke/compose-preview-daemon/commit/fc111b58cdf4d65c6c4032ab17a68aebdb043de5))
+* resolve Gradle dependencies through gradle-central-mirror and coo.ee Maven cache ([#601](https://github.com/yschimke/compose-preview-daemon/issues/601)) ([91236f4](https://github.com/yschimke/compose-preview-daemon/commit/91236f41534637c43ac7cb98d14beb784be0ccfb))
+* run the schema codegen check on Node 24 ([#606](https://github.com/yschimke/compose-preview-daemon/issues/606)) ([263aa3b](https://github.com/yschimke/compose-preview-daemon/commit/263aa3ba070360c4674ae269338c747f3fbfc16f))
+
+
+### Chores
+
+* **deps:** update googleapis/release-please-action action to v5.0.3 ([#605](https://github.com/yschimke/compose-preview-daemon/issues/605)) ([7338bae](https://github.com/yschimke/compose-preview-daemon/commit/7338baeaf2893bf80ef195e758ac24f5d81bca1b))
+
 ## [3.30.8](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.7...v3.30.8) (2026-12-19)
 
 
