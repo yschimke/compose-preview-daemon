@@ -264,7 +264,9 @@ jobs:
       # The plan only runs during a release, where both failure directions are quiet: too broad
       # re-uploads every coordinate, too narrow skips a module Central cannot take a second time.
       - name: Test the Maven publish plan
-        run: .github/scripts/test-maven-publish-plan.sh
+        run: |
+          .github/scripts/test-maven-publish-plan.sh
+          python3 .github/scripts/test_maven_upload_size.py
 
       - name: Release publication failure handling
         run: python3 .github/scripts/test-release-publish.py
