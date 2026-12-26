@@ -267,6 +267,8 @@ jobs:
         run: |
           .github/scripts/test-maven-publish-plan.sh
           python3 .github/scripts/test_maven_upload_size.py
+          python3 .github/scripts/test_maven_central_release.py
+          python3 .github/scripts/test_maven_bom_versions.py
 
       - name: Release publication failure handling
         run: python3 .github/scripts/test-release-publish.py
