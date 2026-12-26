@@ -219,6 +219,53 @@ val SandboxSparePoolTest by testSuite {
         pool.close()
       }
 
+      test("a spare its daemon never connected to is killed once that daemon is gone") {
+        val pool = pool(SandboxSparePool.Config(maxSpares = 2, perSignature = 2))
+        pool.reclaimGraceMillis = 0
+        val d = descriptor()
+        pool.ensure(d)
+        awaitLaunched(1)
+        launched[0].second.handshake(pid = 101, port = 40001)
+        awaitLaunched(2)
+        launched[1].second.handshake(pid = 102, port = 40002)
+        awaitWarm(pool, 2)
+        assertThat(pool.reserve(d, 2)).containsExactly(40001, 40002)
+        val daemonGone = pool.reclaimer(listOf(40001, 40002))
+        // One comes back released and is lent to a second daemon, on the very port it had before;
+        // the first daemon exits without ever having dialled the other.
+        launched[1].second.handshake(pid = 102, port = 40002)
+        awaitWarm(pool, 1)
+        assertThat(pool.reserve(d, 1)).containsExactly(40002)
+
+        daemonGone()
+
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!launched[0].second.destroyed && System.currentTimeMillis() < deadline) Thread.sleep(
+          10,
+        )
+        assertThat(launched[0].second.destroyed).isTrue()
+        assertThat(launched[1].second.destroyed).isFalse()
+        pool.close()
+      }
+
+      test("a jailed launch takes no spares, which its daemon could not reach") {
+        val pool = pool(SandboxSparePool.Config(maxSpares = 1, perSignature = 1))
+        val d = descriptor(systemProperties = mapOf(DaemonProperties.Names.SANDBOX_COUNT to "3"))
+        pool.ensure(d)
+        awaitLaunched(1)
+        launched[0].second.handshake(7, 40007)
+        awaitWarm(pool, 1)
+        val jailed = d.newBuilder().also { it.jailCommand = listOf("render-run", "exec") }.build()
+
+        val launch = SubprocessDaemonClientFactory(pool).withReservedSpares(jailed)
+
+        assertThat(launch.spareEligible).isFalse()
+        assertThat(launch.descriptor).isEqualTo(jailed)
+        assertThat(pool.snapshot().warm).isEqualTo(1)
+        assertThat(pool.snapshot().adopted).isEqualTo(0)
+        pool.close()
+      }
+
       test("ensure tops a signature up to its target within the total budget") {
         val pool = pool(SandboxSparePool.Config(maxSpares = 3, perSignature = 2))
         val a = descriptor()
