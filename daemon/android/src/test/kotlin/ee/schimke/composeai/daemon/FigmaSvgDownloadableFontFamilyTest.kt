@@ -1,9 +1,9 @@
 package ee.schimke.composeai.daemon
 
-import de.infix.testBalloon.framework.core.testSuite
-import java.io.File
-import kotlin.io.path.createTempDirectory
-import kotlin.test.assertTrue
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * End-to-end guard for the branded-downloadable-font capture (#2730): a preview whose text draws in
@@ -22,113 +22,102 @@ import kotlin.test.assertTrue
  * *pixels* are not what this asserts; the captured family name is, and that is read off the
  * `FontFamily` the composition declared, independent of whether the typeface loaded.
  */
-val FigmaSvgDownloadableFontFamilyTest by testSuite {
-  testFixture {
-    object {
-      val tempFolder: File = createTempDirectory().toFile()
+class FigmaSvgDownloadableFontFamilyTest {
 
-      fun assertNamesOrbitron(
-        previewId: String,
-        function: String,
-        embedFonts: Boolean = false,
-      ) {
-        val outputDir = tempFolder.resolve("renders-$previewId").apply { mkdirs() }
-        System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
-        System.setProperty("roborazzi.test.record", "true")
-        // The face can't resolve in the sandbox; a fallback must not fail the preview here.
-        val priorFailOnFallback = System.getProperty("composeai.fonts.failOnFallback")
-        System.setProperty("composeai.fonts.failOnFallback", "false")
-        // Keep the export vector-only: embedding would try to fetch Orbitron's WOFF2 from Google
-        // Fonts,
-        // which a sandboxed/offline test must not depend on. The `<text>` family name — the thing
-        // under
-        // test — is emitted either way.
-        val priorEmbedFonts = System.getProperty("composeai.svg.embedFonts")
-        System.setProperty("composeai.svg.embedFonts", embedFonts.toString())
+  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
 
-        val manifest =
-          PreviewManifest(
-            previews =
-              listOf(
-                PreviewManifestEntry(
-                  id = previewId,
-                  className = "ee.schimke.composeai.daemon.BrandedDownloadableFontPreviewKt",
-                  functionName = function,
-                  widthPx = 200,
-                  heightPx = 64,
-                  density = 1.0f,
-                  outputBaseName = previewId,
-                ),
-              ),
-          )
-        val host = PreviewManifestRouter(manifest = manifest)
-        host.start()
-        try {
-          host.submit(
-            RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
-            timeoutMs = 120_000,
-          )
+  @Test
+  fun `figma svg names the branded downloadable family instead of collapsing to Roboto`() {
+    assertNamesOrbitron(previewId = "branded-downloadable", function = "BrandedDownloadableText")
+  }
 
-          val svgFile =
-            outputDir.parentFile!!.resolve("data").resolve(previewId).resolve("compose-figma.svg")
-          assertTrue(svgFile.exists(), "figma SVG must be produced: ${svgFile.absolutePath}")
-          val svg = svgFile.readText()
-          assertTrue(svg.contains("MeshCore"), "export must carry the text")
-          val fontLines =
-            svg
-              .lines()
-              .filter { it.contains("<text") || it.contains("@font-face") }
-              .joinToString("\n")
-          assertTrue(
-            svg.contains("font-family=\"Orbitron"),
-            "the <text> must name the branded downloadable family, got:\n$fontLines",
-          )
-        } finally {
-          host.shutdown()
-          restore("composeai.fonts.failOnFallback", priorFailOnFallback)
-          restore("composeai.svg.embedFonts", priorEmbedFonts)
-        }
-      }
+  /**
+   * The production shape: several weights of the branded face plus non-Latin `Noto` fallbacks,
+   * consumed through `MaterialTheme.typography` — what meshcore-mobile's `:app` previews declare,
+   * and what still exports as Roboto on the published sticker sheet.
+   */
+  @Test
+  fun `figma svg names the branded family through a themed multi-weight family`() {
+    assertNamesOrbitron(
+      previewId = "branded-theme-typography",
+      function = "BrandedThemeTypographyText",
+    )
+  }
+
+  /**
+   * The same production shape with **font embedding left on** — the mode every real render and the
+   * design-artifacts publish lane use. Embedding switches the export onto
+   * `FigmaLayeredSvg.render(model, Options(defaultFontFamily = "Roboto"), faces, familyOverrides)`,
+   * so a face whose WOFF2 can't be fetched degrades differently from the vector-only path.
+   */
+  @Test
+  fun `figma svg names the branded family with font embedding on`() {
+    assertNamesOrbitron(
+      previewId = "branded-embedded",
+      function = "BrandedThemeTypographyText",
+      embedFonts = true,
+    )
+  }
+
+  private fun assertNamesOrbitron(
+    previewId: String,
+    function: String,
+    embedFonts: Boolean = false,
+  ) {
+    val outputDir = tempFolder.newFolder("renders-$previewId")
+    System.setProperty(RenderEngine.OUTPUT_DIR_PROP, outputDir.absolutePath)
+    System.setProperty("roborazzi.test.record", "true")
+    // The face can't resolve in the sandbox; a fallback must not fail the preview here.
+    val priorFailOnFallback = System.getProperty("composeai.fonts.failOnFallback")
+    System.setProperty("composeai.fonts.failOnFallback", "false")
+    // Keep the export vector-only: embedding would try to fetch Orbitron's WOFF2 from Google Fonts,
+    // which a sandboxed/offline test must not depend on. The `<text>` family name — the thing under
+    // test — is emitted either way.
+    val priorEmbedFonts = System.getProperty("composeai.svg.embedFonts")
+    System.setProperty("composeai.svg.embedFonts", embedFonts.toString())
+
+    val manifest =
+      PreviewManifest(
+        previews =
+          listOf(
+            PreviewManifestEntry(
+              id = previewId,
+              className = "ee.schimke.composeai.daemon.BrandedDownloadableFontPreviewKt",
+              functionName = function,
+              widthPx = 200,
+              heightPx = 64,
+              density = 1.0f,
+              outputBaseName = previewId,
+            ),
+          ),
+      )
+    val host = PreviewManifestRouter(manifest = manifest)
+    host.start()
+    try {
+      host.submit(
+        RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
+        timeoutMs = 120_000,
+      )
+
+      val svgFile =
+        outputDir.parentFile!!.resolve("data").resolve(previewId).resolve("compose-figma.svg")
+      assertTrue("figma SVG must be produced: ${svgFile.absolutePath}", svgFile.exists())
+      val svg = svgFile.readText()
+      assertTrue("export must carry the text", svg.contains("MeshCore"))
+      val fontLines =
+        svg.lines().filter { it.contains("<text") || it.contains("@font-face") }.joinToString("\n")
+      assertTrue(
+        "the <text> must name the branded downloadable family, got:\n$fontLines",
+        svg.contains("font-family=\"Orbitron"),
+      )
+    } finally {
+      host.shutdown()
+      restore("composeai.fonts.failOnFallback", priorFailOnFallback)
+      restore("composeai.svg.embedFonts", priorEmbedFonts)
     }
   }
-    .closeWith { tempFolder.deleteRecursively() }
-    .asContextForEach {
-      test("figma svg names the branded downloadable family instead of collapsing to Roboto") {
-        assertNamesOrbitron(
-          previewId = "branded-downloadable",
-          function = "BrandedDownloadableText",
-        )
-      }
 
-      /**
-       * The production shape: several weights of the branded face plus non-Latin `Noto` fallbacks,
-       * consumed through `MaterialTheme.typography` — what meshcore-mobile's `:app` previews
-       * declare, and what still exports as Roboto on the published sticker sheet.
-       */
-      test("figma svg names the branded family through a themed multi-weight family") {
-        assertNamesOrbitron(
-          previewId = "branded-theme-typography",
-          function = "BrandedThemeTypographyText",
-        )
-      }
-
-      /**
-       * The same production shape with **font embedding left on** — the mode every real render and
-       * the design-artifacts publish lane use. Embedding switches the export onto
-       * `FigmaLayeredSvg.render(model, Options(defaultFontFamily = "Roboto"), faces,
-       * familyOverrides)`, so a face whose WOFF2 can't be fetched degrades differently from the
-       * vector-only path.
-       */
-      test("figma svg names the branded family with font embedding on") {
-        assertNamesOrbitron(
-          previewId = "branded-embedded",
-          function = "BrandedThemeTypographyText",
-          embedFonts = true,
-        )
-      }
-    }
-}
-
-private fun restore(key: String, value: String?) {
-  if (value == null) System.clearProperty(key) else System.setProperty(key, value)
+  private fun restore(key: String, value: String?) {
+    if (value == null) System.clearProperty(key) else System.setProperty(key, value)
+  }
 }

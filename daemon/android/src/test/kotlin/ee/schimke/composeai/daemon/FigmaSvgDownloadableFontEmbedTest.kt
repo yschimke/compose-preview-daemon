@@ -1,12 +1,13 @@
 package ee.schimke.composeai.daemon
 
-import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.fonts.google.GoogleFontKey
 import java.io.ByteArrayInputStream
 import java.io.File
-import kotlin.io.path.createTempDirectory
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * End-to-end guard for the downloadable-`GoogleFont` embed path (issue #2906), driving the real
@@ -41,148 +42,136 @@ import kotlin.test.assertTrue
  * The heading weight ([FontWeight.Medium]) is kept below Compose's fake-bold threshold (600) so the
  * resolved face is drawn straight, matching what the `@font-face` embeds.
  */
-val FigmaSvgDownloadableFontEmbedTest by testSuite {
-  testFixture {
-    object {
-      val tempFolder: File = createTempDirectory().toFile()
-    }
-  }
-    .closeWith { tempFolder.deleteRecursively() }
-    .asContextForEach {
-      test("figma svg embeds the downloadable face recovered for a non-default heading weight") {
-        val outputDir = tempFolder.resolve("renders").apply { mkdirs() }
-        val cacheDir = tempFolder.resolve("font-cache").apply { mkdirs() }
-        // Warm the downloadable cache at the *declared face* weight (400) the provider requests and
-        // caches — the face the render resolves. The heading draws at 500, so the export asks about
-        // 500
-        // and the recovery has to bridge it to this 400 file via the matched face (issue #2906).
-        // The
-        // stand-in bytes carry a real family name the export reads back and names `<text>` after.
-        val faceBytes = readFixtureFont()
-        File(cacheDir, GoogleFontKey("Lato", 400, false).fileName()).writeBytes(faceBytes)
-        val embeddedFamily = awtFamilyOf(faceBytes)
+class FigmaSvgDownloadableFontEmbedTest {
 
-        val priors =
-          mapOf(
-            RenderEngine.OUTPUT_DIR_PROP to outputDir.absolutePath,
-            "roborazzi.test.record" to "true",
-            "composeai.fonts.cacheDir" to cacheDir.absolutePath,
-            // Closed egress + a warm cache is the catalog-render case from the issue: the export's
-            // WOFF2
-            // resolver must not reach the network, so the only way an `@font-face` can appear is
-            // the
-            // render-side recovery embedding the cached TTF.
-            "composeai.fonts.offline" to "true",
-            // On the render tier the warmed face resolves cleanly, so no fallback is expected; keep
-            // any
-            // stray fallback a warning rather than a render failure so the assertion stays on the
-            // SVG.
-            "composeai.fonts.failOnFallback" to "false",
-            "composeai.svg.embedFonts" to "true",
-          )
-        val restore = priors.keys.associateWith { System.getProperty(it) }
-        priors.forEach { (k, v) -> System.setProperty(k, v) }
-        // The registry is process-wide by design; clear it so a sibling test's "Lato" can't stand
-        // in
-        // for
-        // the registration this test is meant to prove happens.
-        FigmaResourceFonts.clear()
+  @get:Rule val tempFolder: TemporaryFolder = TemporaryFolder()
 
-        val previewId = "jetlagged-lato-heading"
-        val manifest =
-          PreviewManifest(
-            previews =
-              listOf(
-                PreviewManifestEntry(
-                  id = previewId,
-                  className = "ee.schimke.composeai.daemon.BrandedDownloadableFontPreviewKt",
-                  functionName = "JetLaggedHeadingText",
-                  widthPx = 240,
-                  heightPx = 64,
-                  density = 1.0f,
-                  outputBaseName = previewId,
-                ),
-              ),
-          )
-        val host = PreviewManifestRouter(manifest = manifest)
-        host.start()
-        try {
-          host.submit(
-            RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
-            timeoutMs = 120_000,
-          )
+  @Test
+  fun `figma svg embeds the downloadable face recovered for a non-default heading weight`() {
+    val outputDir = tempFolder.newFolder("renders")
+    val cacheDir = tempFolder.newFolder("font-cache")
+    // Warm the downloadable cache at the *declared face* weight (400) the provider requests and
+    // caches — the face the render resolves. The heading draws at 500, so the export asks about 500
+    // and the recovery has to bridge it to this 400 file via the matched face (issue #2906). The
+    // stand-in bytes carry a real family name the export reads back and names `<text>` after.
+    val faceBytes = readFixtureFont()
+    File(cacheDir, GoogleFontKey("Lato", 400, false).fileName()).writeBytes(faceBytes)
+    val embeddedFamily = awtFamilyOf(faceBytes)
 
-          val previewDataDir = outputDir.parentFile!!.resolve("data").resolve(previewId)
-          val svgFile = previewDataDir.resolve("compose-figma.svg")
-          assertTrue(svgFile.exists(), "figma SVG must be produced: ${svgFile.absolutePath}")
-          val svg = svgFile.readText()
+    val priors =
+      mapOf(
+        RenderEngine.OUTPUT_DIR_PROP to outputDir.absolutePath,
+        "roborazzi.test.record" to "true",
+        "composeai.fonts.cacheDir" to cacheDir.absolutePath,
+        // Closed egress + a warm cache is the catalog-render case from the issue: the export's
+        // WOFF2
+        // resolver must not reach the network, so the only way an `@font-face` can appear is the
+        // render-side recovery embedding the cached TTF.
+        "composeai.fonts.offline" to "true",
+        // On the render tier the warmed face resolves cleanly, so no fallback is expected; keep any
+        // stray fallback a warning rather than a render failure so the assertion stays on the SVG.
+        "composeai.fonts.failOnFallback" to "false",
+        "composeai.svg.embedFonts" to "true",
+      )
+    val restore = priors.keys.associateWith { System.getProperty(it) }
+    priors.forEach { (k, v) -> System.setProperty(k, v) }
+    // The registry is process-wide by design; clear it so a sibling test's "Lato" can't stand in
+    // for
+    // the registration this test is meant to prove happens.
+    FigmaResourceFonts.clear()
 
-          assertTrue(svg.contains("AVE TIME IN BED"), "export must carry the heading text")
-          // The heart of #2906: the resolved downloadable face is embedded, not dropped for a bare
-          // sans-serif fallback with no `@font-face`.
-          assertTrue(
-            svg.contains("@font-face"),
-            "the SVG must embed an @font-face for the downloadable face, got:\n" + fontLinesOf(svg),
-          )
-          // A `format('truetype')` src is the render's own cached TTF bytes — the file-path embed
-          // path,
-          // not a WOFF2 fetched by name (which offline mode forbids anyway).
-          assertTrue(
-            svg.contains("format('truetype')"),
-            "the embedded face must be the render's cached TTF (format('truetype')), got:\n" +
-              fontLinesOf(svg),
-          )
-          // The `<text>` and the `@font-face` name the real face read out of the cached bytes, so a
-          // browser resolves the embedded face instead of collapsing to the platform sans-serif.
-          assertTrue(
-            svg.contains("font-family:'$embeddedFamily'"),
-            "the @font-face must name the embedded family '$embeddedFamily', got:\n" +
-              fontLinesOf(svg),
-          )
-          assertTrue(
-            svg.contains("font-family=\"$embeddedFamily"),
-            "the <text> must name the embedded family '$embeddedFamily', got:\n" + fontLinesOf(svg),
-          )
-          // A healthy embed leaves no font-warnings sidecar behind (that is the degraded-export
-          // marker).
-          assertFalse(
-            previewDataDir.resolve(ComposeFigmaSvgDataProducer.FILE_FONT_WARNINGS).exists(),
-            "no font-warnings sidecar should be written for a fully-embedded export",
-          )
-        } finally {
-          host.shutdown()
-          FigmaResourceFonts.clear()
-          restore.forEach { (k, v) ->
-            if (v == null) System.clearProperty(k) else System.setProperty(k, v)
-          }
-        }
+    val previewId = "jetlagged-lato-heading"
+    val manifest =
+      PreviewManifest(
+        previews =
+          listOf(
+            PreviewManifestEntry(
+              id = previewId,
+              className = "ee.schimke.composeai.daemon.BrandedDownloadableFontPreviewKt",
+              functionName = "JetLaggedHeadingText",
+              widthPx = 240,
+              heightPx = 64,
+              density = 1.0f,
+              outputBaseName = previewId,
+            ),
+          ),
+      )
+    val host = PreviewManifestRouter(manifest = manifest)
+    host.start()
+    try {
+      host.submit(
+        RenderRequest.Render(target = RenderTarget.Preview(previewId = "$previewId")),
+        timeoutMs = 120_000,
+      )
+
+      val previewDataDir = outputDir.parentFile!!.resolve("data").resolve(previewId)
+      val svgFile = previewDataDir.resolve("compose-figma.svg")
+      assertTrue("figma SVG must be produced: ${svgFile.absolutePath}", svgFile.exists())
+      val svg = svgFile.readText()
+
+      assertTrue("export must carry the heading text", svg.contains("AVE TIME IN BED"))
+      // The heart of #2906: the resolved downloadable face is embedded, not dropped for a bare
+      // sans-serif fallback with no `@font-face`.
+      assertTrue(
+        "the SVG must embed an @font-face for the downloadable face, got:\n" + fontLinesOf(svg),
+        svg.contains("@font-face"),
+      )
+      // A `format('truetype')` src is the render's own cached TTF bytes — the file-path embed path,
+      // not a WOFF2 fetched by name (which offline mode forbids anyway).
+      assertTrue(
+        "the embedded face must be the render's cached TTF (format('truetype')), got:\n" +
+          fontLinesOf(svg),
+        svg.contains("format('truetype')"),
+      )
+      // The `<text>` and the `@font-face` name the real face read out of the cached bytes, so a
+      // browser resolves the embedded face instead of collapsing to the platform sans-serif.
+      assertTrue(
+        "the @font-face must name the embedded family '$embeddedFamily', got:\n" + fontLinesOf(svg),
+        svg.contains("font-family:'$embeddedFamily'"),
+      )
+      assertTrue(
+        "the <text> must name the embedded family '$embeddedFamily', got:\n" + fontLinesOf(svg),
+        svg.contains("font-family=\"$embeddedFamily"),
+      )
+      // A healthy embed leaves no font-warnings sidecar behind (that is the degraded-export
+      // marker).
+      assertFalse(
+        "no font-warnings sidecar should be written for a fully-embedded export",
+        previewDataDir.resolve(ComposeFigmaSvgDataProducer.FILE_FONT_WARNINGS).exists(),
+      )
+    } finally {
+      host.shutdown()
+      FigmaResourceFonts.clear()
+      restore.forEach { (k, v) ->
+        if (v == null) System.clearProperty(k) else System.setProperty(k, v)
       }
     }
+  }
+
+  /**
+   * The distinctive stand-in downloadable face bundled as a test resource.
+   *
+   * Deliberately **not** under `/fonts/` on the test classpath. Robolectric's
+   * `DefaultNativeRuntimeLoader` extracts the native runtime's system fonts from the `fonts`
+   * resource *directory*, resolved through the classloader — so the first `fonts/` root on the
+   * classpath wins outright. A module's own `src/test/resources/fonts/` sorts ahead of
+   * `nativeruntime-dist-compat`, which shadowed `fonts/fonts.xml` and the ~200 system faces with
+   * this single TTF. `Typeface.loadPreinstalledSystemFontMap()` then built a font map with no
+   * `sans-serif` entry and `setSystemFontMap` NPE'd on the null family, taking down *every* sandbox
+   * bootstrap in this module (see #3086). Keep test font fixtures out of `/fonts/`.
+   */
+  private fun readFixtureFont(): ByteArray {
+    val url =
+      checkNotNull(javaClass.getResource("/composeai-test-fonts/warm-cache-face.ttf")) {
+        "missing test font resource /composeai-test-fonts/warm-cache-face.ttf"
+      }
+    return url.openStream().use { it.readBytes() }
+  }
+
+  /** The font's real family name, read exactly the way the export reads it. */
+  private fun awtFamilyOf(bytes: ByteArray): String =
+    java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, ByteArrayInputStream(bytes)).family
+
+  private fun fontLinesOf(svg: String): String =
+    svg.lines().filter { it.contains("<text") || it.contains("font-face") }.joinToString("\n")
 }
-
-/**
- * The distinctive stand-in downloadable face bundled as a test resource.
- *
- * Deliberately **not** under `/fonts/` on the test classpath. Robolectric's
- * `DefaultNativeRuntimeLoader` extracts the native runtime's system fonts from the `fonts` resource
- * *directory*, resolved through the classloader — so the first `fonts/` root on the classpath wins
- * outright. A module's own `src/test/resources/fonts/` sorts ahead of `nativeruntime-dist-compat`,
- * which shadowed `fonts/fonts.xml` and the ~200 system faces with this single TTF.
- * `Typeface.loadPreinstalledSystemFontMap()` then built a font map with no `sans-serif` entry and
- * `setSystemFontMap` NPE'd on the null family, taking down *every* sandbox bootstrap in this module
- * (see #3086). Keep test font fixtures out of `/fonts/`.
- */
-private fun readFixtureFont(): ByteArray {
-  val url =
-    checkNotNull(object {}.javaClass.getResource("/composeai-test-fonts/warm-cache-face.ttf")) {
-      "missing test font resource /composeai-test-fonts/warm-cache-face.ttf"
-    }
-  return url.openStream().use { it.readBytes() }
-}
-
-/** The font's real family name, read exactly the way the export reads it. */
-private fun awtFamilyOf(bytes: ByteArray): String =
-  java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, ByteArrayInputStream(bytes)).family
-
-private fun fontLinesOf(svg: String): String =
-  svg.lines().filter { it.contains("<text") || it.contains("font-face") }.joinToString("\n")
