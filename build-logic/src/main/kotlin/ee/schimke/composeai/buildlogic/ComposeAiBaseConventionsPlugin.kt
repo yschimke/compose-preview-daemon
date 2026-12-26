@@ -31,10 +31,12 @@ class ComposeAiBaseConventionsPlugin : Plugin<Project> {
     // explicitly so they stay pinned if that default ever changes. Git-provenance caching is
     // disabled in tests (`gitProvenanceTtlMs=0`) so per-render provenance stays fresh and
     // deterministic — production uses the default TTL to collapse render-burst git fetches.
+    // test-only: begin
     project.tasks.withType<Test>().configureEach {
       systemProperty("composeai.history.enabled", "true")
       systemProperty("composeai.history.gitProvenanceTtlMs", "0")
     }
+    // test-only: end
 
     // Build-cache salt. A Gradle cache key is the hash of a task's declared inputs, so an extra
     // declared input property lets us move every Kotlin compilation to a fresh set of keys by
