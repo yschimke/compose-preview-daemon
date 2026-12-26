@@ -132,6 +132,24 @@ jobs:
           ./gradlew "${tasks[@]}" "${args[@]}"
           echo "uploaded=true" >> "$GITHUB_OUTPUT"
 
+      # Counted from the bundle the build sent, so Maven Central isn't asked. The comment on the
+      # release PR is `maven-upload-comment`'s, in release-please.yml, which holds none of these secrets.
+      - name: Report what was uploaded
+        id: upload-report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.publish.outcome }}
+        run: python3 .github/scripts/maven-upload-report.py measure "$TAG_NAME" "$OUTCOME" > "$RUNNER_TEMP/maven-upload-report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.upload-report.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: maven-upload-report
+          path: ${{ runner.temp }}/maven-upload-report.json
+          overwrite: true
+          retention-days: 7
+
       # The upload returns once Central has accepted the deployment, minutes before the CDN serves
       # it. The `release` job un-drafts the GitHub Release only after this, so a published release
       # means a resolvable one: compose-ai-tools#6041 bumped to 3.18.2 the moment it was published
