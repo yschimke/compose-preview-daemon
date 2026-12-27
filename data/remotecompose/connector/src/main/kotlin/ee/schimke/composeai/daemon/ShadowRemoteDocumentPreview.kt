@@ -2,12 +2,12 @@
 
 package ee.schimke.composeai.daemon
 
-import androidx.compose.remote.player.compose.RemoteDocumentPlayer
 import androidx.compose.remote.player.core.RemoteDocument
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import ee.schimke.composeai.daemon.remotecompose.androidx.view.WrappingRemoteDocumentPlayer
 import ee.schimke.composeai.daemon.remotecompose.androidx.view.applyConnectorOverrides
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -20,8 +20,9 @@ import org.robolectric.annotation.Implements
  * Upstream builds its own `RemoteDocumentPlayer` with no `init` hook, so before this a seed sent to
  * such a preview was dropped and the PNG came back byte-identical. This replacement draws the same
  * way — the same View-backed player, sized to `LocalWindowInfo.containerSize` like upstream — and
- * only adds the seeding [RemoteOverridablePreview]'s view lane does, through the shared
- * [applyConnectorOverrides] mapping. It does not switch players: unlike
+ * adds two things [RemoteOverridablePreview]'s view lane does: the seeding, through the shared
+ * [applyConnectorOverrides] mapping, and wrapping to the document on an axis `@Preview` leaves
+ * unset (#342), through [WrappingRemoteDocumentPlayer]. It does not switch players: unlike
  * [ShadowRemoteContentPreview] there is no content to re-capture, and the caller chose this
  * function to see the document as upstream plays it.
  *
@@ -48,10 +49,9 @@ class ShadowRemoteDocumentPreview {
       val containerSize = LocalWindowInfo.current.containerSize
       val namedValues = RemoteComposeController.namedValues.value
       SideEffect { RemoteComposeController.markNamedValuesConsumed() }
-      RemoteDocumentPlayer(
+      WrappingRemoteDocumentPlayer(
         document = remoteDocument.document,
-        documentWidth = containerSize.width,
-        documentHeight = containerSize.height,
+        viewport = containerSize,
         modifier = modifier,
         init = { player -> applyConnectorOverrides(player.stateUpdater, namedValues) },
       )
