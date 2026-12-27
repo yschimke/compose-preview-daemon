@@ -22,17 +22,17 @@ import okio.Path.Companion.toPath
 public object PreviewResultBuilder {
 
   /**
-   * Read a module's `build/compose-previews/previews.json` and decode it into a [PreviewManifest].
-   * Returns `null` when the file doesn't exist — `composePreviewRenderAll` is allowed to skip a
-   * module that has no previews discovered yet.
+   * Read a module's `previews.json` ([PreviewModule.previewOutputDir]) and decode it into a
+   * [PreviewManifest]. Returns `null` when the file doesn't exist — `composePreviewRenderAll` is
+   * allowed to skip a module that has no previews discovered yet.
    */
   public fun readManifest(
     module: PreviewModule,
     fileSystem: FileSystem = SystemFileSystem,
   ): PreviewManifest? {
-    // `projectDir` stays a `File` (it crosses the Gradle Tooling API serialization boundary and
-    // feeds `forProjectDirectory`); the manifest read itself goes through Okio.
-    val manifestPath = module.projectDir.path.toPath() / "build/compose-previews/previews.json"
+    // `buildDir` stays a `File` (it crosses the Gradle Tooling API serialization boundary); the
+    // manifest read itself goes through Okio.
+    val manifestPath = module.previewOutputDir.path.toPath() / "previews.json"
     if (!fileSystem.exists(manifestPath)) return null
     val text = fileSystem.read(manifestPath) { readUtf8() }
     return manifestJson.decodeFromString(text)
@@ -103,7 +103,7 @@ public object PreviewResultBuilder {
           val pngFile =
             capture.renderOutput
               .takeIf { it.isNotEmpty() }
-              ?.let { module.projectDir.resolve("build/compose-previews/$it").canonicalFile }
+              ?.let { module.previewOutputDir.resolve(it).canonicalFile }
               ?.takeIf { it.exists() }
           val sha = pngFile?.let { previewSha256(it) }
           CaptureResult(
@@ -153,7 +153,7 @@ public object PreviewResultBuilder {
         output.endsWith(".gif") ||
         output.endsWith(".apng")
     if (!isImageOrAnimation) return null
-    if (!module.projectDir.resolve("build/compose-previews/$output").exists()) return null
+    if (!module.previewOutputDir.resolve(output).exists()) return null
     return Capture(advanceTimeMillis = advanceTimeMillis, scroll = scroll, renderOutput = output)
   }
 
@@ -182,7 +182,7 @@ public object PreviewResultBuilder {
       template.renderOutput.ifEmpty {
         return listOf(ExpandedCapture(template))
       }
-    val file = module.projectDir.resolve("build/compose-previews/$rel").canonicalFile
+    val file = module.previewOutputDir.resolve(rel).canonicalFile
     val dir = file.parentFile ?: return listOf(ExpandedCapture(template))
     val fileNames = fileSystem.listOrNull(dir.path.toPath())?.map { it.name } ?: return emptyList()
     val rows =
