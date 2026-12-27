@@ -327,21 +327,26 @@ internal fun installGoogleFontTypefaceResolver(
 ) {
   val source = fonts ?: return
   val remoteContext = player.remoteContextOrNull() ?: return
-  player.setTypefaceResolver(
-    RcGoogleFontTypefaceResolver(
-      delegate = DefaultTypefaceResolver(remoteContext),
-      fonts = source,
-      textForId = { id -> runCatching { remoteContext.getText(id) }.getOrNull() },
-    ),
-  )
+  player.setTypefaceResolver(rcGoogleFontTypefaceResolver(remoteContext, source))
 }
+
+/** [RcGoogleFontTypefaceResolver] over [remoteContext]'s stock resolution and its text table. */
+internal fun rcGoogleFontTypefaceResolver(
+  remoteContext: RemoteContext,
+  fonts: GoogleFontSource,
+): TypefaceResolver =
+  RcGoogleFontTypefaceResolver(
+    delegate = DefaultTypefaceResolver(remoteContext),
+    fonts = fonts,
+    textForId = { id -> runCatching { remoteContext.getText(id) }.getOrNull() },
+  )
 
 /**
  * The `RemoteContext` behind this player, or null when it can't be reached. `RemoteComposePlayer`
  * keeps its own `getRemoteContext()` private, so the public route is the `RemoteComposeView` it
  * wraps — and if that shape ever changes, callers install nothing rather than break.
  */
-private fun RemoteComposePlayer.remoteContextOrNull(): RemoteContext? {
+internal fun RemoteComposePlayer.remoteContextOrNull(): RemoteContext? {
   fun find(group: ViewGroup): RemoteContext? {
     for (i in 0 until group.childCount) {
       when (val child = group.getChildAt(i)) {

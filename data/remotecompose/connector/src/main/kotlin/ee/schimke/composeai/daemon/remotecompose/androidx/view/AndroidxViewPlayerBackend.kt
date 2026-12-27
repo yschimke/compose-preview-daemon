@@ -2,18 +2,26 @@
 
 package ee.schimke.composeai.daemon.remotecompose.androidx.view
 
+import androidx.compose.remote.core.CoreDocument
 import androidx.compose.remote.player.compose.RemoteDocumentPlayer
+import androidx.compose.remote.player.core.platform.AndroidRemoteContext
 import androidx.compose.remote.player.core.state.StateUpdater
+import androidx.compose.remote.player.view.RemoteComposePlayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
 import ee.schimke.composeai.daemon.remotecompose.RemoteComposeDocumentSource
 import ee.schimke.composeai.daemon.remotecompose.RemoteComposePlayerBackend
+import ee.schimke.composeai.daemon.remotecompose.androidx.sizing.measuredDocumentSize
+import ee.schimke.composeai.daemon.remotecompose.androidx.sizing.wrapToDocument
 import ee.schimke.composeai.daemon.remotecompose.androidx.toAndroidxDocument
 import ee.schimke.composeai.data.remotecompose.NamedValueSeedTarget
 import ee.schimke.composeai.data.remotecompose.reseed
+import kotlin.math.ceil
 
 /**
  * The AndroidX View-backed player: `RemoteComposePlayer` from `remote-player-view`, hosted in an
@@ -43,10 +51,9 @@ internal class AndroidxViewPlayerBackend : RemoteComposePlayerBackend {
   ) {
     val displayMetrics = LocalContext.current.resources.displayMetrics
     val remoteDocument = remember(document) { document.toAndroidxDocument() }
-    RemoteDocumentPlayer(
+    WrappingRemoteDocumentPlayer(
       document = remoteDocument.document,
-      documentWidth = displayMetrics.widthPixels,
-      documentHeight = displayMetrics.heightPixels,
+      viewport = IntSize(displayMetrics.widthPixels, displayMetrics.heightPixels),
       modifier = modifier,
       init = { player ->
         applyConnectorOverrides(player.stateUpdater, namedValues)
@@ -54,6 +61,36 @@ internal class AndroidxViewPlayerBackend : RemoteComposePlayerBackend {
       },
     )
   }
+}
+
+/**
+ * `RemoteDocumentPlayer` at most [viewport] pixels large, reporting [document]'s own size on an
+ * axis its parent leaves loose. See [wrapToDocument].
+ */
+@Composable
+internal fun WrappingRemoteDocumentPlayer(
+  document: CoreDocument,
+  viewport: IntSize,
+  modifier: Modifier,
+  init: (RemoteComposePlayer) -> Unit,
+) {
+  val density = LocalDensity.current.density
+  val player = remember(document) { arrayOfNulls<RemoteComposePlayer>(1) }
+  RemoteDocumentPlayer(
+    document = document,
+    // Upstream takes these as dp. Rounded up, so a fractional density cannot leave the player a
+    // pixel short of the viewport; the parent's constraints cap the excess.
+    documentWidth = ceil(viewport.width / density).toInt(),
+    documentHeight = ceil(viewport.height / density).toInt(),
+    modifier =
+      modifier.wrapToDocument { measured, wrapWidth, wrapHeight ->
+        (player[0]?.remoteContextOrNull() as? AndroidRemoteContext)?.let {
+          measuredDocumentSize(document, it, measured, wrapWidth, wrapHeight)
+        }
+      },
+    init = init,
+    update = { player[0] = it },
+  )
 }
 
 /**

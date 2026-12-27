@@ -6,9 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
 import ee.schimke.composeai.daemon.remotecompose.RemoteComposeDocumentSource
 import ee.schimke.composeai.daemon.remotecompose.RemoteComposePlayerBackend
+import ee.schimke.composeai.daemon.remotecompose.androidx.sizing.DocumentCopySizer
+import ee.schimke.composeai.daemon.remotecompose.androidx.sizing.wrapToDocument
 import ee.schimke.composeai.daemon.remotecompose.androidx.toAndroidxDocument
 import ee.schimke.composeai.data.remotecompose.NamedValueSeedTarget
 import ee.schimke.composeai.data.remotecompose.reseed
@@ -45,7 +48,16 @@ internal class AndroidxEmbeddedPlayerBackend : RemoteComposePlayerBackend {
     modifier: Modifier,
   ) {
     val state = remember(document) { RcPlayerState(document.toAndroidxDocument().document) }
-    SeededRcPlayer(state = state, namedValues = namedValues, modifier = modifier)
+    val density = LocalDensity.current
+    val sizer =
+      remember(document, namedValues, density) {
+        DocumentCopySizer(document, namedValues, density.density, density.fontScale)
+      }
+    SeededRcPlayer(
+      state = state,
+      namedValues = namedValues,
+      modifier = modifier.wrapToDocument(sizer::size),
+    )
   }
 }
 
