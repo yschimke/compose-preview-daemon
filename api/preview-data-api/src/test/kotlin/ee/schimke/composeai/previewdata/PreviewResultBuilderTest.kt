@@ -55,6 +55,40 @@ val PreviewResultBuilderTest by testSuite {
         assertNull(PreviewResultBuilder.readManifest(module))
       }
 
+      test("a relocated build directory is where manifests and renders are read from") {
+        val module =
+          PreviewModule(":app", moduleDir(":app"), buildDir = tempDir.resolve("out/app/build"))
+        module.previewOutputDir.resolve("renders").mkdirs()
+        val manifest =
+          PreviewManifest(
+            module = ":app",
+            variant = "release",
+            previews =
+              listOf(
+                PreviewInfo(
+                  id = "Home",
+                  functionName = "Home",
+                  className = "com.app.HomeKt",
+                  captures = listOf(Capture(renderOutput = "renders/Home.png")),
+                ),
+              ),
+          )
+        module.previewOutputDir
+          .resolve("previews.json")
+          .writeText(json.encodeToString(PreviewManifest.serializer(), manifest))
+        val png = module.previewOutputDir.resolve("renders/Home.png")
+        ImageIO.write(
+          java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB),
+          "png",
+          png,
+        )
+
+        val result =
+          PreviewResultBuilder.build(PreviewResultBuilder.readAllManifests(listOf(module))).single()
+        assertEquals(png.canonicalPath, result.captures.single().pngPath)
+        assertEquals(module.projectDir.canonicalPath, result.projectDirectory)
+      }
+
       test("build maps manifest entries to PreviewResults with PNG paths and sha256") {
         val module = module(":app")
         writeManifest(
