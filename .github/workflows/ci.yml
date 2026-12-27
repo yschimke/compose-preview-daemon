@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 # Release-please PRs change only `.release-please-manifest.json`, `CHANGELOG.md` and the tagged
-# version lines; every source input was already verified by main's push run. So the four Gradle
+# version lines; every source input was already verified by main's push run. So the Gradle
 # jobs carry a job-level guard that skips them there, matching both the `pull_request` form (branch
 # from `head_ref`, the bot as PR author) and a `workflow_dispatch` on the release branch (branch from
 # `ref_name`, the bot as actor). The branch name alone is contributor-controlled, so the bot identity
@@ -73,7 +73,7 @@ jobs:
           PY
       - name: Test build ownership checks
         run: ./gradlew -p build-logic test
-      # `:daemon:android:test` has a runner of its own (`daemon-android-tests`): it was the whole
+      # `:daemon:android:test` has runners of its own (`daemon-android-test-shards`): it was the whole
       # tail of this job, 9-13 minutes of one Robolectric boot per test class.
       - name: Run module tests
         run: >-
@@ -108,11 +108,18 @@ jobs:
 
   # The Robolectric-backed daemon tests, split out of `module-unit-tests` so the two run side by
   # side. One JVM per test class (`forkEvery`, see `daemon/android/build.gradle.kts`), two at a time
-  # on a 4-core runner.
-  daemon-android-tests:
-    name: Daemon Android Tests
+  # on a 4-core runner, so the classes are split again between two runners: each class is in exactly
+  # one shard. Two rather than more, because every shard repeats several minutes of setup and
+  # compilation, and with two they take about as long as `module-unit-tests`.
+  daemon-android-test-shards:
+    name: Daemon Android Tests (${{ matrix.shard }}/2)
     if: ${{ !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: ubuntu-latest
+    strategy:
+      # One red shard still reports the other's results.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -134,9 +141,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: android-all-instrumented-${{ runner.os }}-${{ github.job }}-
+          key: android-all-instrumented-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-
           restore-keys: |
-            android-all-instrumented-${{ runner.os }}-${{ github.job }}-
+            android-all-instrumented-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-
       # Robolectric skips the download when the jar's path exists, so a truncated jar restored from
       # cache would boot a broken sandbox rather than be fetched again. Drop any that fail to open.
       - name: Drop corrupt android-all jars
@@ -154,12 +161,12 @@ jobs:
                   jar.unlink()
           PY
       - name: Run daemon Android tests
-        run: ./gradlew :daemon:android:test
+        run: ./gradlew :daemon:android:test -Pcomposeai.testShard=${{ matrix.shard }}/2
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: daemon-android-test-reports
+          name: daemon-android-test-reports-${{ matrix.shard }}
           path: |
             daemon/android/build/reports/tests/**
             daemon/android/build/test-results/**
@@ -180,7 +187,23 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: android-all-instrumented-${{ runner.os }}-${{ github.job }}-${{ steps.android-all.outputs.coordinate }}
+          key: android-all-instrumented-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-${{ steps.android-all.outputs.coordinate }}
+
+  # The check the ruleset requires, under the name it had before the split. `!cancelled()` so that it
+  # runs when a shard failed: skipped, it would count as passing. The shards themselves are skipped
+  # only on a release-please PR, by their guard above.
+  daemon-android-tests:
+    name: Daemon Android Tests
+    needs: daemon-android-test-shards
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        env:
+          SHARDS: ${{ needs.daemon-android-test-shards.result }}
+        run: |
+          echo "Shards: $SHARDS"
+          [ "$SHARDS" = success ] || [ "$SHARDS" = skipped ]
 
   # Android lint, which nothing enforced until now: `lintDebug` was green on nobody's machine and
   # red on `main` for 102 `NewApi` errors (#136) plus 21 others (#137) before those landed, because

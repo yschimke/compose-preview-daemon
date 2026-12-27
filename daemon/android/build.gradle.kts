@@ -574,6 +574,33 @@ composeAiMavenPublishing {
   inceptionYear.set("2025")
 }
 
+// test-only: begin
+// CI splits the classes between two runners with `-Pcomposeai.testShard=1/2` and `2/2`. A class's
+// shard comes from its name alone, so every class, a new one included, is in exactly one of them.
+// Without the property the task runs everything.
+val testShard =
+  providers.gradleProperty("composeai.testShard").orNull?.let { shard ->
+    val match =
+      requireNotNull(Regex("([1-9][0-9]?)/([1-9][0-9]?)").matchEntire(shard)) {
+        "composeai.testShard must be <shard>/<shards>, such as 1/2, was '$shard'"
+      }
+    val (index, count) = match.destructured.toList().map { it.toInt() }
+    require(index <= count) { "composeai.testShard has no shard $index of $count" }
+    index to count
+  }
+
+testShard?.let { (index, count) ->
+  tasks.withType<Test>().configureEach {
+    inputs.property("testShard", "$index/$count")
+    exclude {
+      // A nested class goes where its outer class does.
+      !it.isDirectory && Math.floorMod(it.path.substringBefore('$').hashCode(), count) != index - 1
+    }
+  }
+}
+
+// test-only: end
+
 // One JVM per test class.
 //
 // Robolectric's native-graphics runtime binds to a SINGLE classloader per process: it loads
