@@ -1120,10 +1120,11 @@ public class JsonRpcServer(
     }
     val queued = mutableListOf<String>()
     val rejected = mutableListOf<RejectedRender>()
-    // Override-bearing renders admitted below start only after the reply is enqueued, like the
-    // plain ones (see the end of this function). Admission itself is decided here, so coalescing
-    // within one request is unchanged.
+    // Renders admitted below start only after the reply is enqueued (see the end of this
+    // function). Override-bearing admission itself is decided here, so coalescing within one
+    // request is unchanged.
     val admittedOverrideRenders = mutableListOf<String>()
+    val admittedPlainRenders = mutableListOf<String>()
     val now = System.currentTimeMillis()
     val overrides = params.overrides
     for (previewId in params.previews) {
@@ -1185,24 +1186,27 @@ public class JsonRpcServer(
           }
         }
       }
-      if (overrides == null) {
-        synchronized(plainRenderLock) {
-          when (previewId) {
-            in plainRendersInFlight -> plainRendersAgain.putIfAbsent(previewId, now)
-            in plainRendersQueued -> Unit
-            else -> plainRendersQueued[previewId] = now
-          }
-        }
-      } else {
-        admittedOverrideRenders.add(previewId)
-      }
+      if (overrides == null) admittedPlainRenders.add(previewId)
+      else admittedOverrideRenders.add(previewId)
       queued.add(previewId)
     }
     // Reply first, then start the renders. Started first, a fast render's `renderFinished` could
     // reach the client ahead of the reply that says the render was queued, since the render
     // watcher thread enqueues it independently of this one.
     val result = RenderNowResult(queued = queued, rejected = rejected)
-    sendResponse(req.id, encode(RenderNowResult.serializer(), result))
+    // Plain renders are queued after the reply too, and under the same lock: the watcher thread
+    // finishing an earlier render starts whatever is queued, so one queued before the reply could
+    // still overtake it.
+    synchronized(plainRenderLock) {
+      sendResponse(req.id, encode(RenderNowResult.serializer(), result))
+      for (previewId in admittedPlainRenders) {
+        when (previewId) {
+          in plainRendersInFlight -> plainRendersAgain.putIfAbsent(previewId, now)
+          in plainRendersQueued -> Unit
+          else -> plainRendersQueued[previewId] = now
+        }
+      }
+    }
     for (previewId in admittedOverrideRenders) submitRender(previewId, overrides, acceptedAt = now)
     startPlainRenders()
   }
