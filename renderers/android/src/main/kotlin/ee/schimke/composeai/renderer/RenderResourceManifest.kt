@@ -118,8 +118,7 @@ const val RENDER_ERRORS_SIDECAR_SUBTREE = "resources"
  *
  * [status]:
  * - `failed` — the drawable threw while rasterising (a resource the platform can't draw).
- * - `skipped` — a known, expected degradation (wrong drawable type, no mask shape, no
- *   `<monochrome>` layer, …).
+ * - `skipped` — a known, expected degradation (wrong drawable type, no mask shape, …).
  * - `not-found` — the resource id didn't resolve on the consumer's `R` class.
  */
 @Serializable
