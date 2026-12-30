@@ -3,6 +3,7 @@ package ee.schimke.composeai.renderer
 import android.animation.AnimatorSet
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -155,12 +156,12 @@ class ResourcePreviewRenderTest {
   /**
    * Renders one [capture] of [preview] to disk. Returns `null` when a file was written, or a short
    * human-readable **skip reason** when the capture was deliberately skipped for a known reason (a
-   * null drawable, a missing mask shape, a wrong drawable type, an absent `<monochrome>` layer, …).
-   * The reason is recorded into the bundle's `resource-render-errors.json` sidecar (and logged) so
-   * it can be surfaced later in the CLI / preview server / VS Code, instead of only living in the
-   * CI log. Unexpected failures — a resource the platform simply can't rasterise under Robolectric
-   * — are left to propagate; [renderResources] catches them per capture and records them the same
-   * way (issue #2589) rather than aborting the whole batch.
+   * null drawable, a missing mask shape, a wrong drawable type, …). The reason is recorded into the
+   * bundle's `resource-render-errors.json` sidecar (and logged) so it can be surfaced later in the
+   * CLI / preview server / VS Code, instead of only living in the CI log. Unexpected failures — a
+   * resource the platform simply can't rasterise under Robolectric — are left to propagate;
+   * [renderResources] catches them per capture and records them the same way (issue #2589) rather
+   * than aborting the whole batch.
    */
   private fun renderCapture(
     context: android.content.Context,
@@ -199,9 +200,7 @@ class ResourcePreviewRenderTest {
           return "resolved as ${drawable.javaClass.simpleName}, not AdaptiveIconDrawable " +
             "(${shape?.name ?: style.name})"
         }
-        val bitmap =
-          renderAdaptiveIcon(adaptive, shape, style, preview.id)
-            ?: return "no <monochrome> layer for ${style.name}"
+        val bitmap = renderAdaptiveIcon(adaptive, shape, style)
         try {
           outFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } finally {
@@ -282,10 +281,10 @@ class ResourcePreviewRenderTest {
    *   into an offscreen bitmap, then masks with [shape]. This is the appearance launchers show in
    *   app drawers / search.
    * - [RenderAdaptiveStyle.THEMED_LIGHT] / [RenderAdaptiveStyle.THEMED_DARK] take the
-   *   `<monochrome>` layer (Android 13+ only — `getMonochrome()` returns null when absent), tint it
-   *   with a Material 3 baseline 2-tone pair against a flat surface-container background, then mask
-   *   with [shape]. This is the home-screen "Themed icons" appearance. Returns null with a warning
-   *   when there's no `<monochrome>` layer to render — caller skips the capture.
+   *   `<monochrome>` layer, tint it with a Material 3 baseline 2-tone pair against a flat
+   *   surface-container background, then mask with [shape]. This is the home-screen "Themed icons"
+   *   appearance. An icon with no `<monochrome>` layer gets one generated from its background and
+   *   foreground ([generatedMonochromeAlpha]), as launchers do from Android 16 QPR2.
    * - [RenderAdaptiveStyle.LEGACY] ignores the mask and draws the foreground against transparent.
    *   Approximates the pre-O fallback; real legacy raster mipmaps (`mipmap-mdpi/ic_launcher.png`
    *   etc.) aren't surfaced through `AdaptiveIconDrawable.foreground`, and parsing the consumer's
@@ -299,8 +298,7 @@ class ResourcePreviewRenderTest {
     drawable: AdaptiveIconDrawable,
     shape: RenderAdaptiveShape?,
     style: RenderAdaptiveStyle,
-    resourceId: String,
-  ): Bitmap? {
+  ): Bitmap {
     val width = drawable.intrinsicWidth.coerceAtLeast(1)
     val height = drawable.intrinsicHeight.coerceAtLeast(1)
 
@@ -334,26 +332,22 @@ class ResourcePreviewRenderTest {
         }
         RenderAdaptiveStyle.THEMED_LIGHT,
         RenderAdaptiveStyle.THEMED_DARK -> {
-          val monochrome = drawable.monochrome
-          if (monochrome == null) {
-            System.err.println(
-              "compose-preview: $resourceId has no <monochrome> layer; skipping " +
-                "${style.name} capture",
-            )
-            composed.recycle()
-            return null
-          }
           val (bgColor, fgColor) = themedColors(style)
           composedCanvas.drawColor(bgColor)
-          // mutate(): decouple from any shared constant state before mutating the tint —
-          // cached drawables are reused by the platform across resolutions, and we don't want
-          // a tint applied here to leak into a later FULL_COLOR / LEGACY capture of a sibling
-          // resource that happens to share state.
-          val tintable = monochrome.mutate()
-          tintable.setBounds(0, 0, width, height)
-          tintable.setTintMode(PorterDuff.Mode.SRC_IN)
-          tintable.setTint(fgColor)
-          tintable.draw(composedCanvas)
+          val monochrome = drawable.monochrome
+          if (monochrome != null) {
+            // mutate(): decouple from any shared constant state before mutating the tint —
+            // cached drawables are reused by the platform across resolutions, and we don't want
+            // a tint applied here to leak into a later FULL_COLOR / LEGACY capture of a sibling
+            // resource that happens to share state.
+            val tintable = monochrome.mutate()
+            tintable.setBounds(0, 0, width, height)
+            tintable.setTintMode(PorterDuff.Mode.SRC_IN)
+            tintable.setTint(fgColor)
+            tintable.draw(composedCanvas)
+          } else {
+            drawGeneratedMonochrome(drawable, width, height, fgColor, composedCanvas)
+          }
         }
         RenderAdaptiveStyle.LEGACY -> error("unreachable") // handled above
       }
@@ -385,6 +379,35 @@ class ResourcePreviewRenderTest {
       output
     } finally {
       if (!composed.isRecycled) composed.recycle()
+    }
+  }
+
+  /** Draws the monochrome layer a launcher would generate for [drawable], tinted [fgColor]. */
+  private fun drawGeneratedMonochrome(
+    drawable: AdaptiveIconDrawable,
+    width: Int,
+    height: Int,
+    fgColor: Int,
+    canvas: Canvas,
+  ) {
+    val flat = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    try {
+      val flatCanvas = Canvas(flat)
+      // Black, not transparent: what the layers leave uncovered counts as dark.
+      flatCanvas.drawColor(Color.BLACK)
+      for (layer in listOf(drawable.background, drawable.foreground)) {
+        layer?.setBounds(0, 0, width, height)
+        layer?.draw(flatCanvas)
+      }
+      val pixels = IntArray(width * height)
+      flat.getPixels(pixels, 0, width, 0, 0, width, height)
+      val alpha = generatedMonochromeAlpha(pixels)
+      val rgb = fgColor and 0xFFFFFF
+      for (i in pixels.indices) pixels[i] = (alpha[i] shl 24) or rgb
+      flat.setPixels(pixels, 0, width, 0, 0, width, height)
+      canvas.drawBitmap(flat, 0f, 0f, null)
+    } finally {
+      flat.recycle()
     }
   }
 
