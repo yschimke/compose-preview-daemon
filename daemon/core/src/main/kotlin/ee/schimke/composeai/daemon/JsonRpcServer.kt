@@ -1282,12 +1282,16 @@ public class JsonRpcServer(
    * Whether an accepted render has not finished: one in flight, or a plain `renderNow` still
    * queued. The latter matters between a render leaving [inFlightRenders] and [plainRenderDone]
    * starting the next, when the first is empty.
+   *
+   * All of it is read under [plainRenderLock], which [startPlainRenders] holds while it moves a
+   * render from queued to in flight. Read apart, that render can be missed in both places.
    */
   private fun rendersOutstanding(): Boolean =
-    inFlightRenders.isNotEmpty() ||
-      synchronized(plainRenderLock) {
-        plainRendersAgain.isNotEmpty() || plainRendersQueued.isNotEmpty()
-      }
+    synchronized(plainRenderLock) {
+      plainRendersAgain.isNotEmpty() ||
+        plainRendersQueued.isNotEmpty() ||
+        inFlightRenders.isNotEmpty()
+    }
 
   private fun submitRenderAsync(hostId: Long, overrides: PreviewOverrides? = null) {
     // Fire-and-forget on a fresh thread (only O(visible) renders are queued at once); the watcher
