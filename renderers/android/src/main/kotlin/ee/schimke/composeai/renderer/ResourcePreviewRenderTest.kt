@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Animatable
@@ -19,6 +20,7 @@ import java.awt.Graphics2D
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.math.roundToInt
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -290,23 +292,29 @@ class ResourcePreviewRenderTest {
    *   etc.) aren't surfaced through `AdaptiveIconDrawable.foreground`, and parsing the consumer's
    *   mipmap directory ourselves is out of scope.
    *
+   * Every style shows the icon's viewport, not its whole canvas: the layers are 108dp, and a
+   * launcher shows the middle 72dp, keeping the rest for motion effects
+   * ([adaptiveIconLayerBounds]). The bitmap is that 72dp, which is also the drawable's intrinsic
+   * size.
+   *
    * The mask path uses [PorterDuff.Mode.SRC_IN] so anti-aliased edges come through cleanly —
    * `Canvas.clipPath` is documented as not anti-aliased, which produces visible jaggies on circular
    * masks at the densities we render at.
    */
-  private fun renderAdaptiveIcon(
+  internal fun renderAdaptiveIcon(
     drawable: AdaptiveIconDrawable,
     shape: RenderAdaptiveShape?,
     style: RenderAdaptiveStyle,
   ): Bitmap {
     val width = drawable.intrinsicWidth.coerceAtLeast(1)
     val height = drawable.intrinsicHeight.coerceAtLeast(1)
+    val layerBounds = adaptiveIconLayerBounds(width, height)
 
     if (style == RenderAdaptiveStyle.LEGACY) {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       val canvas = Canvas(bitmap)
       drawable.foreground?.also {
-        it.setBounds(0, 0, width, height)
+        it.bounds = layerBounds
         it.draw(canvas)
       }
       return bitmap
@@ -322,11 +330,11 @@ class ResourcePreviewRenderTest {
       when (style) {
         RenderAdaptiveStyle.FULL_COLOR -> {
           drawable.background?.also {
-            it.setBounds(0, 0, width, height)
+            it.bounds = layerBounds
             it.draw(composedCanvas)
           }
           drawable.foreground?.also {
-            it.setBounds(0, 0, width, height)
+            it.bounds = layerBounds
             it.draw(composedCanvas)
           }
         }
@@ -341,12 +349,12 @@ class ResourcePreviewRenderTest {
             // a tint applied here to leak into a later FULL_COLOR / LEGACY capture of a sibling
             // resource that happens to share state.
             val tintable = monochrome.mutate()
-            tintable.setBounds(0, 0, width, height)
+            tintable.bounds = layerBounds
             tintable.setTintMode(PorterDuff.Mode.SRC_IN)
             tintable.setTint(fgColor)
             tintable.draw(composedCanvas)
           } else {
-            drawGeneratedMonochrome(drawable, width, height, fgColor, composedCanvas)
+            drawGeneratedMonochrome(drawable, layerBounds, fgColor, composedCanvas)
           }
         }
         RenderAdaptiveStyle.LEGACY -> error("unreachable") // handled above
@@ -382,14 +390,19 @@ class ResourcePreviewRenderTest {
     }
   }
 
-  /** Draws the monochrome layer a launcher would generate for [drawable], tinted [fgColor]. */
+  /**
+   * Draws the monochrome layer a launcher would generate for [drawable] into [bounds], tinted
+   * [fgColor]. It is generated from the whole canvas, including what the viewport cuts off, because
+   * the launcher stretches the contrast over all of it.
+   */
   private fun drawGeneratedMonochrome(
     drawable: AdaptiveIconDrawable,
-    width: Int,
-    height: Int,
+    bounds: Rect,
     fgColor: Int,
     canvas: Canvas,
   ) {
+    val width = bounds.width()
+    val height = bounds.height()
     val flat = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     try {
       val flatCanvas = Canvas(flat)
@@ -405,7 +418,7 @@ class ResourcePreviewRenderTest {
       val rgb = fgColor and 0xFFFFFF
       for (i in pixels.indices) pixels[i] = (alpha[i] shl 24) or rgb
       flat.setPixels(pixels, 0, width, 0, 0, width, height)
-      canvas.drawBitmap(flat, 0f, 0f, null)
+      canvas.drawBitmap(flat, bounds.left.toFloat(), bounds.top.toFloat(), null)
     } finally {
       flat.recycle()
     }
@@ -763,6 +776,18 @@ class ResourcePreviewRenderTest {
 
   internal companion object {
     val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Where to draw an adaptive icon's layers so that a [width] × [height] bitmap shows only the
+     * icon's viewport: past every edge by [AdaptiveIconDrawable.getExtraInsetFraction], a quarter
+     * of the viewport, as `AdaptiveIconDrawable` itself does.
+     */
+    fun adaptiveIconLayerBounds(width: Int, height: Int): Rect {
+      val inset = AdaptiveIconDrawable.getExtraInsetFraction()
+      val dx = (width * inset).roundToInt()
+      val dy = (height * inset).roundToInt()
+      return Rect(-dx, -dy, width + dx, height + dy)
+    }
 
     /**
      * Renders each of [items] with [render], returning `(rendered, missing)`. A `false` return is a
