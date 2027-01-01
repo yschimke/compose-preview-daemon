@@ -59,6 +59,11 @@ data class RenderResourceVariant(
    * the per-frame GIF capture and for every non-AVD capture.
    */
   val filmstrip: Boolean = false,
+  /**
+   * `true` for an [RenderResourceType.ADAPTIVE_ICON] capture of the icon in every launcher shape at
+   * once, marking what each one cuts off ([LauncherShapeSheet]). [shape] and [style] are null.
+   */
+  val shapeSheet: Boolean = false,
 )
 
 @Serializable

@@ -35,9 +35,10 @@ import org.robolectric.annotation.Config
  * every [RenderResourceCapture], and writes a PNG / GIF to the directory pointed at by
  * `composeai.resources.outputDir`.
  *
- * Supported types: `VECTOR` (PNG), `ADAPTIVE_ICON` (PNG with shape mask + LEGACY fallback),
- * `ANIMATED_VECTOR` (GIF, plus a horizontal keyframe filmstrip PNG when
- * `composePreview.resourcePreviews.filmstrip` is enabled), `NINE_PATCH` (PNG per stretch variant).
+ * Supported types: `VECTOR` (PNG), `ADAPTIVE_ICON` (PNG with shape mask + LEGACY fallback, plus one
+ * sheet of every launcher shape), `ANIMATED_VECTOR` (GIF, plus a horizontal keyframe filmstrip PNG
+ * when `composePreview.resourcePreviews.filmstrip` is enabled), `NINE_PATCH` (PNG per stretch
+ * variant).
  *
  * Robolectric setup mirrors [RobolectricRenderTest]'s pin: SDK 35, NATIVE graphics, paused looper,
  * hardware pixel-copy. The Gradle task wiring (`composePreviewRenderAndroidResources`) sets the
@@ -194,15 +195,23 @@ class ResourcePreviewRenderTest {
       RenderResourceType.ADAPTIVE_ICON -> {
         val shape = capture.variant?.shape
         val style = capture.variant?.style ?: RenderAdaptiveStyle.FULL_COLOR
-        if (style != RenderAdaptiveStyle.LEGACY && shape == null) {
+        val shapeSheet = capture.variant?.shapeSheet == true
+        if (!shapeSheet && style != RenderAdaptiveStyle.LEGACY && shape == null) {
           return "adaptive-icon ${style.name} capture has no mask shape"
         }
         val adaptive = drawable as? AdaptiveIconDrawable
         if (adaptive == null) {
           return "resolved as ${drawable.javaClass.simpleName}, not AdaptiveIconDrawable " +
-            "(${shape?.name ?: style.name})"
+            "(${if (shapeSheet) "shape sheet" else shape?.name ?: style.name})"
         }
-        val bitmap = renderAdaptiveIcon(adaptive, shape, style)
+        val bitmap =
+          if (shapeSheet) {
+            LauncherShapeSheet.render(adaptive) { sheetStyle ->
+              renderAdaptiveIcon(adaptive, RenderAdaptiveShape.SQUARE, sheetStyle)
+            }
+          } else {
+            renderAdaptiveIcon(adaptive, shape, style)
+          }
         try {
           outFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } finally {
