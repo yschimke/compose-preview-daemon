@@ -1,5 +1,42 @@
 # Changelog
 
+## [3.31.0](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.8...v3.31.0) (2027-01-01)
+
+
+### Features
+
+* **preview-data-api:** read preview outputs from a relocated build directory ([#613](https://github.com/yschimke/compose-preview-daemon/issues/613)) ([66c9e04](https://github.com/yschimke/compose-preview-daemon/commit/66c9e04429aba1c9428845e7570a36fd0e9f255f))
+* **remotecompose:** wrap previews with no size of their own to the document ([#614](https://github.com/yschimke/compose-preview-daemon/issues/614)) ([a883a53](https://github.com/yschimke/compose-preview-daemon/commit/a883a530f84725f6f07cbb4032fe7978c7afc632))
+* theme launcher icons that have no monochrome layer ([#617](https://github.com/yschimke/compose-preview-daemon/issues/617)) ([e07b368](https://github.com/yschimke/compose-preview-daemon/commit/e07b368c86308c6ba42fb685dcba8de93a618d37))
+
+
+### Bug Fixes
+
+* answer renderNow before its render can finish ([#616](https://github.com/yschimke/compose-preview-daemon/issues/616)) ([7ead93f](https://github.com/yschimke/compose-preview-daemon/commit/7ead93fd327c39b17884262354c1089dd234b159))
+* build the app-facing libraries for Kotlin 2.2 ([#607](https://github.com/yschimke/compose-preview-daemon/issues/607)) ([88295c0](https://github.com/yschimke/compose-preview-daemon/commit/88295c0962f8f45019b02f74d53b67257abd9898))
+* **deps:** update compose-preview-contracts to 3.52.1 ([#620](https://github.com/yschimke/compose-preview-daemon/issues/620)) ([d7f260b](https://github.com/yschimke/compose-preview-daemon/commit/d7f260b6ac6e86be94d67ce62dfa048d0368f986))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.17.0 ([#600](https://github.com/yschimke/compose-preview-daemon/issues/600)) ([5aa9b89](https://github.com/yschimke/compose-preview-daemon/commit/5aa9b89398bb7ba7634ea4d3fe798c7bfb649344))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.18.1 ([#603](https://github.com/yschimke/compose-preview-daemon/issues/603)) ([6fac55f](https://github.com/yschimke/compose-preview-daemon/commit/6fac55f7dd993eb878875e73bc90154e9915ebed))
+* **deps:** update roborazzi to v1.82.0 ([#604](https://github.com/yschimke/compose-preview-daemon/issues/604)) ([d0df32e](https://github.com/yschimke/compose-preview-daemon/commit/d0df32e003b9a3946e12481559f507ecbe80999e))
+* draw launcher icons at the size a launcher shows ([#618](https://github.com/yschimke/compose-preview-daemon/issues/618)) ([74d5be6](https://github.com/yschimke/compose-preview-daemon/commit/74d5be664c8a4d7a5cc6192f7c6467662b265ee5))
+* end spare sandbox workers their daemon never adopted ([#611](https://github.com/yschimke/compose-preview-daemon/issues/611)) ([ef7e4c2](https://github.com/yschimke/compose-preview-daemon/commit/ef7e4c2a287c97fd790ba7f80401fb7902ad71de))
+* wait for every accepted render before answering shutdown ([#619](https://github.com/yschimke/compose-preview-daemon/issues/619)) ([754025a](https://github.com/yschimke/compose-preview-daemon/commit/754025aa74647c5bb3c214c55469700b46cd76b0))
+
+
+### CI
+
+* leave test wiring out of the Maven publish plan ([#608](https://github.com/yschimke/compose-preview-daemon/issues/608)) ([df2b151](https://github.com/yschimke/compose-preview-daemon/commit/df2b151fdcc92674e39099981afefb7b36153d93))
+* plan releases with fewer requests, and report each upload on the release PR ([#609](https://github.com/yschimke/compose-preview-daemon/issues/609)) ([fc111b5](https://github.com/yschimke/compose-preview-daemon/commit/fc111b58cdf4d65c6c4032ab17a68aebdb043de5))
+* resolve Gradle dependencies through gradle-central-mirror and coo.ee Maven cache ([#601](https://github.com/yschimke/compose-preview-daemon/issues/601)) ([91236f4](https://github.com/yschimke/compose-preview-daemon/commit/91236f41534637c43ac7cb98d14beb784be0ccfb))
+* run the schema codegen check on Node 24 ([#606](https://github.com/yschimke/compose-preview-daemon/issues/606)) ([263aa3b](https://github.com/yschimke/compose-preview-daemon/commit/263aa3ba070360c4674ae269338c747f3fbfc16f))
+* show on pull requests whether an agent has reviewed them ([#615](https://github.com/yschimke/compose-preview-daemon/issues/615)) ([e47a355](https://github.com/yschimke/compose-preview-daemon/commit/e47a35507fab27567a3b170648394a1a9f4ab09a))
+* split the Android daemon tests between two runners ([#612](https://github.com/yschimke/compose-preview-daemon/issues/612)) ([3abe6d2](https://github.com/yschimke/compose-preview-daemon/commit/3abe6d25226ffa7704b38280b44a3071dc50e456))
+
+
+### Chores
+
+* **deps:** update googleapis/release-please-action action to v5.0.3 ([#605](https://github.com/yschimke/compose-preview-daemon/issues/605)) ([7338bae](https://github.com/yschimke/compose-preview-daemon/commit/7338baeaf2893bf80ef195e758ac24f5d81bca1b))
+
 ## [3.30.8](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.7...v3.30.8) (2026-12-19)
 
 
