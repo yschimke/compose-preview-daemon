@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.32.0](https://github.com/yschimke/compose-preview-daemon/compare/v3.31.0...v3.32.0) (2027-01-01)
+
+
+### Features
+
+* draw an adaptive icon in every launcher shape on one sheet ([#621](https://github.com/yschimke/compose-preview-daemon/issues/621)) ([4eb5e0f](https://github.com/yschimke/compose-preview-daemon/commit/4eb5e0f9d13b092ba7b99a4b4b9cc5fa9a9a44ab))
+
 ## [3.31.0](https://github.com/yschimke/compose-preview-daemon/compare/v3.30.8...v3.31.0) (2027-01-01)
 
 
